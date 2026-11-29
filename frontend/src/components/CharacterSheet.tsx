@@ -1,4 +1,8 @@
-import { ABILITIES, coins, label, signed, type Character, type Note, type Rules } from "../api";
+import { useState, type ReactNode } from "react";
+import {
+  ABILITIES, coins, label, signed,
+  type AbilityUse, type Character, type ClassAbility, type Note, type Rules,
+} from "../api";
 
 /** A description from the rules reference, folded away until asked for. */
 export function About({ name, text }: { name: string; text?: string }) {
@@ -28,183 +32,436 @@ export function Passages({ title, notes }: { title: string; notes: Note[] }) {
   );
 }
 
+/** Filled and spent uses, drawn as gems. */
+function Pips({ name, left, max }: { name: string; left: number; max: number }) {
+  return (
+    <span className="pips" role="img" aria-label={`${name}: ${left} of ${max} left`}>
+      {Array.from({ length: max }, (_, i) => (
+        <i key={i} className={i < left ? "pip full" : "pip"} />
+      ))}
+    </span>
+  );
+}
+
+function Stat({ name, value, hint }: { name: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="stat" title={hint}>
+      <strong>{value}</strong>
+      <span>{name}</span>
+    </div>
+  );
+}
+
+/** Spell slots and class resources: everything that runs out. */
+function Resources({ character: c }: { character: Character }) {
+  const slots = Object.entries(c.spell_slots);
+  const resources = c.resources ?? [];
+  if (!slots.length && !resources.length) return null;
+  return (
+    <div className="resources" aria-label="Resources" role="group">
+      {resources.map((r) => (
+        <div key={r.key} className="resource" title={`Returns on a ${r.recharge} rest`}>
+          <span>{r.name}</span>
+          {r.points || r.max > 6 ? (
+            <span className="pool">
+              <meter min={0} max={r.max} value={r.left} />
+              <strong>{r.left}/{r.max}</strong>
+            </span>
+          ) : (
+            <Pips name={r.name} left={r.left} max={r.max} />
+          )}
+          <small>{r.recharge} rest</small>
+        </div>
+      ))}
+      {slots.map(([level, p]) => (
+        <div key={level} className="resource slot"
+          title={c.class_name === "warlock" ? "Returns on any rest" : "Returns on a long rest"}>
+          <span>Level {level} slots</span>
+          <Pips name={`Level ${level} spell slots`} left={p.max - p.used} max={p.max} />
+          <small>{c.class_name === "warlock" ? "short" : "long"} rest</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export interface Play {
+  characters: Character[];
+  enemies: { id: string; name: string }[];
+  disabled: boolean;
+  onUse: (use: AbilityUse) => void;
+}
+
+/** One class ability, with whatever must be chosen before using it. */
+function AbilityCard({ ability: a, character: c, play }: {
+  ability: ClassAbility;
+  character: Character;
+  play?: Play;
+}) {
+  const [target, setTarget] = useState("");
+  const [slot, setSlot] = useState("1");
+  const [amount, setAmount] = useState("1");
+  const pool = (c.resources ?? []).find((r) => r.key === a.resource);
+  const targets: { id: string; name: string }[] = !play ? []
+    : a.target === "enemy" ? play.enemies
+      : play.characters.filter((x) => a.key !== "inspire" || x.id !== c.id);
+  const chosen = targets.some((t) => t.id === target) ? target : (targets[0]?.id ?? "");
+  const empty = a.key !== "convert_slot" && !pool?.left;
+  const blocked = !play || play.disabled || empty
+    || (a.fight_only && play.enemies.length === 0)
+    || (Boolean(a.target) && !chosen);
+
+  return (
+    <li className="ability-card">
+      <div className="ability-head">
+        <strong>{a.name}</strong>
+        <span className={`tag ${a.action}`}>
+          {a.action === "free" ? "free" : `${a.action} action`}
+        </span>
+      </div>
+      <p>{a.description}</p>
+      {play && (
+        <div className="row">
+          {a.target && (
+            <select aria-label={`Target of ${a.name}`} value={chosen}
+              onChange={(e) => setTarget(e.target.value)}>
+              {targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
+          {a.needs_slot && (
+            <select aria-label={`Slot for ${a.name}`} value={slot}
+              onChange={(e) => setSlot(e.target.value)}>
+              {Object.keys(c.spell_slots).map((s) => (
+                <option key={s} value={s}>Level {s}</option>
+              ))}
+            </select>
+          )}
+          {a.needs_amount && (
+            <input type="number" aria-label={`Amount for ${a.name}`} min={1}
+              max={pool?.left ?? 1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          )}
+          <button disabled={blocked} aria-label={`Use ${a.name}`}
+            onClick={() => play.onUse({
+              ability: a.key,
+              target_id: a.target ? chosen : "",
+              slot: a.needs_slot ? Number(slot) : 0,
+              amount: a.needs_amount ? Number(amount) : 0,
+            })}>
+            Use
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+const TABS = ["Stats", "Combat", "Spells", "Features", "Bag"] as const;
+type Tab = (typeof TABS)[number];
+
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
-export function CharacterSheet({ character: c, rules, onDrop }: {
+export function CharacterSheet({ character: c, rules, onDrop, play }: {
   character: Character;
   rules: Rules;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
+  /** Given, class abilities can be used. */
+  play?: Play;
 }) {
+  const [tab, setTab] = useState<Tab>("Stats");
   const drop = (id: string, name: string, quantity: number) => {
     if (window.confirm(`Throw away ${quantity} × ${name}? It is gone for good.`)) {
       onDrop?.(id, quantity);
     }
   };
+  const spells = [...new Set([...c.spells, ...c.feat_spells])]
+    .map((key) => ({ key, spell: rules.spells[key] }))
+    .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0));
+  const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
+  const casting = c.spellcasting;
+  const effects = Object.entries(c.effects ?? {});
+  const hurt = c.hp <= c.max_hp / 4 ? "low" : c.hp <= c.max_hp / 2 ? "half" : "";
+
+  const panel = (name: Tab, children: ReactNode) => (
+    <div role="tabpanel" aria-label={name} hidden={tab !== name} className="tab-panel">
+      {children}
+    </div>
+  );
+
   return (
     <section className="panel sheet" aria-label="Character sheet">
-      <h2>{c.name}</h2>
-      <p>
-        Level {c.level} {c.class_label} ({c.subclass_label})
-        <br />
-        {c.race_label} ({c.subrace_label}) &middot; {c.background_label} &middot; {c.alignment_label}
-      </p>
-      <meter min={0} max={c.max_hp} low={c.max_hp / 4} high={c.max_hp / 2} optimum={c.max_hp} value={c.hp} />
-      <p className="hp" data-testid="hp">
-        {c.hp} / {c.max_hp} HP{c.temp_hp > 0 && ` (+${c.temp_hp} temporary)`} &middot; AC{" "}
-        {c.armor_class}
-      </p>
+      <div className="hero">
+        <span className="crest" aria-hidden="true">{c.class_label.slice(0, 2)}</span>
+        <div>
+          <h2>{c.name}</h2>
+          <p>Level {c.level} {c.class_label} ({c.subclass_label})</p>
+          <small>
+            {c.race_label} ({c.subrace_label}) &middot; {c.background_label} &middot;{" "}
+            {c.alignment_label}
+          </small>
+        </div>
+      </div>
+
+      <div className={`health ${hurt}`}>
+        <div className="bar" aria-hidden="true">
+          <span style={{ width: `${(100 * c.hp) / c.max_hp}%` }} />
+        </div>
+        <p className="hp" data-testid="hp">
+          {c.hp} / {c.max_hp} HP{c.temp_hp > 0 && ` (+${c.temp_hp} temporary)`} &middot; AC{" "}
+          {c.armor_class}
+        </p>
+      </div>
       {c.status !== "ok" && (
         <p className="error">
           {label(c.status)} &middot; death saves {c.death_successes} passed, {c.death_failures}{" "}
           failed
         </p>
       )}
-      {c.conditions.length > 0 && (
+      {(c.conditions.length > 0 || effects.length > 0) && (
         <>
-          <p>Conditions: {c.conditions.map(label).join(", ")}</p>
+          <p className="chips">
+            {c.conditions.length > 0 && (
+              <span className="chip bad">Conditions: {c.conditions.map(label).join(", ")}</span>
+            )}
+            {effects.map(([key, value]) => (
+              <span key={key} className="chip good">
+                {label(key)}{key === "inspired" ? ` (${value})` : ""}
+              </span>
+            ))}
+          </p>
           {c.conditions.map((key) => (
             <About key={key} name={label(key)} text={rules.condition_descriptions?.[key]} />
           ))}
         </>
       )}
 
-      <div className="abilities">
-        {ABILITIES.map((ability) => (
-          <div key={ability} className="ability" title={rules.ability_descriptions?.[ability]}>
-            <span>{ability.toUpperCase()}</span>
-            <strong data-testid={`mod-${ability}`}>{signed(c.modifiers[ability])}</strong>
-            <span data-testid={`score-${ability}`}>{c.abilities[ability]}</span>
-            <small>save {signed(c.saving_throws[ability])}</small>
-          </div>
+      <div className="stats">
+        <Stat name="Armor" value={c.armor_class} hint="Armor Class" />
+        {c.initiative !== undefined && <Stat name="Initiative" value={signed(c.initiative)} />}
+        {c.speed !== undefined && <Stat name="Speed" value={`${c.speed} ft`} />}
+        <Stat name="Proficiency" value={signed(c.proficiency_bonus)} />
+        {c.passive_perception !== undefined && (
+          <Stat name="Passive" value={c.passive_perception} hint="Passive Perception" />
+        )}
+        <Stat name="Hit dice" value={`${c.hit_dice_remaining}/${c.level}`}
+          hint={`d${c.hit_die}`} />
+      </div>
+
+      <div className="xp">
+        <p data-testid="xp">
+          Experience: {c.xp}
+          {c.next_level_xp ? ` / ${c.next_level_xp} XP for level ${c.level + 1}` : " XP (top level)"}
+        </p>
+        {c.next_level_xp && (
+          <meter min={0} max={c.next_level_xp} value={Math.min(c.xp, c.next_level_xp)} />
+        )}
+      </div>
+
+      <Resources character={c} />
+
+      <div className="tabs" role="tablist" aria-label="Sheet sections">
+        {tabs.map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+            {t}
+          </button>
         ))}
       </div>
 
-      <p>
-        Proficiency {signed(c.proficiency_bonus)} &middot; Hit dice {c.hit_dice_remaining}/
-        {c.level} d{c.hit_die}
-      </p>
-      <p data-testid="xp">
-        Experience: {c.xp}
-        {c.next_level_xp ? ` / ${c.next_level_xp} XP for level ${c.level + 1}` : " XP (top level)"}
-      </p>
-      {c.next_level_xp && (
-        <meter min={0} max={c.next_level_xp} value={Math.min(c.xp, c.next_level_xp)} />
-      )}
-      {Object.keys(c.spell_slots).length > 0 && (
-        <p>
-          Spell slots:{" "}
-          {Object.entries(c.spell_slots)
-            .map(([level, p]) => `L${level} ${p.max - p.used}/${p.max}`)
-            .join(" \u00b7 ")}
-        </p>
-      )}
-      <p
-        title={(c.languages ?? [])
-          .map((key, i) => `${c.language_labels[i]}\n${rules.language_descriptions?.[key] ?? ""}`)
-          .join("\n\n")}
-      >
-        Languages: {c.language_labels.join(", ")}
-      </p>
-      <About name={c.alignment_label} text={rules.alignment_descriptions?.[c.alignment ?? ""]} />
-      <p title={c.feat_description}>Feat: {c.feat_label}</p>
-      <p><small>{c.feat_description}</small></p>
-      {c.feat_spells.length > 0 && (
-        <p>
-          Feat spells: {c.feat_spells.map((key) => rules.spells[key]?.name ?? key).join(", ")}
-          <br />
-          <small>Free casting {c.feat_cast_used ? "used until a long rest" : "available"}</small>
-        </p>
-      )}
-
-      {c.spells.length > 0 && (
-        <details>
-          <summary>Spells</summary>
-          <ul>
-            {c.spells.map((key) => {
-              const spell = rules.spells[key];
+      {panel("Stats", (
+        <>
+          <div className="abilities">
+            {ABILITIES.map((ability) => {
+              const proficient = c.proficiencies?.saves.includes(ability);
               return (
-                <li key={key}>
-                  {spell?.name ?? key} <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
-                  <About name={spell?.name ?? key} text={spell?.description} />
+                <div key={ability} className="ability"
+                  title={rules.ability_descriptions?.[ability]}>
+                  <span>{ability.toUpperCase()}</span>
+                  <strong data-testid={`mod-${ability}`}>{signed(c.modifiers[ability])}</strong>
+                  <span className="score" data-testid={`score-${ability}`}>
+                    {c.abilities[ability]}
+                  </span>
+                  <small className={proficient ? "proficient" : ""}>
+                    save {signed(c.saving_throws[ability])}
+                  </small>
+                </div>
+              );
+            })}
+          </div>
+          <h3>Skills</h3>
+          <ul className="skills">
+            {Object.entries(c.skills).map(([skill, value]) => {
+              const proficient = c.proficient_skills.includes(skill);
+              return (
+                <li key={skill} className={proficient ? "proficient" : ""}
+                  title={rules.skill_descriptions?.[skill]}>
+                  <i className={proficient ? "pip full" : "pip"} role="img"
+                    aria-label={proficient ? "proficient" : "not proficient"} />
+                  {label(skill)} <span>{signed(value)}</span>
                 </li>
               );
             })}
           </ul>
-        </details>
-      )}
-      <details>
-        <summary>Skills</summary>
-        <ul className="skills">
-          {Object.entries(c.skills).map(([skill, value]) => (
-            <li
-              key={skill}
-              className={c.proficient_skills.includes(skill) ? "proficient" : ""}
-              title={rules.skill_descriptions?.[skill]}
-            >
-              {label(skill)} <span>{signed(value)}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <details>
-        <summary>Traits and features</summary>
-        <ul>{c.traits.map((trait) => <li key={trait}>{trait}</li>)}</ul>
-      </details>
+          <h3>Proficiencies</h3>
+          <dl className="facts">
+            {c.proficiencies && (
+              <>
+                <dt>Armor</dt>
+                <dd>{c.proficiencies.armor.join(", ") || "None"}</dd>
+                <dt>Weapons</dt>
+                <dd>{c.proficiencies.weapons}</dd>
+                <dt>Saves</dt>
+                <dd>{c.proficiencies.saves.map((s) => s.toUpperCase()).join(", ")}</dd>
+              </>
+            )}
+            {c.masteries.length > 0 && (
+              <>
+                <dt>Masteries</dt>
+                <dd>{c.masteries.map(label).join(", ")}</dd>
+              </>
+            )}
+          </dl>
+          <p
+            title={(c.languages ?? [])
+              .map((key, i) => `${c.language_labels[i]}\n${rules.language_descriptions?.[key] ?? ""}`)
+              .join("\n\n")}
+          >
+            Languages: {c.language_labels.join(", ")}
+          </p>
+        </>
+      ))}
 
-      <Passages
-        title="Race traits (rulebook)"
-        notes={[
-          ...(rules.race_traits?.[c.race] ?? []),
-          ...(rules.subrace_traits?.[c.subrace ?? ""] ?? []),
-        ]}
-      />
-      <Passages
-        title="Class features (rulebook)"
-        notes={[
-          ...(rules.class_features?.[c.class_name] ?? []),
-          ...(rules.subclass_features?.[c.subclass ?? ""] ?? []),
-        ]
-          .filter((f) => f.level <= c.level)
-          .sort((a, b) => a.level - b.level)
-          .map((f) => ({ name: `Level ${f.level}: ${f.name}`, text: f.text }))}
-      />
-
-      <h3>Inventory</h3>
-      <p>Money: {coins(c.gold_cp)}</p>
-      <ul className="inventory">
-        {c.items.map((item) => {
-          const mastery = c.masteries.includes(String(item.properties.weapon))
-            ? String(item.properties.mastery)
-            : "";
-          return (
-            <li key={item.id}>
-              <span>
-                {item.name} &times; {item.quantity}
-                {item.properties.damage && <small> {item.properties.damage}</small>}
-                {mastery && (
-                  <small className="proficient" title={rules.masteries[mastery]}> {label(mastery)}</small>
+      {panel("Combat", (
+        <>
+          <h3>Attacks{(c.attacks_per_action ?? 1) > 1 && " (twice per action)"}</h3>
+          <ul className="attacks">
+            {(c.attacks ?? []).map((a, i) => (
+              <li key={`${a.name}${i}`}>
+                <strong>{a.name}</strong>
+                <span title="Attack bonus">{signed(a.to_hit)} to hit</span>
+                <span title="Damage">{a.damage}</span>
+                {a.mastery && (
+                  <small className="proficient" title={rules.masteries[a.mastery]}>
+                    {label(a.mastery)}
+                  </small>
                 )}
-              </span>
-              <About name={item.name} text={item.description} />
-              {onDrop && (
-                <>
-                  <button className="quiet drop" aria-label={`Throw away one ${item.name}`}
-                    onClick={() => drop(item.id, item.name, 1)}>
-                    {item.quantity > 1 ? "Drop 1" : "Drop"}
-                  </button>
-                  {item.quantity > 1 && (
-                    <button className="quiet drop" aria-label={`Throw away all ${item.name}`}
-                      onClick={() => drop(item.id, item.name, item.quantity)}>
-                      All
-                    </button>
+              </li>
+            ))}
+          </ul>
+          <h3>Class abilities</h3>
+          {(c.abilities_available ?? []).length === 0 ? (
+            <p className="subtitle">Nothing limited to spend at this level.</p>
+          ) : (
+            <ul className="ability-cards">
+              {c.abilities_available!.map((a) => (
+                <AbilityCard key={a.key} ability={a} character={c} play={play} />
+              ))}
+            </ul>
+          )}
+          {play && play.enemies.length > 0 && (
+            <small>In a fight: one bonus action each turn, used before your action.</small>
+          )}
+        </>
+      ))}
+
+      {spells.length > 0 && panel("Spells", (
+        <>
+          {casting && (
+            <div className="stats">
+              <Stat name="Ability" value={casting.ability.toUpperCase()} />
+              <Stat name="Save DC" value={casting.save_dc} />
+              <Stat name="Spell attack" value={signed(casting.attack)} />
+            </div>
+          )}
+          {c.feat_spells.length > 0 && (
+            <p>
+              <small>
+                From your feat: {c.feat_spells.map((k) => rules.spells[k]?.name ?? k).join(", ")}.
+                Free casting {c.feat_cast_used ? "used until a long rest" : "available"}.
+              </small>
+            </p>
+          )}
+          <ul className="spells">
+            {spells.map(({ key, spell }) => (
+              <li key={key}>
+                <span>{spell?.name ?? key}</span>
+                <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
+                {spell?.kind && spell.kind !== "utility" && (
+                  <span className="tag">{spell.kind}</span>
+                )}
+                <About name={spell?.name ?? key} text={spell?.description} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ))}
+
+      {panel("Features", (
+        <>
+          <p title={c.feat_description}>Feat: {c.feat_label}</p>
+          <p><small>{c.feat_description}</small></p>
+          <h3>Traits and features</h3>
+          <ul className="traits">{c.traits.map((trait) => <li key={trait}>{trait}</li>)}</ul>
+          <About name={c.alignment_label} text={rules.alignment_descriptions?.[c.alignment ?? ""]} />
+          <Passages
+            title="Race traits (rulebook)"
+            notes={[
+              ...(rules.race_traits?.[c.race] ?? []),
+              ...(rules.subrace_traits?.[c.subrace ?? ""] ?? []),
+            ]}
+          />
+          <Passages
+            title="Class features (rulebook)"
+            notes={[
+              ...(rules.class_features?.[c.class_name] ?? []),
+              ...(rules.subclass_features?.[c.subclass ?? ""] ?? []),
+            ]
+              .filter((f) => f.level <= c.level)
+              .sort((a, b) => a.level - b.level)
+              .map((f) => ({ name: `Level ${f.level}: ${f.name}`, text: f.text }))}
+          />
+        </>
+      ))}
+
+      {panel("Bag", (
+        <>
+          <p className="coins">Money: {coins(c.gold_cp)}</p>
+          <ul className="inventory">
+            {c.items.map((item) => {
+              const mastery = c.masteries.includes(String(item.properties.weapon))
+                ? String(item.properties.mastery)
+                : "";
+              return (
+                <li key={item.id}>
+                  <span>
+                    {item.name} &times; {item.quantity}
+                    {item.properties.damage && <small> {item.properties.damage}</small>}
+                    {mastery && (
+                      <small className="proficient" title={rules.masteries[mastery]}>
+                        {" "}{label(mastery)}
+                      </small>
+                    )}
+                  </span>
+                  <About name={item.name} text={item.description} />
+                  {onDrop && (
+                    <>
+                      <button className="quiet drop" aria-label={`Throw away one ${item.name}`}
+                        onClick={() => drop(item.id, item.name, 1)}>
+                        {item.quantity > 1 ? "Drop 1" : "Drop"}
+                      </button>
+                      {item.quantity > 1 && (
+                        <button className="quiet drop" aria-label={`Throw away all ${item.name}`}
+                          onClick={() => drop(item.id, item.name, item.quantity)}>
+                          All
+                        </button>
+                      )}
+                    </>
                   )}
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ))}
     </section>
   );
 }

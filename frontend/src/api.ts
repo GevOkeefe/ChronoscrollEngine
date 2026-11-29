@@ -12,7 +12,45 @@ export interface Item {
   description?: string;
 }
 
+export interface Resource {
+  key: string;
+  name: string;
+  max: number;
+  left: number;
+  points: boolean;
+  recharge: string;
+}
+
+export interface ClassAbility {
+  key: string;
+  name: string;
+  resource: string;
+  action: string;
+  description: string;
+  target: string;
+  needs_slot: boolean;
+  needs_amount: boolean;
+  fight_only: boolean;
+}
+
+export interface AbilityUse {
+  ability: string;
+  target_id: string;
+  slot: number;
+  amount: number;
+}
+
 export interface Character {
+  resources?: Resource[];
+  abilities_available?: ClassAbility[];
+  effects?: Record<string, string>;
+  initiative?: number;
+  speed?: number;
+  passive_perception?: number;
+  attacks?: { name: string; to_hit: number; damage: string; mastery: string }[];
+  attacks_per_action?: number;
+  spellcasting?: { ability: string; save_dc: number; attack: number } | null;
+  proficiencies?: { armor: string[]; weapons: string; saves: string[] };
   id: string;
   player_id: string;
   name: string;
@@ -256,6 +294,7 @@ export interface Intent {
   item?: string;
   spell?: string;
   slot_level?: number;
+  smite?: number;
 }
 
 export interface Seat {

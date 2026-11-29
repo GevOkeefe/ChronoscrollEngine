@@ -17,6 +17,8 @@ from app.rules.items import description
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 from app.rules.progression import can_level_up, level_up_choices, next_level_xp
+from app.rules.resources import ability_view, resource_view
+from app.rules.sheet import sheet_figures
 from app.rules.spells import SPELLS
 
 SNAPSHOT_TURNS = 50
@@ -27,6 +29,7 @@ _SCALARS = (
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
+    "resources_used", "effects",
 )
 
 
@@ -173,6 +176,9 @@ def character_view(character: Character) -> dict:
         "spell_names": [SPELLS[key].name for key in character.spells],
         "traits": traits,
         "caster": rules.caster,
+        "resources": resource_view(character),
+        "abilities_available": ability_view(character),
+        **sheet_figures(character),
         "next_level_xp": next_level_xp(character.level),
         "level_up": level_up_choices(character) if can_level_up(character) else None,
     }

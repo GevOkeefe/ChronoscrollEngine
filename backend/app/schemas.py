@@ -128,6 +128,13 @@ class DmMonster(_Body):
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
 
 
+class UseAbility(_Body):
+    ability: _text(40)
+    target_id: Annotated[str, StringConstraints(max_length=60)] = ""
+    slot: int = Field(default=0, ge=0, le=3)
+    amount: int = Field(default=0, ge=0, le=100)
+
+
 class SkipTurn(_Body):
     character_id: UUID  # whose turn the host means to skip
 

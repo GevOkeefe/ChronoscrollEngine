@@ -193,6 +193,13 @@ async def new_join_code(session_id: UUID, player: Player, manager: Manager) -> d
     return await manager.new_join_code(player)
 
 
+@router.post("/character/abilities")
+async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager) -> dict:
+    return await manager.use_ability(
+        player, body.ability, body.target_id, body.slot, body.amount
+    )
+
+
 @router.post("/character/items/drop")
 async def drop_item(body: schemas.DropItem, player: Player, manager: Manager) -> dict:
     return await manager.drop_item(player, body.item_id, body.quantity)

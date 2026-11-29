@@ -5,6 +5,12 @@ import {
 } from "../api";
 import type { ActiveTurn } from "../useGameSocket";
 
+/** How a dice line went, for its colour. */
+function outcome(line: string): string {
+  if (/\b(miss|failure|fails|caught)\b/.test(line)) return "failed";
+  return /\b(critical hit|hit|success|succeeds|regains|clear)\b/.test(line) ? "passed" : "";
+}
+
 export function NarrativeLog({ snapshot, activeTurn }: {
   snapshot: Snapshot;
   activeTurn: ActiveTurn | null;
@@ -35,7 +41,9 @@ export function NarrativeLog({ snapshot, activeTurn }: {
           )}
           {turn.log.length > 0 && (
             <ul className="dice-log">
-              {turn.log.map((line, index) => <li key={index}>{line}</li>)}
+              {turn.log.map((line, index) => (
+                <li key={index} className={outcome(line)}>{line}</li>
+              ))}
             </ul>
           )}
           {turn.narrative ? (
@@ -133,6 +141,11 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
     : friendly && targetIds.includes(character.id) ? character.id : (targetIds[0] ?? "");
 
   const strikes = [...weapons.map((w) => w.name), "Unarmed"];
+  // A paladin of level 2 or more may spend a slot on Divine Smite.
+  const smiteSlots = character.class_name === "paladin" && character.level >= 2
+    ? Object.entries(character.spell_slots).filter(([, p]) => p.max > p.used).map(([l]) => l)
+    : [];
+  const smite = smiteSlots.includes(choice.smite) ? Number(choice.smite) : 0;
 
   const buildIntent = (): Intent => {
     // Advantage and disadvantage are decided by the server.
@@ -143,7 +156,10 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
         return { type: "check", skill: pick("skill", options), save, ...(group && { group }) };
       }
       case "attack":
-        return { type: "attack", target_id: target, item: pick("weapon", strikes) };
+        return {
+          type: "attack", target_id: target, item: pick("weapon", strikes),
+          ...(smite > 0 && { smite }),
+        };
       case "cast":
         return {
           type: "cast", spell,
@@ -233,6 +249,10 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
           <>
             {select("weapon", "Weapon", strikes.map((w) => [w, w]))}
             {targetSelect}
+            {smiteSlots.length > 0 && select("smite", "Divine Smite", [
+              ["0", "No smite"],
+              ...smiteSlots.map((l): [string, string] => [l, `Smite (level ${l} slot)`]),
+            ])}
           </>
         )}
         {active === "cast" && (

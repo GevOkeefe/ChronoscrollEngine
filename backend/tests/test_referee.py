@@ -176,6 +176,17 @@ def test_the_story_carries_no_dice(line, told):
     assert prose.tell([line]) == told
 
 
+def test_the_killing_blow_is_told():
+    line = (
+        "Ada attacks Goblin 1 with Mace: d20 [14] +2 = 16 vs AC 15, hit. Goblin 1 takes "
+        "7 damage and is defeated. Each party member gains 50 XP"
+    )
+    assert prose.tell([line]) == (
+        "Ada attacks Goblin 1 with Mace and lands a hit. Goblin 1 takes 7 damage and is "
+        "defeated."
+    )
+
+
 def test_initiative_and_experience_stay_in_the_log():
     assert prose.tell(["Ada rolls initiative: d20 [4] +2 = 6",
                        "Each party member gains 50 XP"]) == ""

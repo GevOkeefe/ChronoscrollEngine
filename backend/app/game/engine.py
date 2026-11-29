@@ -54,6 +54,7 @@ class Enemy(BaseModel):
     hp: int
     max_hp: int
     breath_spent: bool = False  # its breath weapon has been used
+    turned: bool = False  # loses its next turn
     sapped: bool = False  # disadvantage on its next attack
     prone: bool = False  # attacks against it have advantage
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
@@ -82,6 +83,8 @@ class Encounter(BaseModel):
     manual: bool = False  # a human DM plays the monsters' turns
     # Whose described action in a fight the human DM has yet to answer.
     awaiting: str | None = None
+    bonus_used: bool = False  # by whoever's turn it is
+    extra_actions: int = 0  # from Action Surge
 
     @property
     def active_id(self) -> str | None:
@@ -192,6 +195,7 @@ class Intent(BaseModel):
     item: str | None = Field(default=None, max_length=80, pattern=_PRINTABLE)
     spell: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     slot_level: int = Field(default=0, ge=0, le=9)
+    smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
 
 
 def _required(value: str | None, label: str) -> str:
@@ -291,7 +295,12 @@ class TurnContext:
         encounter = self.state.encounter
         encounter.enemies, encounter.order = [], []
         encounter.current = encounter.round = 0
+        encounter.bonus_used, encounter.extra_actions = False, 0
         self.record(message)
+        for character in self.state.characters.values():  # rage ends with the fight
+            character.effects = {
+                k: v for k, v in character.effects.items() if k == "inspired"
+            }
         self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
         for companion in self.state.companions:
             companion.command = None
@@ -342,8 +351,13 @@ class TurnContext:
 
     def enemy_turn(self, enemy_id: str, character_id: str) -> None:
         """A monster's turn: it gets to its feet and attacks."""
-        self.enemy(enemy_id).prone = False
+        enemy = self.enemy(enemy_id)
+        enemy.prone = False
         self._enemies_acted.discard(enemy_id)
+        if enemy.turned:
+            enemy.turned = False
+            self.record(f"{enemy.name} cowers, turned, and does nothing")
+            return
         self.enemy_attack(enemy_id, character_id)
 
     def end_if_won(self) -> None:
@@ -396,16 +410,32 @@ class TurnContext:
             self.record(f"{actor.name} {intent.skill} {kind}: {result.breakdown}")
             self.action_used = True
         elif intent.type == "attack":
-            self.attack(_required(intent.target_id, "target"), intent.item)
+            self.attack(
+                _required(intent.target_id, "target"), intent.item, smite=intent.smite
+            )
         elif intent.type == "cast":
             self.cast(_required(intent.spell, "spell"), intent.slot_level, intent.target_id)
         elif intent.type == "use_item":
             self.use_item(_required(intent.item, "item"), intent.target_id)
 
-    def attack(self, target_id: str, item_ref: str | None, advantage: Advantage = "none") -> str:
+    def flurry(self, target_id: str) -> None:
+        """Two unarmed strikes made as a bonus action; the action is still to come."""
+        used = self.action_used
+        self.action_used = False
+        self.attack(target_id, UNARMED, strikes_only=2)
+        self.action_used = used
+
+    def attack(
+        self, target_id: str, item_ref: str | None, advantage: Advantage = "none",
+        smite: int = 0, strikes_only: int = 0,
+    ) -> str:
         self._use_action()
         self._require_initiative()
         actor = self.actor
+        if smite and (actor.class_name != "paladin" or actor.level < 2):
+            raise RuleError(f"{actor.name} cannot smite")
+        if smite and not actor.spell_slots.get(str(smite), None):
+            raise RuleError(f"No level {smite} spell slot to smite with")
         target = self.enemy(target_id)
         weapon = None
         if item_ref and item_ref.strip().lower() != UNARMED:
@@ -434,8 +464,9 @@ class TurnContext:
         subclass = actor.subclass_rules
         crit_range = subclass.crit_range if subclass else 20
         bonus = subclass.damage_bonus if subclass else 0
-        if actor.class_name == "barbarian" and ability == "str":
-            bonus += 2  # rage
+        ranged = bool(weapon) and ability == "dex"
+        if "raging" in actor.effects and ability == "str" and not ranged:
+            bonus += 2
 
         # Each entry says whether that strike adds the ability modifier.
         strikes = [True]
@@ -445,6 +476,8 @@ class TurnContext:
             strikes.append(True)
         if mastery == "nick":
             strikes.append(False)
+        if strikes_only:
+            strikes = [True] * strikes_only
 
         messages = []
         sneaked = cleaved = False
@@ -459,9 +492,12 @@ class TurnContext:
             )
             if vexed:
                 target.vexed_by = [i for i in target.vexed_by if i != actor.id]
+            inspired = actor.take_inspiration(self.rng)
             hit, critical, roll_text = self._attack_roll(
-                to_hit, target.armor_class, mode, crit_range
+                to_hit + inspired, target.armor_class, mode, crit_range
             )
+            if inspired:
+                self.record(f"{actor.name}'s inspiration adds {inspired} to the attack")
             prefix = f"{actor.name} attacks {target.name} with {name}: {roll_text}"
             if not hit:
                 if mastery == "graze" and modifier > 0:
@@ -494,6 +530,14 @@ class TurnContext:
                 f"{prefix}, {'critical hit' if critical else 'hit'}. "
                 f"{self._hurt_enemy(target, damage, harm)}"
             ))
+            if smite and target.hp > 0:  # spent on the first hit that leaves a target
+                actor.spend_slot(smite)
+                holy = self._damage_roll([f"{1 + smite}d8"], critical)
+                messages.append(self.record(
+                    "Divine Smite flares: "
+                    f"{self._hurt_enemy(target, holy, 'radiant', magical=True)}"
+                ))
+                smite = 0
             if mastery == "cleave" and not cleaved:
                 cleaved = True
                 other = next((e for e in self.living_enemies() if e.id != target.id), None)
@@ -836,7 +880,10 @@ class TurnContext:
             # A creature turns away once its target is down.
             if index and target.hp == 0:
                 break
+            effects = {} if companion else target.effects
             mode = advantage
+            if "guarded" in effects:
+                mode = _combine(mode, "disadvantage")
             if enemy.sapped:  # only its next attack roll suffers
                 mode = _combine(advantage, "disadvantage")
                 enemy.sapped = False
@@ -855,6 +902,11 @@ class TurnContext:
                 ])
             else:
                 damage = self._damage_roll([dice for dice, _ in attack.damage], critical)
+                physical = {kind for _, kind in attack.damage} <= {
+                    "bludgeoning", "piercing", "slashing"
+                }
+                if "raging" in effects and physical:
+                    damage //= 2
                 effect = target.take_damage(damage, critical)
             messages.append(self.record(f"{prefix}, hit. {effect}"))
         return " ".join(messages)

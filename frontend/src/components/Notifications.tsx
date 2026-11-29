@@ -75,7 +75,11 @@ export function dmNoticesFor(snapshot: Snapshot): Notice[] {
 }
 
 /** A banner that stays until the player has dealt with it, and marks the tab title. */
-export function Notifications({ notices }: { notices: Notice[] }) {
+export function Notifications({ notices, onShow }: {
+  notices: Notice[];
+  /** Called first, so a hidden column can be brought into view. */
+  onShow?: (panel: string) => void;
+}) {
   const waiting = notices.length > 0;
   useEffect(() => {
     const title = "Chronoscroll Engine";
@@ -85,10 +89,12 @@ export function Notifications({ notices }: { notices: Notice[] }) {
     };
   }, [waiting]);
 
-  const show = (panel: string) =>
-    document
+  const show = (panel: string) => {
+    onShow?.(panel);
+    setTimeout(() => document
       .querySelector(`[aria-label="${panel}"]`)
-      ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      ?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
+  };
 
   return (
     <div className="notices" role="status" aria-label="Notifications">

@@ -119,6 +119,32 @@ test("the DM is told what is waiting", () => {
   expect(dmNoticesFor(dmTable).map((n) => n.id)).toEqual(["dm-reply", "dm-monster"]);
 });
 
+test("the sheet shows what is left and spends it", async () => {
+  const used = vi.fn();
+  const monk = {
+    ...hero, class_name: "monk", class_label: "Monk",
+    resources: [{ key: "ki", name: "Ki points", max: 3, left: 2, points: true, recharge: "short" }],
+    spell_slots: { "1": { max: 2, used: 1 } },
+    abilities_available: [{
+      key: "flurry", name: "Flurry of Blows", resource: "ki", action: "bonus",
+      description: "Two strikes.", target: "enemy", needs_slot: false, needs_amount: false,
+      fight_only: true,
+    }],
+  };
+  const rules = { spells: {}, masteries: {} } as unknown as Rules;
+  render(<CharacterSheet character={monk} rules={rules} play={{
+    characters: [monk], enemies: [{ id: "ogre-1", name: "Ogre 1" }], disabled: false,
+    onUse: used,
+  }} />);
+  expect(screen.getByText("2/3")).toBeTruthy();
+  expect(screen.getByLabelText("Level 1 spell slots: 1 of 2 left")).toBeTruthy();
+  await userEvent.click(screen.getByRole("tab", { name: "Combat" }));
+  await userEvent.click(screen.getByRole("button", { name: "Use Flurry of Blows" }));
+  expect(used).toHaveBeenCalledWith(
+    { ability: "flurry", target_id: "ogre-1", slot: 0, amount: 0 },
+  );
+});
+
 test("a check can be made by the whole party", async () => {
   const sent: unknown[] = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
@@ -203,7 +229,8 @@ test("shows the sheet from the server with nothing to edit", () => {
   expect(screen.getByText("Money: 12 gp 3 sp 4 cp")).toBeTruthy();
   expect(screen.getByText("Languages: Common, Orcish")).toBeTruthy();
   expect(screen.getByText("Feat: Savage Attacker")).toBeTruthy();
-  expect(container.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
+  // The only buttons without a way to act are the tabs.
+  expect(container.querySelectorAll("input, select, textarea, button:not([role=tab])")).toHaveLength(0);
 });
 
 test("a retried action reuses its id; the next action gets a new one", async () => {

@@ -158,6 +158,10 @@ def _advance(turn: TurnContext) -> None:
         if entry.side == "party":
             character = turn.state.characters.get(entry.id)
             if character and character.status in TAKES_TURNS:
+                encounter.bonus_used, encounter.extra_actions = False, 0
+                character.effects = {  # a defense lasts until its owner's turn
+                    k: v for k, v in character.effects.items() if k != "guarded"
+                }
                 turn.record(f"It is {character.name}'s turn")
                 return
             if character:  # nobody to give orders, so their companions fend alone

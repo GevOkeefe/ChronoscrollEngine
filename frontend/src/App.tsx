@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, useRequest, type Joined, type Rules, type Seat } from "./api";
+import { activeTurnId, api, useRequest, type Joined, type Rules, type Seat } from "./api";
 import { ActionBar, NarrativeLog } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -60,6 +60,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const closeLookup = useCallback(() => setLookup(null), []);
   const [makingCharacter, setMakingCharacter] = useState(false);
+  // Narrow screens show one column at a time.
+  const [view, setView] = useState<"story" | "sheet" | "party">("story");
 
   useEffect(() => {
     run(async () => setRules(await api<Rules>("/rules")));
@@ -132,7 +134,14 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}
       {error && <p className="error" role="alert">{error}</p>}
-      {(mine || isDm) && <Notifications notices={notices} />}
+      {(mine || isDm) && (
+        <Notifications
+          notices={notices}
+          onShow={(panel) => setView(
+            panel === "Your action" || panel === "Level up" ? "story" : "party",
+          )}
+        />
+      )}
       {mine?.level_up && (
         <div className="level-up-area">
           <LevelUp
@@ -196,10 +205,27 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           <CharacterCreator rules={rules} token={seat.token} />
         </div>
       ) : (
-        <div className="columns">
+        <div className="columns" data-view={view}>
+          <nav className="view-switch" aria-label="Show">
+            {(["story", "sheet", "party"] as const).map((v) => (
+              <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+                {v === "sheet" ? "Character" : v === "story" ? "Story" : "Party"}
+              </button>
+            ))}
+          </nav>
           <CharacterSheet
             character={mine}
             rules={rules}
+            play={{
+              characters: snapshot.characters,
+              enemies: snapshot.encounter.enemies.filter((e) => e.hp > 0),
+              // In a fight, abilities wait for your turn like everything else.
+              disabled: offline || busy || mine.status !== "ok" || Boolean(game.activeTurn)
+                || (activeTurnId(snapshot) ?? mine.id) !== mine.id,
+              onUse: (use) => run(() => api("/character/abilities", {
+                token: seat.token, body: use,
+              })),
+            }}
             onDrop={offline || mine.status !== "ok" ? undefined : (item_id, quantity) => {
               run(() => api("/character/items/drop", {
                 token: seat.token, body: { item_id, quantity },

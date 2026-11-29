@@ -35,6 +35,30 @@ docker compose down -v       # stop and DELETE all saved games
 - The character sheet is read-only. HP, items and money change only through the story,
   spells, potions and rests.
 
+## Character sheet and class abilities
+
+The sheet keeps health, key figures and everything that runs out (spell slots and class
+resources) in view, with tabs for **Stats** (abilities, saves, skills, proficiencies,
+languages), **Combat** (attacks and class abilities), **Spells**, **Features** and
+**Bag**. On a narrow screen, switch between Story, Character and Party at the top.
+
+| Class | Resource (comes back on) | What using it does here |
+|---|---|---|
+| Barbarian | Rage, 2 then 3 (long rest) | +2 damage with Strength melee attacks and half physical damage until the fight ends |
+| Bard | Bardic Inspiration (long; short from level 5) | An ally adds 1d6 (1d8 at 5) to their next check, save or weapon attack |
+| Cleric | Channel Divinity from 2 (short) | Turn Undead: those failing a save lose their next turn |
+| Druid | Wild Shape from 2 (short) | Temporary HP of four times your level (no change of statistics) |
+| Fighter | Second Wind (short), Action Surge from 2 (short) | Heal 1d10 + level; take one more action |
+| Monk | Ki from 2 (short) | Flurry of Blows (two strikes) or Patient Defense |
+| Paladin | Lay on Hands, 5 × level (long); spell slots from 2 | Heal any amount from the pool; Divine Smite spends a slot with an attack |
+| Sorcerer | Sorcery points from 2 (long) | Recover a used slot, or turn a slot into points |
+| Wizard | Arcane Recovery (long) | Recover used slots totalling half your level |
+
+Rangers, rogues and warlocks have no separate counter (warlock slots return on a short
+rest). In a fight you may use one **bonus action** each turn, **before** your action,
+because your action ends the turn. Rage is no longer always on. Counts follow the 2014
+class tables; the effects are simplified, and other class features are not played out.
+
 ## A human Dungeon Master
 
 The host chooses **Dungeon Master** at the top of the page: the AI, themselves or any

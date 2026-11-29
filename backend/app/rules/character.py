@@ -4,6 +4,7 @@ These models are pure: no database, network or model calls. The turn manager
 mutates copies of them and persists the result.
 """
 
+from dataclasses import replace
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -79,6 +80,17 @@ class Character(BaseModel):
     feat_spells: list[str] = Field(default_factory=list)
     feat_ability: str = ""
     feat_cast_used: bool = False  # Magic Initiate's free casting, back on a long rest
+    resources_used: dict[str, int] = Field(default_factory=dict)  # rage, ki and so on
+    # Lasting effects: raging, guarded, inspired (the value is the die).
+    effects: dict[str, str] = Field(default_factory=dict)
+
+    def take_inspiration(self, rng: RandomSource | None = None) -> int:
+        """Roll and use up an inspiration die, if the character holds one."""
+        die = self.effects.get("inspired")
+        if not die:
+            return 0
+        self.effects = {k: v for k, v in self.effects.items() if k != "inspired"}
+        return roll_dice(die, rng).total
 
     # --- derived values -------------------------------------------------
 
@@ -132,7 +144,14 @@ class Character(BaseModel):
             modifier = self.modifier(name)
         else:
             modifier = self.skill_modifier(name)
-        return roll_d20(modifier + bonus, advantage, rng)
+        result = roll_d20(modifier + bonus, advantage, rng)
+        if "inspired" not in self.effects:
+            return result
+        extra = self.take_inspiration(rng)
+        return replace(
+            result, total=result.total + extra,
+            breakdown=f"{result.breakdown} + {extra} inspiration = {result.total + extra}",
+        )
 
     # --- hit points -----------------------------------------------------
 
@@ -230,6 +249,8 @@ class Character(BaseModel):
         if not 0 <= hit_dice <= self.hit_dice_remaining:
             raise RuleError(f"Only {self.hit_dice_remaining} hit dice remaining")
         log = [f"{self.name} takes a short rest"]
+        self._recover(("ki", "second_wind", "action_surge", "channel", "wild_shape")
+                      + (("inspiration",) if self.level >= 5 else ()))
         if self.rules.caster == "pact":
             for pool in self.spell_slots.values():
                 pool.used = 0
@@ -252,9 +273,17 @@ class Character(BaseModel):
         for pool in self.spell_slots.values():
             pool.used = 0
         self.feat_cast_used = False
+        self.resources_used = {}
+        self.effects = {}
         self.hit_dice_remaining = self.level  # all spent hit dice return
         self.death_successes = self.death_failures = 0
         return [f"{self.name} completes a long rest: HP, hit dice and spell slots restored"]
+
+    def _recover(self, keys: tuple[str, ...]) -> None:
+        self.resources_used = {
+            k: v for k, v in self.resources_used.items() if k not in keys
+        }
+        self.effects = {}
 
     def change_gold(self, copper: int) -> None:
         if self.gold_cp + copper < 0:

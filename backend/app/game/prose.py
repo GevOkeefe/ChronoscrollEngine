@@ -5,7 +5,10 @@ The log keeps every number; the story gets only what happened.
 
 import re
 
-_SKIPPED = re.compile(r"initiative|gains \d+ XP$|^Savage Attacker:", re.IGNORECASE)
+# Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
+_SKIPPED = re.compile(
+    r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:", re.IGNORECASE
+)
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
     (r"joins the encounter", "joins the fight"),

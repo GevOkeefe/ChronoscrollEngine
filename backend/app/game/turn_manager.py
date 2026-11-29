@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.game import combat, companions, prose, repository
+from app.game import abilities, combat, companions, prose, repository
 from app.game.dm import (
     HISTORY_TURNS, DMContext, DMOutcome, HistoryEntry, execute_tool, send_prompt_to_dm,
 )
@@ -349,6 +349,32 @@ class GameTurnManager:
             if character.status != "ok":
                 raise GameError(f"{character.name} is in no state to do that", 409)
             character.remove_item(item_id, quantity)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def use_ability(
+        self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int
+    ) -> dict:
+        """Spend a class resource. The engine resolves it at once, without the DM."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            turn = TurnContext(state, character.id, self._rng)
+            fighting = combat.active_id(turn) is not None
+            if fighting:
+                self._require_turn(turn, character.id)
+                if turn.state.encounter.awaiting == character.id:
+                    raise GameError("Wait for the Dungeon Master to answer", 409)
+            takes_action = abilities.use(turn, ability, target_id, slot, amount)
+            turn.end_if_won()
+            if fighting and takes_action and turn.living_enemies():
+                if turn.state.encounter.extra_actions:
+                    turn.state.encounter.extra_actions -= 1
+                else:
+                    combat.end_turn(turn)
+            turn.end_if_won()
+            turn.state.rest = None
+            await self._keep(db, session, state, turn, None)
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
@@ -795,6 +821,9 @@ class GameTurnManager:
             # Regaining consciousness on a death save leaves the turn still to be taken.
             keeps_turn = intent.type == "death_save" and turn.actor.status == "ok"
             ends_turn = fighting and not keeps_turn
+            if ends_turn and turn.state.encounter.extra_actions:  # Action Surge
+                turn.state.encounter.extra_actions -= 1
+                ends_turn = False
             # Declared actions are settled already, so the DM can narrate the monsters
             # too. A described action is still to be played out by the DM first.
             if ends_turn and intent.type != "free":

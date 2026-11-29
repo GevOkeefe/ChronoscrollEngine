@@ -124,6 +124,8 @@ class CharacterRow(Base):
     feat_spells: Mapped[list] = mapped_column(JSONB)
     feat_ability: Mapped[str] = mapped_column(String(3))
     feat_cast_used: Mapped[bool]
+    resources_used: Mapped[dict] = mapped_column(JSONB, default=dict)
+    effects: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = _created_at()
 
     items: Mapped[list["InventoryItemRow"]] = relationship(
