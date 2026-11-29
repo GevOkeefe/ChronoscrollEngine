@@ -35,6 +35,31 @@ docker compose down -v       # stop and DELETE all saved games
 - The character sheet is read-only. HP, items and money change only through the story,
   spells, potions and rests.
 
+## A human Dungeon Master
+
+The host chooses **Dungeon Master** at the top of the page: the AI, themselves or any
+player. The switch takes effect at once and can be undone at any time. The DM needs no
+character; a DM who has one keeps playing it.
+
+While a person is DM, the AI is not asked anything:
+
+- **Players act as usual.** The server still rolls declared checks, attacks and spells.
+  Each action shows "Waiting for the Dungeon Master" until it is answered. In a fight, a
+  player whose described action is unanswered can't act again until the DM finishes
+  their turn.
+- **The DM panel** has a box for replying to an action or narrating freely, and a
+  toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
+  take items and gold, set conditions and add companions.
+- **No AI limits:** any monster that has an attack, at any strength (still at most eight
+  standing), up to 100,000 gp at once and any damage dice the game can roll.
+- **Monster turns:** the DM chooses a target, uses **Auto attack**, or has it hold back.
+  **Monsters attack automatically** lets the server play every monster instead.
+- **Rests, loot searches, summoning and escapes** work as before; the game writes a short
+  plain account, and the DM can add to it.
+
+Removing the DM from the game, or choosing **AI**, gives the game back to the AI. Actions
+still unanswered then stay unanswered.
+
 ## How the Dungeon Master judges
 
 The DM is told to be an impartial referee: players say what their characters try, and the

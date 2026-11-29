@@ -427,6 +427,11 @@ act when their owner's turn ends. Party chat is a separate table (`chat_messages
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
 queue and never part of a DM prompt.
 
+A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
+commit with an empty narrative until answered, the DM's tools reuse `execute_tool`
+without the AI limits, and with `encounter.manual` set, initiative stops on monsters for
+the DM to play.
+
 `rules/progression.py` holds XP thresholds and level advancement; the engine awards XP the
 moment a monster falls. `POST /api/character/level-up` takes the new spell choices
 (migration 0006 adds `characters.xp`).

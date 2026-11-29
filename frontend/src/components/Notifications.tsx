@@ -51,6 +51,29 @@ export function noticesFor(snapshot: Snapshot, characterId: string): Notice[] {
   return notices;
 }
 
+/** What is waiting on a human Dungeon Master. */
+export function dmNoticesFor(snapshot: Snapshot): Notice[] {
+  const notices: Notice[] = [];
+  const waiting = snapshot.turns.filter((t) => !t.narrative && t.character_id).length;
+  if (waiting) {
+    notices.push({
+      id: "dm-reply",
+      text: `${waiting} ${waiting === 1 ? "action needs" : "actions need"} your reply as DM.`,
+      panel: "Dungeon Master",
+    });
+  }
+  const active = activeTurnId(snapshot);
+  const monster = snapshot.encounter.enemies.find((e) => e.id === active);
+  if (monster) {
+    notices.push({
+      id: "dm-monster",
+      text: `${monster.name}'s turn: choose what it does.`,
+      panel: "Dungeon Master",
+    });
+  }
+  return notices;
+}
+
 /** A banner that stays until the player has dealt with it, and marks the tab title. */
 export function Notifications({ notices }: { notices: Notice[] }) {
   const waiting = notices.length > 0;

@@ -8,9 +8,12 @@ import { Companions } from "./components/Companions";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
 import { LootPanel } from "./components/LootPanel";
-import { Notifications, noticesFor } from "./components/Notifications";
+import { DmPanel } from "./components/DmPanel";
+import { Notifications, dmNoticesFor, noticesFor } from "./components/Notifications";
 import { Reference, type Lookup } from "./components/Reference";
-import { DiceRoller, Encounter, ModelPicker, Party, RestPanel } from "./components/Sidebar";
+import {
+  DiceRoller, DmPicker, Encounter, ModelPicker, Party, RestPanel,
+} from "./components/Sidebar";
 import { useGameSocket } from "./useGameSocket";
 
 const SEAT_KEY = "chronoscroll.seat";
@@ -56,6 +59,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const { busy, error, run } = useRequest();
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const closeLookup = useCallback(() => setLookup(null), []);
+  const [makingCharacter, setMakingCharacter] = useState(false);
 
   useEffect(() => {
     run(async () => setRules(await api<Rules>("/rules")));
@@ -82,6 +86,16 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const mine = snapshot.characters.find((c) => c.player_id === seat.playerId);
   const isHost = Boolean(me?.is_host);
   const offline = game.status !== "open";
+  const dmId = snapshot.session.dm_player_id;
+  const isDm = dmId === seat.playerId;
+  const notices = [
+    ...(mine ? noticesFor(snapshot, mine.id) : []),
+    ...(isDm ? dmNoticesFor(snapshot) : []),
+  ];
+  const lookUpMonster = (monster: string) => setLookup({ section: "monsters", key: monster });
+  const dmPanel = isDm && (
+    <DmPanel snapshot={snapshot} rules={rules} token={seat.token} onLookUp={lookUpMonster} />
+  );
 
   return (
     <div className="game">
@@ -106,7 +120,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             New code
           </button>
         )}
-        <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
+        <DmPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
+        {!dmId && <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
         <span className={`status ${game.status}`} role="status">
           {offline ? "Reconnecting…" : "Connected"}
         </span>
@@ -117,7 +132,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}
       {error && <p className="error" role="alert">{error}</p>}
-      {mine && <Notifications notices={noticesFor(snapshot, mine.id)} />}
+      {(mine || isDm) && <Notifications notices={notices} />}
       {mine?.level_up && (
         <div className="level-up-area">
           <LevelUp
@@ -144,8 +159,39 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           </button>
         </p>
       )}
-      {!mine ? (
+      {!mine && isDm && !makingCharacter ? (
+        // A Dungeon Master needs no character of their own.
+        <div className="columns">
+          <aside>{dmPanel}</aside>
+          <main className="story">
+            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} />
+          </main>
+          <aside>
+            <Party
+              snapshot={snapshot}
+              online={game.online}
+              token={seat.token}
+              isHost={isHost}
+              disabled={offline}
+            />
+            <Chat
+              snapshot={snapshot}
+              token={seat.token}
+              playerId={seat.playerId}
+              disabled={offline}
+            />
+            <button className="quiet" onClick={() => setMakingCharacter(true)}>
+              Also create a character
+            </button>
+          </aside>
+        </div>
+      ) : !mine ? (
         <div className="creator-scroll">
+          {isDm && (
+            <button className="quiet" onClick={() => setMakingCharacter(false)}>
+              Back to the DM table
+            </button>
+          )}
           <Chat snapshot={snapshot} token={seat.token} playerId={seat.playerId} disabled={offline} />
           <CharacterCreator rules={rules} token={seat.token} />
         </div>
@@ -175,6 +221,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             />
           </main>
           <aside>
+            {dmPanel}
             <Party
               snapshot={snapshot}
               online={game.online}

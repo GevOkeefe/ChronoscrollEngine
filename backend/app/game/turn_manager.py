@@ -22,7 +22,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.game import combat, companions, prose, repository
-from app.game.dm import HISTORY_TURNS, DMContext, HistoryEntry, send_prompt_to_dm
+from app.game.dm import (
+    HISTORY_TURNS, DMContext, DMOutcome, HistoryEntry, execute_tool, send_prompt_to_dm,
+)
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import (
     Encounter, GameState, Intent, RestPlan, RestProposal, TurnContext,
@@ -30,7 +32,7 @@ from app.game.engine import (
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.rest import activities, check_can_rest, participants, resolve_night
 from app.game.session_actor import Hub, SessionCoordinator
-from app.llm.base import LLMError, ProviderRegistry
+from app.llm.base import LLMError, ProviderRegistry, ToolCall
 from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character, RuleError
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
@@ -293,6 +295,9 @@ class GameTurnManager:
             target.removed_at = datetime.now(UTC)
             session.join_code = _new_join_code()
             session.rest = None  # any decision in progress included the removed player
+            if session.dm_player_id == target_id:  # the AI takes over again
+                session.dm_player_id = None
+                session.encounter = {**session.encounter, "manual": False, "awaiting": None}
             # Disconnect before the new code can be read by anyone.
             self._hub.remove_player(player.session_id, target_id)
         return await self._publish_snapshot(player.session_id)
@@ -604,6 +609,155 @@ class GameTurnManager:
             session.model_id = model_id
         return await self._publish_snapshot(player.session_id)
 
+    # --- a human Dungeon Master -------------------------------------------
+
+    async def set_dm(
+        self, player: AuthPlayer, dm_player_id: str | None, auto_monsters: bool
+    ) -> dict:
+        """Hand the game to a person, or back to the AI.
+
+        The host decides who; the Dungeon Master may also change how monsters attack.
+        """
+
+        async def change(db, session, state: GameState) -> None:
+            own_setting = session.dm_player_id == player.id == dm_player_id
+            if not own_setting:
+                self._require_host(player)
+            dm = None
+            if dm_player_id:
+                dm = await db.get(PlayerRow, dm_player_id)
+                if dm is None or dm.session_id != session.id or dm.removed_at:
+                    raise GameError("No such player in this game", 404)
+            session.dm_player_id = dm.id if dm else None
+            encounter = state.encounter
+            encounter.manual = bool(dm) and not auto_monsters
+            if not state.characters:
+                return
+            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
+            if not dm and scratch.state.encounter.awaiting:
+                combat.end_turn(scratch)  # nobody is left to answer that action
+            combat.resume(scratch)
+            await self._keep(db, session, state, scratch, dm)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def dm_narrate(
+        self, player: AuthPlayer, text: str, turn_id: str | None, end_turn: bool
+    ) -> dict:
+        """The Dungeon Master writes: in answer to an action, or on their own."""
+
+        async def change(db, session, state: GameState) -> None:
+            dm = await self._require_dm(db, session, player)
+            row = None
+            if turn_id:
+                row = await db.get(TurnRow, turn_id)
+                if row is None or row.session_id != session.id:
+                    raise GameError("No such action", 404)
+                if row.narrative:
+                    raise GameError("That action has already been answered", 409)
+            log: list[str] = []
+            if end_turn and state.encounter.awaiting and state.characters:
+                scratch = TurnContext(state, state.encounter.awaiting, self._rng)
+                combat.end_turn(scratch)
+                scratch.end_if_won()
+                self._adopt(state, scratch.state)
+                log = scratch.log
+            told = "\n\n".join(filter(None, [text, prose.tell(log)]))
+            if row is None:
+                await self._add_dm_entry(db, session, dm, log, told)
+            else:
+                row.narrative, row.log = told, [*row.log, *log]
+                row.model_id = dm.display_name
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def dm_act(self, player: AuthPlayer, tool: str, args: dict) -> dict:
+        """The Dungeon Master uses the same tools as the AI, without its limits."""
+
+        async def change(db, session, state: GameState) -> None:
+            dm = await self._require_dm(db, session, player)
+            if not state.characters:
+                raise GameError("Nobody has made a character yet", 409)
+            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
+            scratch.human_dm = True
+            result = execute_tool(scratch, ToolCall("dm", tool, args))
+            if result.is_error:
+                raise GameError(result.content)
+            combat.sync(scratch)  # a fight may have begun, grown or finished
+            scratch.end_if_won()
+            await self._keep(db, session, state, scratch, dm)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def dm_monster(
+        self, player: AuthPlayer, enemy_id: str, action: str, target_id: str
+    ) -> dict:
+        """Play the turn of the monster that is up."""
+
+        async def change(db, session, state: GameState) -> None:
+            dm = await self._require_dm(db, session, player)
+            enemy = next(
+                (e for e in state.encounter.enemies if e.id == enemy_id and e.hp > 0), None
+            )
+            if enemy is None or not state.characters or state.encounter.active_id != enemy_id:
+                raise GameError("It is not that creature's turn", 409)
+            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
+            scratch.human_dm = True
+            targets = [c.id for c in state.characters.values() if c.hp > 0]
+            targets += [c.id for c in state.companions]
+            if action == "hold" or action == "auto" and not targets:
+                scratch.record(f"{enemy.name} holds back")
+            else:
+                chosen = target_id
+                if action == "auto":
+                    chosen = targets[scratch.die(len(targets)) - 1]
+                if chosen not in targets:
+                    raise GameError("Choose someone who is still standing")
+                scratch.enemy_turn(enemy_id, chosen)
+            combat.end_turn(scratch)
+            scratch.end_if_won()
+            await self._keep(db, session, state, scratch, dm)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    @staticmethod
+    async def _require_dm(
+        db: AsyncSession, session: SessionRow, player: AuthPlayer
+    ) -> PlayerRow:
+        if session.dm_player_id != player.id:
+            raise GameError("Only the Dungeon Master can do that", 403)
+        return await db.get_one(PlayerRow, player.id)
+
+    @staticmethod
+    def _adopt(state: GameState, scratch: GameState) -> None:
+        """Take over the results worked out on a scratch copy."""
+        for name in GameState.model_fields:
+            setattr(state, name, getattr(scratch, name))
+
+    async def _keep(
+        self, db: AsyncSession, session: SessionRow, state: GameState,
+        scratch: TurnContext, dm: PlayerRow | None,
+    ) -> None:
+        """Save what happened on the scratch copy and tell it in the story."""
+        self._adopt(state, scratch.state)
+        if scratch.log:
+            await self._add_dm_entry(db, session, dm, scratch.log, prose.tell(scratch.log))
+
+    @staticmethod
+    async def _add_dm_entry(
+        db: AsyncSession, session: SessionRow, dm: PlayerRow | None,
+        log: list[str], narrative: str,
+    ) -> None:
+        last = await db.scalar(
+            select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id)
+        )
+        db.add(TurnRow(
+            id=new_id(), session_id=session.id, character_id=None,
+            client_action_id=f"dm-{new_id()}", action_text="", intent={"type": "dm"},
+            log=list(log), narrative=narrative, notices=[], provider_id="human",
+            model_id=dm.display_name if dm else "the game", sequence=(last or 0) + 1,
+        ))
+
     # --- the turn ---------------------------------------------------------
 
     async def submit_turn(
@@ -629,6 +783,9 @@ class GameTurnManager:
             fighting = combat.active_id(turn) is not None
             if fighting:
                 self._require_turn(turn, character_id)
+            human = session.dm_player_id is not None
+            if human and turn.state.encounter.awaiting == character_id:
+                raise GameError("Wait for the Dungeon Master to answer", 409)
             turn.resolve_intent(intent)
             turn.state.rest = None  # the story moved on, so any planned rest is off
             # Moving the story along is what makes the area worth searching again.
@@ -642,10 +799,13 @@ class GameTurnManager:
             # too. A described action is still to be played out by the DM first.
             if ends_turn and intent.type != "free":
                 combat.end_turn(turn)
+            # A human DM plays a described action out, then ends the turn.
+            if human and ends_turn and intent.type == "free":
+                turn.state.encounter.awaiting = character_id
             row = await self._narrate_and_commit(
                 session, turn, client_action_id=client_action_id,
                 action_text=action_text, intent=intent.model_dump(),
-                end_turn=ends_turn and intent.type == "free",
+                end_turn=ends_turn and intent.type == "free" and not human,
             )
             return await self._turn_response(session_id, row, duplicate=False)
 
@@ -657,11 +817,18 @@ class GameTurnManager:
         async with self._sessions() as db:
             history_rows = await repository.recent_turns(db, session.id, HISTORY_TURNS)
             names = await repository.character_names(db, session.id)
-        context = DMContext(
+        human = None
+        if session.dm_player_id:
+            async with self._sessions() as db:
+                human = await db.get(PlayerRow, session.dm_player_id)
+        # A person narrates: the model is neither needed nor asked.
+        context = None if human else DMContext(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene,
             history=[
-                HistoryEntry(names.get(t.character_id, "?"), t.action_text, t.narrative)
+                HistoryEntry(
+                    names.get(t.character_id, "Dungeon Master"), t.action_text, t.narrative
+                )
                 for t in history_rows
             ],
         )
@@ -672,7 +839,12 @@ class GameTurnManager:
         })
         failure: str | None = "The turn was interrupted; nothing changed."
         try:
-            outcome = await send_prompt_to_dm(context, action_text)
+            if context:
+                outcome = await send_prompt_to_dm(context, action_text)
+            else:
+                # An event gets the engine's account; an action waits for the DM.
+                told = f"{scene} {prose.tell(turn.log)}".strip() if scene else ""
+                outcome = DMOutcome(told, [], False)
             narrated = len(turn.log)
             if end_turn:
                 combat.end_turn(turn)
@@ -681,15 +853,16 @@ class GameTurnManager:
             narrative = outcome.narrative
             # What happened after the DM spoke joins the story, told without the
             # numbers; those stay in the log.
-            later = prose.tell(turn.log[narrated:])
+            later = prose.tell(turn.log[narrated:]) if context else ""
             if later:
                 narrative = f"{narrative}\n\n{later}"
             row = TurnRow(
                 id=new_id(), session_id=session.id, character_id=turn.actor_id,
                 client_action_id=client_action_id, action_text=action_text,
                 intent=intent, log=turn.log, narrative=narrative,
-                notices=outcome.notices, provider_id=session.provider_id,
-                model_id=session.model_id,
+                notices=outcome.notices,
+                provider_id="human" if human else session.provider_id,
+                model_id=human.display_name if human else session.model_id,
             )
             await self._commit(session, turn.state, row)
             failure = None

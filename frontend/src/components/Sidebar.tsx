@@ -126,7 +126,12 @@ export function Encounter({ snapshot, token, character, isHost, disabled, onLook
       {turnOf && (
         <>
           <p>
-            Round {round}: <strong>{holder?.id === character.id ? "your turn" : `${holder?.name ?? "…"}’s turn`}</strong>
+            Round {round}:{" "}
+            <strong>
+              {turnOf === character.id
+                ? "your turn"
+                : `${combatants.find((c) => c.id === turnOf)?.name ?? "…"}’s turn`}
+            </strong>
           </p>
           <ol className="initiative" aria-label="Initiative order">
             {order.map((entry) => (
@@ -229,6 +234,44 @@ export function DiceRoller({ token }: { token: string }) {
 }
 
 /** Lets the host change the DM's provider and model at any point in the game. */
+/** Who runs the game: the AI, or one of the players. */
+export function DmPicker({ snapshot, token, isHost }: {
+  snapshot: Snapshot;
+  token: string;
+  isHost: boolean;
+}) {
+  const { busy, error, run } = useRequest();
+  const current = snapshot.session.dm_player_id ?? "";
+  const name = snapshot.players.find((p) => p.id === current)?.display_name;
+
+  if (!isHost) {
+    return name ? <span className="model">Dungeon Master: {name}</span> : null;
+  }
+  return (
+    <span className="model">
+      <label>
+        Dungeon Master{" "}
+        <select
+          value={current}
+          disabled={busy}
+          onChange={(e) => run(() => api(`/session/${snapshot.session.id}/dm`, {
+            token,
+            body: { player_id: e.target.value || null, auto_monsters: false },
+          }))}
+        >
+          <option value="">AI</option>
+          {snapshot.players.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.display_name}{p.is_host ? " (you)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <span className="error" role="alert">{error}</span>}
+    </span>
+  );
+}
+
 export function ModelPicker({ snapshot, token, isHost }: {
   snapshot: Snapshot;
   token: string;

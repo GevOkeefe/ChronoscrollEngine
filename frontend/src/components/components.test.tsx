@@ -7,9 +7,10 @@ import { gameReducer, initialState } from "../useGameSocket";
 import { CharacterSheet } from "./CharacterSheet";
 import { Chat } from "./Chat";
 import { Companions } from "./Companions";
+import { DmPanel } from "./DmPanel";
 import { LevelUp } from "./LevelUp";
 import { LootPanel } from "./LootPanel";
-import { Notifications, noticesFor } from "./Notifications";
+import { Notifications, dmNoticesFor, noticesFor } from "./Notifications";
 import { Markdown, Reference } from "./Reference";
 import { Encounter, Party, RestPanel } from "./Sidebar";
 
@@ -75,6 +76,47 @@ test("a chat message survives an older snapshot", () => {
   state = gameReducer(state, { type: "chat", message });
   state = gameReducer(state, { type: "snapshot", state: base });
   expect(state.snapshot!.chat).toEqual([message]);
+});
+
+const dmTable = {
+  session: { id: "s1", dm_player_id: "p2" },
+  characters: [{ id: "c1", name: "Ada", hp: 7, items: [] }],
+  encounter: {
+    enemies: [{ id: "goblin-1", monster: "goblin", name: "Goblin 1", hp: 7, max_hp: 7, armor_class: 15 }],
+    order: [{ id: "goblin-1", side: "enemy", initiative: 12 }], current: 0, manual: true,
+    awaiting: null,
+  },
+  turns: [{ id: "t1", character_id: "c1", action_text: "I look", narrative: "" }],
+} as unknown as Snapshot;
+const dmRules = { skills: { perception: "wis" }, monsters: {}, conditions: [] } as unknown as Rules;
+
+test("the DM answers a waiting action and plays a monster", async () => {
+  const calls = stubCalls();
+  render(<DmPanel snapshot={dmTable} rules={dmRules} token="t" />);
+  await userEvent.type(screen.getByLabelText("Narration"), "You see tracks.");
+  await userEvent.click(screen.getByText("Send to the party"));
+  await userEvent.click(screen.getByText("Auto attack"));
+  expect(calls).toEqual([
+    ["/api/session/s1/dm/narrate", "POST",
+      { text: "You see tracks.", turn_id: "t1", end_turn: false }],
+    ["/api/session/s1/dm/monster", "POST",
+      { enemy_id: "goblin-1", action: "auto", target_id: "" }],
+  ]);
+});
+
+test("the DM adds monsters from the toolbox", async () => {
+  const calls = stubCalls();
+  render(<DmPanel snapshot={dmTable} rules={dmRules} token="t" />);
+  await userEvent.clear(screen.getByLabelText("How many"));
+  await userEvent.type(screen.getByLabelText("How many"), "3");
+  await userEvent.click(screen.getByText("Do it"));
+  expect(calls).toEqual([["/api/session/s1/dm/act", "POST", {
+    tool: "spawn_enemy", args: { monster: "goblin", count: 3, name: "" },
+  }]]);
+});
+
+test("the DM is told what is waiting", () => {
+  expect(dmNoticesFor(dmTable).map((n) => n.id)).toEqual(["dm-reply", "dm-monster"]);
 });
 
 test("a check can be made by the whole party", async () => {

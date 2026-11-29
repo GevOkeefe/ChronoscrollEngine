@@ -99,9 +99,29 @@ def leave(state: GameState, character_id: str) -> None:
     repair(state)
 
 
+def resume(turn: TurnContext) -> None:
+    """Play a waiting monster's turn once nobody is choosing for the monsters."""
+    encounter = turn.state.encounter
+    active = encounter.active_id
+    if encounter.manual or not active or active in turn.state.characters:
+        return
+    targets = [c.id for c in turn.state.characters.values() if c.hp > 0]
+    targets += [c.id for c in turn.state.companions]
+    if targets and any(e.id == active for e in turn.living_enemies()):
+        turn.enemy_turn(active, targets[turn.die(len(targets)) - 1])
+    _advance(turn)
+
+
 def _can_act(state: GameState, combatant_id: str) -> bool:
     character = state.characters.get(combatant_id)
-    return character is not None and character.status in TAKES_TURNS
+    if character is None:
+        encounter = state.encounter
+        # A monster's turn waits for the DM only while there is someone to attack.
+        targets = state.companions or any(c.hp > 0 for c in state.characters.values())
+        return encounter.manual and bool(targets) and any(
+            e.id == combatant_id and e.hp > 0 for e in encounter.enemies
+        )
+    return character.status in TAKES_TURNS
 
 
 def repair(state: GameState) -> None:
@@ -128,6 +148,7 @@ def repair(state: GameState) -> None:
 
 def _advance(turn: TurnContext) -> None:
     encounter = turn.state.encounter
+    encounter.awaiting = None  # the turn it was about is over
     for _ in range(len(encounter.order)):
         encounter.current += 1
         if encounter.current >= len(encounter.order):
@@ -148,5 +169,8 @@ def _advance(turn: TurnContext) -> None:
         targets = [c for c in turn.state.characters.values() if c.hp > 0]
         targets += turn.state.companions
         if enemy and targets:
+            if encounter.manual:  # the human DM decides what it does
+                turn.record(f"It is {enemy.name}'s turn")
+                return
             turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
     encounter.current = -1  # nobody in the party can act

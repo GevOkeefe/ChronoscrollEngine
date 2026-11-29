@@ -84,6 +84,11 @@ aside { display: flex; flex-direction: column; gap: 0.8rem; }
 .ability strong { font-size: 1.4rem; }
 .skills li, .inventory li { display: flex; justify-content: space-between; align-items: center; gap: 0.3rem; }
 .inventory li span { margin-right: auto; }
+.dm label, .dm textarea, .dm button { margin-bottom: 0.35rem; }
+.dm select, .dm input:not([type="checkbox"]) { width: 100%; }
+.dm label.check { flex-direction: row; align-items: center; gap: 0.4rem; }
+.dm-enemies { list-style: none; padding: 0; margin: 0 0 0.5rem; }
+.dm-monster { border: 2px solid var(--accent); border-radius: 8px; padding: 0.4rem; margin-bottom: 0.5rem; }
 .inventory .drop { padding: 0.1rem 0.4rem; font-size: 0.75rem; }
 .chat ul, .companions ul { list-style: none; margin: 0.4rem 0; padding: 0; }
 .chat ul { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }

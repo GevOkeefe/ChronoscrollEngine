@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.rules import items
-from app.rules.character import Character, RuleError
+from app.rules.character import MAX_ITEM_QUANTITY, Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, DiceError, RandomSource, RollResult, roll_d20, roll_dice
 from app.rules.monsters import (
@@ -20,6 +20,7 @@ from app.rules.monsters import (
 from app.rules.spells import SPELLS, Spell
 
 MAX_GOLD_CHANGE = 100
+MAX_DM_GOLD_CHANGE = 100_000
 UNARMED = "unarmed"
 MAX_LIVING_ENEMIES = 8
 MAX_LISTED_ENEMIES = 16
@@ -78,6 +79,9 @@ class Encounter(BaseModel):
     order: list[Combatant] = Field(default_factory=list)  # empty outside combat
     current: int = 0
     round: int = 0
+    manual: bool = False  # a human DM plays the monsters' turns
+    # Whose described action in a fight the human DM has yet to answer.
+    awaiting: str | None = None
 
     @property
     def active_id(self) -> str | None:
@@ -220,6 +224,8 @@ class TurnContext:
         self.loot_only = False
         # Set for purchases, sales and rewards: what changes hands then is not loot.
         self.shopping = False
+        # A person is running the game: the limits that restrain the AI do not apply.
+        self.human_dm = False
         # Words for things only a player has claimed are there (singular, lower case).
         self.imagined: set[str] = set()
 
@@ -740,7 +746,7 @@ class TurnContext:
                 f"Unknown monster. Use a fifth-edition SRD creature such as: "
                 f"{', '.join(examples(level))}"
             )
-        if monster.challenge > max_challenge(level):
+        if monster.challenge > max_challenge(level) and not self.human_dm:
             raise RuleError(
                 f"{monster.name} is too strong for this party (challenge "
                 f"{monster.challenge:g}, limit {max_challenge(level)}). "
@@ -788,6 +794,8 @@ class TurnContext:
             return self.spawn_enemy(monster_key, name)  # which explains an unknown one
         standing = sum(MONSTERS[e.monster].xp for e in self.living_enemies())
         affordable = (self.encounter_budget() - standing) // max(1, monster.xp)
+        if self.human_dm:
+            affordable = MAX_LIVING_ENEMIES
         affordable = min(affordable, MAX_LIVING_ENEMIES - len(self.living_enemies()))
         if not self.living_enemies():
             affordable = max(1, affordable)
@@ -911,8 +919,9 @@ class TurnContext:
     def grant_item(self, character_id: str, name: str, quantity: int, item_type: str) -> str:
         if self._grants >= MAX_GRANTS_PER_TURN:
             raise RuleError("No more items can be granted this turn")
-        if not 1 <= quantity <= MAX_GRANT_QUANTITY:
-            raise RuleError(f"Quantity must be between 1 and {MAX_GRANT_QUANTITY}")
+        most = MAX_ITEM_QUANTITY if self.human_dm else MAX_GRANT_QUANTITY
+        if not 1 <= quantity <= most:
+            raise RuleError(f"Quantity must be between 1 and {most}")
         name = name.strip()[:60]
         if not name:
             raise RuleError("Item needs a name")
@@ -928,7 +937,7 @@ class TurnContext:
         if waiting:  # handing it over empties the pile; it is never copied
             name, quantity = waiting.name, min(quantity, waiting.quantity)
             item_type, properties = waiting.item_type, dict(waiting.properties)
-        elif name.lower() in loot.claimed and not self.shopping:
+        elif name.lower() in loot.claimed and not (self.shopping or self.human_dm):
             raise RuleError(f"{name} was already collected from the loot")
         elif self.loot_only:
             raise RuleError(NOT_THERE if self.imagined else ONLY_FROM_SEARCH)
@@ -954,13 +963,14 @@ class TurnContext:
         return self.record(f"{target.name} loses {quantity} x {item.name}")
 
     def change_gold(self, character_id: str, amount_gp: int, reason: str) -> str:
-        if amount_gp == 0 or abs(amount_gp) > MAX_GOLD_CHANGE:
-            raise RuleError(f"Gold changes must be between 1 and {MAX_GOLD_CHANGE} gp")
+        most = MAX_DM_GOLD_CHANGE if self.human_dm else MAX_GOLD_CHANGE
+        if amount_gp == 0 or abs(amount_gp) > most:
+            raise RuleError(f"Gold changes must be between 1 and {most} gp")
         target = self.character(character_id)
         if target.id in self._gold_changed:
             raise RuleError(f"{target.name}'s purse already changed this turn")
         loot, source, from_pile = self.state.loot, reason[:80], False
-        if amount_gp > 0 and not self.shopping:
+        if amount_gp > 0 and not (self.shopping or self.human_dm):
             # Coins count as loot when the player is looting, the reason says so, the
             # sum is exactly what lies there, or this turn already drew on the pile.
             looted = (
@@ -1009,7 +1019,7 @@ class TurnContext:
         ceiling = abs(result.modifier) + sum(
             len(t.rolls) * int(t.term.split("d")[1]) for t in result.terms if t.sign > 0
         )
-        if ceiling > MAX_EFFECT_ROLL:
+        if ceiling > MAX_EFFECT_ROLL and not self.human_dm:
             raise RuleError(f"Effect is too large (maximum possible {MAX_EFFECT_ROLL})")
         return result
 

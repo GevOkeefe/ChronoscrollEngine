@@ -25,18 +25,24 @@ export function NarrativeLog({ snapshot, activeTurn }: {
       )}
       {snapshot.turns.map((turn) => (
         <article key={turn.id}>
-          <p className="action">
-            {!["rest", "encounter", "skip"].includes(turn.intent?.type) && (
-              <strong>{nameOf(turn.character_id)}: </strong>
-            )}
-            {turn.action_text}
-          </p>
+          {turn.character_id && (
+            <p className="action">
+              {!["rest", "encounter", "skip"].includes(turn.intent?.type) && (
+                <strong>{nameOf(turn.character_id)}: </strong>
+              )}
+              {turn.action_text}
+            </p>
+          )}
           {turn.log.length > 0 && (
             <ul className="dice-log">
               {turn.log.map((line, index) => <li key={index}>{line}</li>)}
             </ul>
           )}
-          <p className="narrative">{turn.narrative}</p>
+          {turn.narrative ? (
+            <p className="narrative">{turn.narrative}</p>
+          ) : (
+            <p className="subtitle">Waiting for the Dungeon Master&hellip;</p>
+          )}
           {turn.notices.map((notice) => <p key={notice} className="notice">{notice}</p>)}
           <small>DM: {turn.model_id}</small>
         </article>
@@ -88,6 +94,8 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
 
   const pick = (key: string, options: string[]) =>
     options.includes(choice[key]) ? choice[key] : (options[0] ?? "");
+  // A described action in a fight must be answered before another is taken.
+  const unanswered = snapshot.encounter.awaiting === character.id;
   const dying = character.status === "dying";
   // Whole-party rolls are for company, and in a fight only saving throws are shared.
   const canGroup =
@@ -202,6 +210,7 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
   return (
     <form className="panel action-bar" onSubmit={submit} aria-label="Your action">
       {waitingFor && <p className="notice">Waiting for {waitingFor}&rsquo;s turn.</p>}
+      {unanswered && <p className="notice">Waiting for the Dungeon Master to answer.</p>}
       <div className="row">
         {dying ? (
           <strong>You are dying: make a death saving throw.</strong>
@@ -260,7 +269,7 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
         }}
       />
       {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={sending || offline || cannotAct || Boolean(waitingFor) || missing || (active === "free" && !text.trim())}>
+      <button disabled={sending || offline || cannotAct || Boolean(waitingFor) || unanswered || missing || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…") : "Take action"}
       </button>
     </form>

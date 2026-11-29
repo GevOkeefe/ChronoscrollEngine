@@ -254,6 +254,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             "join_code": session.join_code,
             "provider_id": session.provider_id,
             "model_id": session.model_id,
+            "dm_player_id": session.dm_player_id,
         },
         "players": [
             {"id": p.id, "display_name": p.display_name, "is_host": p.is_host}

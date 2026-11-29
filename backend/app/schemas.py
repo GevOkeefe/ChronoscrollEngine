@@ -99,6 +99,35 @@ class CompanionCommand(_Body):
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
 
 
+class SetDm(_Body):
+    player_id: UUID | None = None  # None hands the game back to the AI
+    auto_monsters: bool = False
+
+
+class DmNarration(_Body):
+    text: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=4000,
+        pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]+$",
+    )]
+    turn_id: UUID | None = None  # the player's action being answered
+    end_turn: bool = False
+
+
+class DmAction(_Body):
+    tool: Literal[
+        "ability_check", "party_check", "spawn_enemy", "damage_character",
+        "heal_character", "damage_enemy", "grant_item", "remove_item", "change_gold",
+        "set_condition", "add_companion",
+    ]
+    args: dict[str, str | int | bool] = Field(max_length=8)
+
+
+class DmMonster(_Body):
+    enemy_id: Annotated[str, StringConstraints(min_length=1, max_length=60)]
+    action: Literal["attack", "auto", "hold"]
+    target_id: Annotated[str, StringConstraints(max_length=60)] = ""
+
+
 class SkipTurn(_Body):
     character_id: UUID  # whose turn the host means to skip
 

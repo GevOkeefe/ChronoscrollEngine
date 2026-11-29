@@ -145,6 +145,40 @@ async def take_loot(
     return await manager.take_loot(player, body.what)
 
 
+@router.post("/session/{session_id}/dm")
+async def set_dm(
+    session_id: UUID, body: schemas.SetDm, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    dm = str(body.player_id) if body.player_id else None
+    return await manager.set_dm(player, dm, body.auto_monsters)
+
+
+@router.post("/session/{session_id}/dm/narrate")
+async def dm_narrate(
+    session_id: UUID, body: schemas.DmNarration, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    turn_id = str(body.turn_id) if body.turn_id else None
+    return await manager.dm_narrate(player, body.text, turn_id, body.end_turn)
+
+
+@router.post("/session/{session_id}/dm/act")
+async def dm_act(
+    session_id: UUID, body: schemas.DmAction, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.dm_act(player, body.tool, body.args)
+
+
+@router.post("/session/{session_id}/dm/monster")
+async def dm_monster(
+    session_id: UUID, body: schemas.DmMonster, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.dm_monster(player, body.enemy_id, body.action, body.target_id)
+
+
 @router.post("/session/{session_id}/chat", status_code=201)
 async def send_chat(
     session_id: UUID, body: schemas.ChatMessage, player: Player, manager: Manager

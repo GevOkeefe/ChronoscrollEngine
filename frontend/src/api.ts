@@ -82,7 +82,7 @@ export interface Turn {
   id: string;
   sequence: number;
   client_action_id: string;
-  character_id: string;
+  character_id: string | null; // null: the human Dungeon Master's own entry
   action_text: string;
   intent: { type: string };
   log: string[];
@@ -108,7 +108,10 @@ export interface RestProposal {
 
 export interface Snapshot {
   version: number;
-  session: { id: string; title: string; join_code: string; provider_id: string; model_id: string };
+  session: {
+    id: string; title: string; join_code: string; provider_id: string; model_id: string;
+    dm_player_id?: string | null;
+  };
   players: Player[];
   characters: Character[];
   former_characters: { id: string; name: string }[];
@@ -117,6 +120,8 @@ export interface Snapshot {
     order?: { id: string; side: "party" | "enemy"; initiative: number }[];
     current?: number;
     round?: number;
+    manual?: boolean;
+    awaiting?: string | null;
   };
   rest: RestProposal | null;
   loot: {
@@ -220,6 +225,8 @@ export interface Rules {
     note: string; in_combat: boolean; forms: { key: string; name: string }[];
   }>;
   allies?: { key: string; name: string }[];
+  monsters?: Record<string, string>;
+  conditions?: string[];
   skill_descriptions?: Record<string, string>;
   condition_descriptions?: Record<string, string>;
   ability_descriptions?: Record<string, string>;

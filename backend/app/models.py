@@ -51,6 +51,10 @@ class SessionRow(Base):
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)
     companions: Mapped[list] = mapped_column(JSONB, default=list)
+    # The player running the game in the AI's place, or None while the AI does.
+    dm_player_id: Mapped[str | None] = mapped_column(
+        Uuid(as_uuid=False), nullable=True
+    )
     version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = _created_at()
 
@@ -161,7 +165,10 @@ class TurnRow(Base):
 
     id: Mapped[str] = _pk()
     session_id: Mapped[str] = _fk("sessions.id")
-    character_id: Mapped[str] = _fk("characters.id")
+    # None for an entry the human Dungeon Master wrote or acted out.
+    character_id: Mapped[str | None] = mapped_column(
+        Uuid(as_uuid=False), ForeignKey("characters.id", ondelete="CASCADE"), nullable=True
+    )
     sequence: Mapped[int]
     client_action_id: Mapped[str] = mapped_column(String(64))
     action_text: Mapped[str] = mapped_column(Text)
