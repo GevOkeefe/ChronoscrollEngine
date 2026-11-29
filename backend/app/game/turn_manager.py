@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.game import combat, repository
+from app.game import combat, companions, repository
 from app.game.dm import HISTORY_TURNS, DMContext, HistoryEntry, send_prompt_to_dm
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import (
@@ -31,7 +31,7 @@ from app.game.loot import SEARCH_EVERY, search, take
 from app.game.rest import activities, check_can_rest, participants, resolve_night
 from app.game.session_actor import Hub, SessionCoordinator
 from app.llm.base import LLMError, ProviderRegistry
-from app.models import CharacterRow, PlayerRow, SessionRow, TurnRow, new_id
+from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character, RuleError
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
 from app.rules.dice import RandomSource
@@ -42,6 +42,9 @@ JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 JOIN_CODE_LENGTH = 8
 MAX_PER_WINDOW = 5  # suggestions per player in ten minutes
 TABLE_SUGGESTIONS = 12  # and per game
+WINDOW_SECONDS = 600
+CHAT_PER_WINDOW = 15  # messages per player
+CHAT_WINDOW_SECONDS = 20
 
 
 class GameError(Exception):
@@ -73,12 +76,13 @@ Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 class ProposalLimiter:
     """Stops a player spamming the table with suggestions (single process, in memory)."""
 
-    WINDOW_SECONDS = 600
-
     def __init__(
         self, cooldown: float, clock: Callable[[], float] = time.monotonic,
-        max_per_window: int = MAX_PER_WINDOW,
+        max_per_window: int = MAX_PER_WINDOW, window: float = WINDOW_SECONDS,
+        complaint: str = "You are suggesting things too often",
     ):
+        self.window = window
+        self.complaint = complaint
         self.max_per_window = max_per_window
         self.cooldown = cooldown
         self._clock = clock
@@ -86,7 +90,7 @@ class ProposalLimiter:
 
     def check(self, player_id: str) -> None:
         now = self._clock()
-        recent = [t for t in self._made.get(player_id, []) if now - t < self.WINDOW_SECONDS]
+        recent = [t for t in self._made.get(player_id, []) if now - t < self.window]
         self._made[player_id] = recent
         if not self.cooldown:  # limits switched off
             return
@@ -94,11 +98,9 @@ class ProposalLimiter:
         if recent:
             wait = recent[-1] + self.cooldown - now
         if len(recent) >= self.max_per_window:
-            wait = max(wait, recent[0] + self.WINDOW_SECONDS - now)
+            wait = max(wait, recent[0] + self.window - now)
         if wait > 0:
-            raise GameError(
-                f"You are suggesting things too often. Try again in {math.ceil(wait)} s.", 429
-            )
+            raise GameError(f"{self.complaint}. Try again in {math.ceil(wait)} s.", 429)
 
     def record(self, player_id: str) -> None:
         self._made.setdefault(player_id, []).append(self._clock())
@@ -119,6 +121,10 @@ class GameTurnManager:
         # A second cap per table, so extra seats do not buy extra suggestions.
         self._table_suggestions = ProposalLimiter(
             min(proposal_cooldown, 0.001), max_per_window=TABLE_SUGGESTIONS
+        )
+        self._chat_limit = ProposalLimiter(
+            0.001, max_per_window=CHAT_PER_WINDOW, window=CHAT_WINDOW_SECONDS,
+            complaint="You are sending messages too quickly",
         )
         self._publishing: dict[str, asyncio.Lock] = {}
         self._sessions = sessions
@@ -299,6 +305,106 @@ class GameTurnManager:
             if any(e.hp > 0 for e in state.encounter.enemies):
                 raise GameError("Finish the fight before levelling up", 409)
             level_up(character, spells)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    # --- the table: chat, join code, belongings ---------------------------
+
+    async def send_chat(self, player: AuthPlayer, message: str) -> dict:
+        """A message between players. It never waits for, or reaches, the DM."""
+        self._chat_limit.check(player.id)
+        async with self._sessions.begin() as db:
+            row = await db.get_one(PlayerRow, player.id, with_for_update=True)
+            self._require_present(row)
+            chat = ChatRow(
+                session_id=player.session_id, player_id=player.id, text=message
+            )
+            db.add(chat)
+            await db.flush()
+            await db.refresh(chat)
+        self._chat_limit.record(player.id)
+        view = repository.chat_view(chat, player.display_name)
+        self._hub.publish(player.session_id, {"type": "chat", "message": view})
+        return view
+
+    async def new_join_code(self, player: AuthPlayer) -> dict:
+        """Replace the join code, so the old one admits nobody."""
+        self._require_host(player)
+        # Not queued: the host must be able to shut a leaked code at once.
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            session.join_code = _new_join_code()
+        return await self._publish_snapshot(player.session_id)
+
+    async def drop_item(self, player: AuthPlayer, item_id: str, quantity: int) -> dict:
+        """Throw away something the player's character carries. It is gone for good."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if character.status != "ok":
+                raise GameError(f"{character.name} is in no state to do that", 409)
+            character.remove_item(item_id, quantity)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    # --- companions -------------------------------------------------------
+
+    async def summon(self, player: AuthPlayer, spell: str, form: str, name: str) -> dict:
+        """Cast a summoning spell. The engine resolves it; the DM narrates it."""
+        async with self._coordinator.slot(player.session_id, player.id):
+            async with self._sessions() as db:
+                session = await db.get_one(SessionRow, player.session_id)
+                state = await repository.load_state(db, session)
+            character = self._own_character(player, state)
+            turn = TurnContext(state, character.id, self._rng)
+            fighting = combat.active_id(turn) is not None
+            if fighting:
+                self._require_turn(turn, character.id)
+            scene = companions.summon(turn, spell, form, name)
+            if fighting:  # casting takes the turn
+                combat.end_turn(turn)
+            turn.state.rest = None
+            turn.action_used = True
+            await self._narrate_and_commit(
+                session, turn, client_action_id=f"event-{new_id()}",
+                action_text=f"{character.name} casts a summoning spell.",
+                intent={"type": "summon"}, scene=scene,
+            )
+            return await self.snapshot(session.id)
+
+    async def add_companion(
+        self, player: AuthPlayer, character_id: str, creature: str, name: str
+    ) -> dict:
+        """The host has a creature join a character."""
+        self._require_host(player)
+
+        async def change(db, session, state: GameState) -> None:
+            if character_id not in state.characters:
+                raise GameError("Character not found", 404)
+            scratch = TurnContext(state, character_id)
+            companions.add_ally(scratch, character_id, creature, name)
+            state.companions = scratch.state.companions
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def command_companion(
+        self, player: AuthPlayer, companion_id: str, action: str, target_id: str
+    ) -> dict:
+        async def change(db, session, state: GameState) -> None:
+            owner = self._own_character(player, state)
+            if companions.find(state, companion_id).owner_id != owner.id:
+                raise GameError("That is not your companion", 403)
+            companions.command(state, companion_id, action, target_id)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def dismiss_companion(self, player: AuthPlayer, companion_id: str) -> dict:
+        async def change(db, session, state: GameState) -> None:
+            companion = companions.find(state, companion_id)
+            owner = state.characters.get(companion.owner_id)
+            if not player.is_host and (owner is None or owner.player_id != player.id):
+                raise GameError("Only its owner or the host can dismiss it", 403)
+            companions.dismiss(state, companion_id)
 
         return await self._mutate(player.session_id, change, owner=player.id)
 

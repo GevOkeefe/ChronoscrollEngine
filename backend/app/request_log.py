@@ -12,7 +12,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 LOGGED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-SECRET_KEYS = {"token", "join_code", "api_key", "password", "authorization"}
+# "message" is party chat, which is private between the players.
+SECRET_KEYS = {"token", "join_code", "api_key", "password", "authorization", "message"}
 MAX_BODY_BYTES = 8_000
 MAX_FILE_BYTES = 5_000_000
 BACKUP_FILES = 5

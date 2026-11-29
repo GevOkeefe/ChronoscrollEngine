@@ -2,7 +2,9 @@
 
 from dataclasses import asdict
 
+from app.game.companions import SUMMONS, ally_creatures
 from app.rules import srd
+from app.rules.monsters import ALL_MONSTERS
 from app.rules.creation import MAX_ROLL_SETS
 from app.rules.data import (
     ABILITIES, CLASSES, CONDITIONS, MAX_LEVEL, MONSTERS, SKILLS, SUBCLASSES, max_spell_level,
@@ -23,6 +25,10 @@ def _table(entries: dict) -> dict:
 def _descriptions(data_file: str, keys) -> dict[str, str]:
     found = {key_for(r["name"]): srd.text(r) for r in srd.load(data_file)}
     return {key: found[key] for key in keys if key in found}
+
+
+def _creature(key: str) -> dict:
+    return {"key": key, "name": ALL_MONSTERS[key].name}
 
 
 def rules_catalog() -> dict:
@@ -58,4 +64,13 @@ def rules_catalog() -> dict:
         "budget_cp": STARTING_BUDGET_CP,
         "spells": _table(SPELLS),
         "monsters": {key: m.name for key, m in MONSTERS.items()},
+        "summons": {
+            key: {
+                "note": summon.note,
+                "in_combat": summon.in_combat,
+                "forms": [_creature(form) for form in summon.forms],
+            }
+            for key, summon in SUMMONS.items()
+        },
+        "allies": [_creature(key) for key in ally_creatures()],
     }

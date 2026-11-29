@@ -84,6 +84,15 @@ aside { display: flex; flex-direction: column; gap: 0.8rem; }
 .ability strong { font-size: 1.4rem; }
 .skills li, .inventory li { display: flex; justify-content: space-between; align-items: center; gap: 0.3rem; }
 .inventory li span { margin-right: auto; }
+.inventory .drop { padding: 0.1rem 0.4rem; font-size: 0.75rem; }
+.chat ul, .companions ul { list-style: none; margin: 0.4rem 0; padding: 0; }
+.chat ul { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
+.chat li { margin-bottom: 0.25rem; white-space: pre-wrap; }
+.chat li.mine strong { color: var(--accent); }
+.chat input { flex: 1; min-width: 0; }
+.companions li { margin-bottom: 0.7rem; }
+.companions meter, .companions li select { display: block; width: 100%; margin: 0.25rem 0; }
+.companions details select, .companions details input, .companions details button { display: block; width: 100%; margin-bottom: 0.3rem; }
 .inventory li { flex-wrap: wrap; }
 .about summary { margin: 0; font-size: 0.8rem; }
 .about[open] { flex-basis: 100%; }

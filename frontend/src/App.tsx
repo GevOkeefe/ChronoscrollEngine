@@ -3,6 +3,8 @@ import { api, useRequest, type Joined, type Rules, type Seat } from "./api";
 import { ActionBar, NarrativeLog } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
+import { Chat } from "./components/Chat";
+import { Companions } from "./components/Companions";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
 import { LootPanel } from "./components/LootPanel";
@@ -88,6 +90,22 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
         <span className="join-code" title="Share this code so others can join">
           Join code <strong>{snapshot.session.join_code}</strong>
         </span>
+        {isHost && (
+          <button
+            className="quiet"
+            disabled={busy || offline}
+            onClick={() => {
+              if (!window.confirm(
+                "Make a new join code? The old one stops working. Players already in stay.",
+              )) return;
+              run(() => api(`/session/${snapshot.session.id}/join-code`, {
+                token: seat.token, method: "POST",
+              }));
+            }}
+          >
+            New code
+          </button>
+        )}
         <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
         <span className={`status ${game.status}`} role="status">
           {offline ? "Reconnecting…" : "Connected"}
@@ -128,11 +146,20 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
       )}
       {!mine ? (
         <div className="creator-scroll">
+          <Chat snapshot={snapshot} token={seat.token} playerId={seat.playerId} disabled={offline} />
           <CharacterCreator rules={rules} token={seat.token} />
         </div>
       ) : (
         <div className="columns">
-          <CharacterSheet character={mine} rules={rules} />
+          <CharacterSheet
+            character={mine}
+            rules={rules}
+            onDrop={offline || mine.status !== "ok" ? undefined : (item_id, quantity) => {
+              run(() => api("/character/items/drop", {
+                token: seat.token, body: { item_id, quantity },
+              }));
+            }}
+          />
           <main className="story">
             <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} />
             {game.failure && (
@@ -154,6 +181,21 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               token={seat.token}
               isHost={isHost}
               disabled={offline}
+            />
+            <Chat
+              snapshot={snapshot}
+              token={seat.token}
+              playerId={seat.playerId}
+              disabled={offline}
+            />
+            <Companions
+              snapshot={snapshot}
+              rules={rules}
+              token={seat.token}
+              character={mine}
+              isHost={isHost}
+              disabled={offline || Boolean(game.activeTurn)}
+              onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
             />
             <RestPanel
               snapshot={snapshot}

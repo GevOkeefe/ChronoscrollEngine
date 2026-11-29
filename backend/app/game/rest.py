@@ -2,7 +2,7 @@
 something may come out of the dark. The engine decides what happens; the DM tells it.
 """
 
-from app.game import combat
+from app.game import combat, companions
 from app.game.engine import RestProposal, TurnContext
 from app.rules.character import Character, RuleError
 
@@ -77,6 +77,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         return chosen if character.hp > 0 and chosen in activities(kind) else "sleep"
 
     turn.record(f"The party begins a {kind} rest")
+    turn.dismiss_companions("conjured")  # they do not last through a rest
     for shift in range(1, SHIFTS[kind] + 1):
         watchers = [c for c in resting if activity(c) == f"watch_{shift}"]
         names = ", ".join(c.name for c in watchers) or "nobody"
@@ -119,5 +120,6 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
             lines = character.short_rest(_hit_dice(proposal, character), turn.rng)
         for line in lines:
             turn.record(line)
+    companions.after_rest(turn, kind == "long")
     turn.record("The rest passes without further trouble")
     return True

@@ -4,17 +4,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.game import combat
-from app.game.engine import Encounter, GameState, Loot, LootItem, RestProposal
+from app.game.engine import (
+    Companion, Encounter, GameState, Loot, LootItem, RestProposal,
+)
 from app.game.loot import search_blocker
-from app.models import CharacterRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow
+from app.models import (
+    CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
+)
 from app.rules.character import Character, Item
 from app.rules.data import ABILITIES, SKILLS
 from app.rules.items import description
+from app.rules.monsters import ALL_MONSTERS
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 from app.rules.progression import can_level_up, level_up_choices, next_level_xp
 from app.rules.spells import SPELLS
 
 SNAPSHOT_TURNS = 50
+SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "armor_class",
@@ -68,6 +74,7 @@ async def load_state(db: AsyncSession, session: SessionRow) -> GameState:
         encounter=Encounter.model_validate(session.encounter),
         rest=RestProposal.model_validate(session.rest) if session.rest else None,
         loot=Loot.model_validate(session.loot or {}),
+        companions=[Companion.model_validate(c) for c in session.companions or []],
     )
     tidy(state)
     return state
@@ -79,6 +86,7 @@ def tidy(state: GameState) -> None:
         if entry.side == "party" and entry.id not in state.characters:
             combat.leave(state, entry.id)
     combat.repair(state)
+    state.companions = [c for c in state.companions if c.owner_id in state.characters]
     if state.rest:
         if state.rest.proposed_by not in state.characters:
             state.rest = None
@@ -123,6 +131,7 @@ async def save_state(db: AsyncSession, session: SessionRow, state: GameState) ->
     session.encounter = state.encounter.model_dump()
     session.rest = state.rest.model_dump() if state.rest else None
     session.loot = state.loot.model_dump()
+    session.companions = [c.model_dump() for c in state.companions]
 
 
 def _described(item: Item | LootItem) -> dict:
@@ -196,6 +205,38 @@ async def recent_turns(db: AsyncSession, session_id: str, limit: int) -> list[Tu
     return list(reversed((await db.scalars(query)).all()))
 
 
+def companion_view(companion: Companion) -> dict:
+    creature = ALL_MONSTERS[companion.monster]
+    return {
+        **companion.model_dump(),
+        "creature": creature.name,
+        "armor_class": companion.armor_class,
+        "can_attack": companion.can_attack,
+        "attacks": [
+            f"{a.name} +{a.to_hit} ({', '.join(f'{d} {t}'.strip() for d, t in a.damage)})"
+            for a in creature.attacks
+        ] if companion.can_attack else [],
+    }
+
+
+def chat_view(row: ChatRow, name: str) -> dict:
+    return {
+        "id": row.id, "player_id": row.player_id, "name": name, "text": row.text,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+async def recent_chat(db: AsyncSession, session_id: str) -> list[dict]:
+    query = (
+        select(ChatRow, PlayerRow.display_name)
+        .join(PlayerRow, PlayerRow.id == ChatRow.player_id)
+        .where(ChatRow.session_id == session_id)
+        .order_by(ChatRow.id.desc())
+        .limit(SNAPSHOT_MESSAGES)
+    )
+    return [chat_view(row, name) for row, name in reversed((await db.execute(query)).all())]
+
+
 async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
     session = await db.get_one(SessionRow, session_id)
     state = await load_state(db, session)
@@ -232,4 +273,6 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             "search_blocked": search_blocker(state),
         },
         "turns": [turn_view(t) for t in await recent_turns(db, session_id, SNAPSHOT_TURNS)],
+        "companions": [companion_view(c) for c in state.companions],
+        "chat": await recent_chat(db, session_id),
     }

@@ -3,12 +3,79 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Character, Rules, Snapshot } from "../api";
 import { ActionBar } from "./Adventure";
+import { gameReducer, initialState } from "../useGameSocket";
 import { CharacterSheet } from "./CharacterSheet";
+import { Chat } from "./Chat";
+import { Companions } from "./Companions";
 import { LevelUp } from "./LevelUp";
 import { LootPanel } from "./LootPanel";
 import { Notifications, noticesFor } from "./Notifications";
 import { Markdown, Reference } from "./Reference";
 import { Encounter, Party, RestPanel } from "./Sidebar";
+
+const stubCalls = () => {
+  const calls: [string, string, unknown][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, init.method!, init.body ? JSON.parse(init.body as string) : null]);
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  return calls;
+};
+
+test("a chat message goes to the party, not to the DM", async () => {
+  const calls = stubCalls();
+  const snapshot = {
+    session: { id: "s1" },
+    chat: [{ id: 1, player_id: "p2", name: "Tomas", text: "ready?", created_at: "" }],
+  } as unknown as Snapshot;
+  render(<Chat snapshot={snapshot} token="t" playerId="p1" disabled={false} />);
+  expect(screen.getByText("Tomas:")).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Message to the party"), "yes{Enter}");
+  expect(calls).toEqual([["/api/session/s1/chat", "POST", { message: "yes" }]]);
+});
+
+test("a companion takes orders from its owner during a fight", async () => {
+  const calls = stubCalls();
+  const wolf = {
+    id: "w1", owner_id: "c1", monster: "wolf", creature: "Wolf", name: "Fang", kind: "ally",
+    hp: 11, max_hp: 11, armor_class: 13, can_attack: true, attacks: ["Bite +4"], command: null,
+  };
+  const snapshot = {
+    session: { id: "s1" }, characters: [hero], companions: [wolf],
+    encounter: { enemies: [{ id: "ogre-1", name: "Ogre 1", hp: 5 }] },
+  } as unknown as Snapshot;
+  const rules = { spells: {} } as unknown as Rules;
+  render(<Companions snapshot={snapshot} rules={rules} token="t" character={hero}
+    isHost={false} disabled={false} />);
+  await userEvent.selectOptions(screen.getByLabelText("Order for Fang"), "attack:ogre-1");
+  expect(calls).toEqual([[
+    "/api/session/s1/companions/w1/command", "PUT", { action: "attack", target_id: "ogre-1" },
+  ]]);
+});
+
+test("items are thrown away only after confirming", async () => {
+  const dropped = vi.fn();
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  vi.stubGlobal("confirm", confirm);
+  const carrying = {
+    ...hero, items: [{ id: "i1", name: "Torch", quantity: 3, item_type: "gear", properties: {} }],
+  };
+  const rules = { spells: {}, masteries: {} } as unknown as Rules;
+  render(<CharacterSheet character={carrying} rules={rules} onDrop={dropped} />);
+  await userEvent.click(screen.getByLabelText("Throw away one Torch"));
+  expect(dropped).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByLabelText("Throw away all Torch"));
+  expect(dropped).toHaveBeenCalledWith("i1", 3);
+});
+
+test("a chat message survives an older snapshot", () => {
+  const message = { id: 2, player_id: "p1", name: "A", text: "hi", created_at: "" };
+  const base = { version: 1, chat: [] } as unknown as Snapshot;
+  let state = gameReducer(initialState, { type: "snapshot", state: base });
+  state = gameReducer(state, { type: "chat", message });
+  state = gameReducer(state, { type: "snapshot", state: base });
+  expect(state.snapshot!.chat).toEqual([message]);
+});
 
 test("a check can be made by the whole party", async () => {
   const sent: unknown[] = [];

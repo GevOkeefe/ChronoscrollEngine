@@ -65,6 +65,40 @@ class TakeLoot(_Body):
     what: _text(40)  # an item id, "gold" or "split-gold"
 
 
+class ChatMessage(_Body):
+    # Called "message" so the request log redacts it: chat is between players.
+    message: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=500,
+        pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]+$",
+    )]
+
+
+class DropItem(_Body):
+    item_id: _text(40)
+    quantity: int = Field(default=1, ge=1, le=999)
+
+
+class Summon(_Body):
+    spell: _text(40)
+    form: _text(40)
+    name: Annotated[str, StringConstraints(
+        strip_whitespace=True, max_length=40, pattern=r"^[^\x00-\x1f\x7f<>]*$"
+    )] = ""
+
+
+class AddCompanion(_Body):
+    character_id: UUID
+    creature: _text(40)
+    name: Annotated[str, StringConstraints(
+        strip_whitespace=True, max_length=40, pattern=r"^[^\x00-\x1f\x7f<>]*$"
+    )] = ""
+
+
+class CompanionCommand(_Body):
+    action: Literal["attack", "help", "hold", "auto"]
+    target_id: Annotated[str, StringConstraints(max_length=60)] = ""
+
+
 class SkipTurn(_Body):
     character_id: UUID  # whose turn the host means to skip
 

@@ -203,10 +203,10 @@ def _monster(record: dict) -> Monster:
     )
 
 
-# Creatures with no attack the engine can play are left out.
-MONSTERS: dict[str, Monster] = {
-    m.key: m for m in map(_monster, srd.load("Monsters")) if m.attacks
-}
+# Every creature, for companions; some of these cannot attack.
+ALL_MONSTERS: dict[str, Monster] = {m.key: m for m in map(_monster, srd.load("Monsters"))}
+# Creatures with no attack the engine can play never turn up as enemies.
+MONSTERS: dict[str, Monster] = {k: m for k, m in ALL_MONSTERS.items() if m.attacks}
 
 
 def _slug(text: str) -> str:

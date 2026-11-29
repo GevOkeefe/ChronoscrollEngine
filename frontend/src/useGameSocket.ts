@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from "react";
-import type { Snapshot } from "./api";
+import type { ChatMessage, Snapshot } from "./api";
 
 export interface ActiveTurn {
   client_action_id: string;
@@ -13,6 +13,7 @@ export type ServerMessage =
   | { type: "turn_started"; turn: ActiveTurn }
   | { type: "turn_finished"; turn: ActiveTurn }
   | { type: "turn_failed"; turn: ActiveTurn; error: string }
+  | { type: "chat"; message: ChatMessage }
   | { type: "pong" };
 
 export type ConnectionStatus = "connecting" | "open" | "closed" | "unauthorized" | "removed";
@@ -35,6 +36,14 @@ export const initialState: GameState = {
 
 type Action = ServerMessage | { type: "status"; status: ConnectionStatus };
 
+const SHOWN_MESSAGES = 100;
+
+/** Both lists together, each message once, oldest first. */
+function mergeChat(held: ChatMessage[] = [], news: ChatMessage[] = []): ChatMessage[] {
+  const byId = new Map([...held, ...news].map((m) => [m.id, m]));
+  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-SHOWN_MESSAGES);
+}
+
 export function gameReducer(state: GameState, action: Action): GameState {
   switch (action.type) {
     case "status":
@@ -44,9 +53,21 @@ export function gameReducer(state: GameState, action: Action): GameState {
         status: action.status,
         activeTurn: action.status === "open" ? state.activeTurn : null,
       };
-    case "snapshot":
+    case "snapshot": {
       if (state.snapshot && action.state.version < state.snapshot.version) return state;
-      return { ...state, status: "open", snapshot: action.state };
+      // A snapshot read just before a message was sent must not make it disappear.
+      const chat = mergeChat(state.snapshot?.chat, action.state.chat);
+      return { ...state, status: "open", snapshot: { ...action.state, chat } };
+    }
+    case "chat":
+      if (!state.snapshot) return state; // the coming snapshot will include it
+      return {
+        ...state,
+        snapshot: {
+          ...state.snapshot,
+          chat: mergeChat(state.snapshot.chat, [action.message]),
+        },
+      };
     case "presence":
       return { ...state, online: action.online };
     case "turn_started":

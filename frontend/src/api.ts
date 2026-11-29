@@ -126,6 +126,31 @@ export interface Snapshot {
     search_blocked: string | null;
   };
   turns: Turn[];
+  companions?: Companion[];
+  chat?: ChatMessage[];
+}
+
+export interface Companion {
+  id: string;
+  owner_id: string;
+  monster: string;
+  creature: string;
+  name: string;
+  kind: string;
+  hp: number;
+  max_hp: number;
+  armor_class: number;
+  can_attack: boolean;
+  attacks: string[];
+  command: { action: string; target_id: string } | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  player_id: string;
+  name: string;
+  text: string;
+  created_at: string;
 }
 
 type Bonuses = Partial<Record<Ability, number>>;
@@ -191,6 +216,10 @@ export interface Rules {
     key: string; name: string; level: number; kind: string; area: boolean; classes: string[];
     description?: string;
   }>;
+  summons?: Record<string, {
+    note: string; in_combat: boolean; forms: { key: string; name: string }[];
+  }>;
+  allies?: { key: string; name: string }[];
   skill_descriptions?: Record<string, string>;
   condition_descriptions?: Record<string, string>;
   ability_descriptions?: Record<string, string>;

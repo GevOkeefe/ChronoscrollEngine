@@ -35,6 +35,43 @@ docker compose down -v       # stop and DELETE all saved games
 - The character sheet is read-only. HP, items and money change only through the story,
   spells, potions and rests.
 
+## Party chat, join code and belongings
+
+- **Party chat** is between players. The Dungeon Master never sees it, it works while the
+  DM is thinking, and message text is left out of the server log. Messages are saved
+  with the game; the latest 100 are shown. Each player can send 15 in 20 seconds.
+- **New code** (host) replaces the join code. The old one stops admitting people, and
+  players already in the game stay.
+- **Drop** beside an item throws it away for good, after you confirm. Your character
+  must be conscious.
+
+## Companions
+
+The **Companions** panel lists familiars, steeds, summoned creatures and allies, each
+with its own Armor Class, hit points and attacks from the monster data.
+
+| How to get one | What you get |
+|---|---|
+| Find Familiar | A tiny animal of your choice. A ritual: no spell slot, but 10 gp of materials. It cannot attack. |
+| Find Steed | A warhorse, pony, camel, elk or mastiff (level 2 slot) |
+| Animate Dead | A skeleton or zombie until the next long rest (level 3 slot, up to four) |
+| Conjure Animals | 8, 4, 2 or 1 beasts depending on challenge (level 3 slot), until the fight ends or a rest |
+| The story | The DM, or the host, has a creature of challenge 2 or lower join a character (two each) |
+
+Cast summoning spells from this panel; only Conjure Animals can be cast during a fight.
+
+- **Orders:** on your turn choose what each companion does: attack, distract an enemy
+  (giving you advantage on your next attack against it), or hold back. Orders are
+  carried out when your turn ends.
+- **Without orders** it acts on its own: it attacks a random enemy, or distracts one if
+  it cannot attack. This also happens if you are down.
+- Enemies can attack companions. At 0 hit points a companion is gone. A long rest heals
+  the others; spells cannot heal them.
+
+Simplified compared with the rules: companions share their owner's place in the turn
+order instead of rolling initiative, and positions, concentration, corpses for Animate
+Dead and the steed's extra abilities are not tracked.
+
 ## Searching for loot
 
 The **Loot** panel has a **Search for loot** button, usable outside combat. The server

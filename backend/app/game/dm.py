@@ -10,13 +10,14 @@ from difflib import SequenceMatcher
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.game import companions
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.ledger import apply_story_changes
 from app.llm.base import LLMError, Provider, Step, ToolCall, ToolResult, ToolSpec
 from app.rules.character import Character, RuleError
 from app.rules.data import CONDITIONS, MONSTERS, SKILLS
 from app.rules.dice import Advantage
-from app.rules.monsters import examples, max_challenge
+from app.rules.monsters import ALL_MONSTERS, examples, max_challenge
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 MAX_ROUNDS = 6
@@ -70,6 +71,9 @@ ability_check only for one character's own attempt.
 - Searching bodies and places for treasure is the game's loot system. Never invent \
 finds; tell the player to use Search for loot. Use grant_item or change_gold for the \
 loot pile only when the player takes from it.
+- Companions listed in the game state belong to their owners and the engine plays them. \
+Use add_companion only when a creature willingly joins a character; familiars and \
+summoned creatures come only from the players' spells.
 - Combat runs on initiative. The engine takes every monster's turn and decides who \
 acts next; never attack on a monster's behalf, and never act for a character whose \
 turn it is not.
@@ -117,6 +121,12 @@ class PartyCheckArgs(_Args):
     dc: int
     advantage: Advantage = "none"
     save: bool = False
+
+
+class AddCompanionArgs(_Args):
+    character_id: str
+    creature: str
+    name: str = ""
 
 
 class PlayerAttackArgs(_Args):
@@ -198,7 +208,11 @@ _TOOLS = {t.name: t for t in (
           "something they all do or face: crossing dangerous ground, sneaking, climbing, "
           "a trap. A check succeeds for the group if at least half pass.", PartyCheckArgs,
           lambda c, a: c.party_check(a.name, a.dc, a.advantage, a.save)),
-    _Tool("player_attack","Resolve a weapon attack by the acting character against an enemy. "
+    _Tool("add_companion", "A creature in the story becomes a character's loyal companion, "
+          "such as a rescued dog. Not for familiars or summoning spells.",
+          AddCompanionArgs,
+          lambda c, a: companions.add_ally(c, a.character_id, a.creature, a.name)),
+    _Tool("player_attack", "Resolve a weapon attack by the acting character against an enemy. "
           "Use an empty item_name for their default weapon.", PlayerAttackArgs,
           lambda c, a: c.attack(a.target_id, a.item_name or None, a.advantage)),
     _Tool("cast_spell", "The acting character casts a spell. slot_level is 0 for cantrips. "
@@ -342,6 +356,13 @@ def _state_json(turn: TurnContext) -> str:
             for e in turn.living_enemies()
         ],
     }
+    if turn.state.companions:
+        characters = turn.state.characters
+        state["companions"] = [
+            {"name": c.name, "creature": ALL_MONSTERS[c.monster].name, "kind": c.kind,
+             "owner": characters[c.owner_id].name, "hp": c.hp}
+            for c in turn.state.companions
+        ]
     text = json.dumps(state, separators=(",", ":"))
     return text.replace("<", "\\u003c").replace(">", "\\u003e")
 

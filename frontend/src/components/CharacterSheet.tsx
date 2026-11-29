@@ -30,7 +30,17 @@ export function Passages({ title, notes }: { title: string; notes: Note[] }) {
 
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
-export function CharacterSheet({ character: c, rules }: { character: Character; rules: Rules }) {
+export function CharacterSheet({ character: c, rules, onDrop }: {
+  character: Character;
+  rules: Rules;
+  /** Given, each item offers to be thrown away. */
+  onDrop?: (itemId: string, quantity: number) => void;
+}) {
+  const drop = (id: string, name: string, quantity: number) => {
+    if (window.confirm(`Throw away ${quantity} × ${name}? It is gone for good.`)) {
+      onDrop?.(id, quantity);
+    }
+  };
   return (
     <section className="panel sheet" aria-label="Character sheet">
       <h2>{c.name}</h2>
@@ -177,6 +187,20 @@ export function CharacterSheet({ character: c, rules }: { character: Character; 
                 )}
               </span>
               <About name={item.name} text={item.description} />
+              {onDrop && (
+                <>
+                  <button className="quiet drop" aria-label={`Throw away one ${item.name}`}
+                    onClick={() => drop(item.id, item.name, 1)}>
+                    {item.quantity > 1 ? "Drop 1" : "Drop"}
+                  </button>
+                  {item.quantity > 1 && (
+                    <button className="quiet drop" aria-label={`Throw away all ${item.name}`}
+                      onClick={() => drop(item.id, item.name, item.quantity)}>
+                      All
+                    </button>
+                  )}
+                </>
+              )}
             </li>
           );
         })}

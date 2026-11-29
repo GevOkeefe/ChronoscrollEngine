@@ -145,6 +145,60 @@ async def take_loot(
     return await manager.take_loot(player, body.what)
 
 
+@router.post("/session/{session_id}/chat", status_code=201)
+async def send_chat(
+    session_id: UUID, body: schemas.ChatMessage, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.send_chat(player, body.message)
+
+
+@router.post("/session/{session_id}/join-code")
+async def new_join_code(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.new_join_code(player)
+
+
+@router.post("/character/items/drop")
+async def drop_item(body: schemas.DropItem, player: Player, manager: Manager) -> dict:
+    return await manager.drop_item(player, body.item_id, body.quantity)
+
+
+@router.post("/session/{session_id}/companions/summon")
+async def summon_companion(
+    session_id: UUID, body: schemas.Summon, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.summon(player, body.spell, body.form, body.name)
+
+
+@router.post("/session/{session_id}/companions", status_code=201)
+async def add_companion(
+    session_id: UUID, body: schemas.AddCompanion, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.add_companion(
+        player, str(body.character_id), body.creature, body.name
+    )
+
+
+@router.put("/session/{session_id}/companions/{companion_id}/command")
+async def command_companion(
+    session_id: UUID, companion_id: str, body: schemas.CompanionCommand,
+    player: Player, manager: Manager,
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.command_companion(player, companion_id, body.action, body.target_id)
+
+
+@router.delete("/session/{session_id}/companions/{companion_id}")
+async def dismiss_companion(
+    session_id: UUID, companion_id: str, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.dismiss_companion(player, companion_id)
+
+
 @router.post("/character/level-up")
 async def level_up(body: schemas.LevelUp, player: Player, manager: Manager) -> dict:
     return await manager.level_up(player, body.spells)

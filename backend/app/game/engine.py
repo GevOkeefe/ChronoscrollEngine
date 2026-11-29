@@ -14,7 +14,9 @@ from app.rules import items
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, DiceError, RandomSource, RollResult, roll_d20, roll_dice
-from app.rules.monsters import Breath, examples, find_monster, max_challenge
+from app.rules.monsters import (
+    ALL_MONSTERS, Breath, examples, find_monster, max_challenge,
+)
 from app.rules.spells import SPELLS, Spell
 
 MAX_GOLD_CHANGE = 100
@@ -29,6 +31,8 @@ INCAPACITATING = {"incapacitated", "stunned"}
 HINDERS_ATTACKS = {"blinded", "frightened", "poisoned", "prone", "restrained"}
 HINDERS_CHECKS = {"frightened", "poisoned"}
 MAX_ITEM_REMOVALS = 3
+# These bring a creature into play, so they are cast from the Companions panel.
+SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
 GROUP_DC = 12  # for a group check a player declares; the DM sets its own
 CLAIM_MEMORY = 4  # counts down as each action starts: covers the next three
 ONLY_FROM_SEARCH = "Loot is found only with Search for loot"
@@ -128,7 +132,37 @@ class Loot(BaseModel):
         self.claimed = {k: v - 1 for k, v in self.claimed.items() if v > 1}
 
 
+class Command(BaseModel):
+    """What an owner told a companion to do when their turn ends."""
+
+    action: Literal["attack", "help", "hold"]
+    target_id: str = ""
+
+
+class Companion(BaseModel):
+    """A familiar, steed, summoned creature or ally that belongs to a character."""
+
+    id: str
+    owner_id: str
+    monster: str
+    name: str
+    kind: Literal["familiar", "steed", "undead", "conjured", "ally"]
+    hp: int
+    max_hp: int
+    command: Command | None = None  # None: it acts as it sees fit
+
+    @property
+    def can_attack(self) -> bool:
+        # A familiar cannot attack; some creatures have nothing to attack with.
+        return self.kind != "familiar" and bool(ALL_MONSTERS[self.monster].attacks)
+
+    @property
+    def armor_class(self) -> int:
+        return ALL_MONSTERS[self.monster].armor_class
+
+
 class GameState(BaseModel):
+    companions: list[Companion] = Field(default_factory=list)
     characters: dict[str, Character] = Field(default_factory=dict)
     encounter: Encounter = Field(default_factory=Encounter)
     rest: RestProposal | None = None
@@ -247,6 +281,53 @@ class TurnContext:
         encounter.enemies, encounter.order = [], []
         encounter.current = encounter.round = 0
         self.record(message)
+        self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
+        for companion in self.state.companions:
+            companion.command = None
+
+    def dismiss_companions(self, *kinds: str) -> None:
+        gone = [c for c in self.state.companions if c.kind in kinds]
+        if gone:
+            self.state.companions = [c for c in self.state.companions if c not in gone]
+            self.record(f"{', '.join(c.name for c in gone)} vanishes")
+
+    def hurt_companion(
+        self, companion: Companion, parts: list[tuple[int, str]]
+    ) -> str:
+        """Apply damage of one or more types; at 0 HP the companion is gone."""
+        monster, total = ALL_MONSTERS[companion.monster], 0
+        for amount, damage_type in parts:
+            defence = monster.defence(damage_type, False) if damage_type else None
+            if defence:
+                amount = {"immune": 0, "resistant": amount // 2,
+                          "vulnerable": amount * 2}[defence]
+            total += amount
+        companion.hp = max(0, companion.hp - total)
+        if companion.hp:
+            return (
+                f"{companion.name} takes {total} damage "
+                f"({companion.hp}/{companion.max_hp} HP)"
+            )
+        self.state.companions = [c for c in self.state.companions if c.id != companion.id]
+        return f"{companion.name} takes {total} damage and is gone"
+
+    def companion_attack(self, companion: Companion, enemy: Enemy) -> None:
+        for attack in ALL_MONSTERS[companion.monster].attacks:
+            if enemy.hp <= 0:
+                break
+            mode: Advantage = "advantage" if enemy.prone else "none"
+            hit, critical, roll_text = self._attack_roll(
+                attack.to_hit, enemy.armor_class, mode
+            )
+            prefix = f"{companion.name} attacks {enemy.name} ({attack.name}): {roll_text}"
+            if not hit:
+                self.record(f"{prefix}, miss")
+                continue
+            outcomes = [
+                self._hurt_enemy(enemy, self._damage_roll([dice], critical), damage_type)
+                for dice, damage_type in attack.damage if enemy.hp > 0
+            ]
+            self.record(f"{prefix}, hit. {'. '.join(outcomes)}")
 
     def enemy_turn(self, enemy_id: str, character_id: str) -> None:
         """A monster's turn: it gets to its feet and attacks."""
@@ -460,6 +541,8 @@ class TurnContext:
         from_feat = spell_key in actor.feat_spells
         if spell is None or (spell_key not in actor.spells and not from_feat):
             raise RuleError(f"{actor.name} does not know the spell {spell_key!r}")
+        if spell_key in SUMMONING_SPELLS:
+            raise RuleError(f"Cast {spell.name} from the Companions panel")
         # Asking for no particular slot uses the feat's free casting if it is left.
         free = from_feat and spell.level > 0 and slot_level == 0 and not actor.feat_cast_used
         if spell.level == 0:
@@ -683,8 +766,11 @@ class TurnContext:
         enemy = self.enemy(enemy_id)
         if enemy.id in self._enemies_acted:
             raise RuleError(f"{enemy.name} has already attacked this turn")
-        target = self.character(character_id)
-        if target.status == "dead":
+        companion = next(
+            (c for c in self.state.companions if c.id == character_id), None
+        )
+        target = companion or self.character(character_id)
+        if companion is None and target.status == "dead":
             raise RuleError(f"{target.name} is dead")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
@@ -708,8 +794,14 @@ class TurnContext:
             if not hit:
                 messages.append(self.record(f"{prefix}, miss"))
                 continue
-            damage = self._damage_roll([dice for dice, _ in attack.damage], critical)
-            effect = target.take_damage(damage, critical)
+            if companion:
+                effect = self.hurt_companion(companion, [
+                    (self._damage_roll([dice], critical), kind)
+                    for dice, kind in attack.damage
+                ])
+            else:
+                damage = self._damage_roll([dice for dice, _ in attack.damage], critical)
+                effect = target.take_damage(damage, critical)
             messages.append(self.record(f"{prefix}, hit. {effect}"))
         return " ".join(messages)
 
@@ -723,13 +815,23 @@ class TurnContext:
         enemy.breath_spent = True
         rolled = sum(self._roll(dice).total for dice, _ in breath.damage)
         messages = [self.record(f"{enemy.name} uses {breath.name}")]
-        for target in [c for c in self.state.characters.values() if c.hp > 0]:
-            save = target.check(breath.ability, "none", self.rng, save=True)
+        characters = [c for c in self.state.characters.values() if c.hp > 0]
+        for target in [*characters, *self.state.companions]:
+            if isinstance(target, Companion):
+                modifier = ALL_MONSTERS[target.monster].save_modifiers[breath.ability]
+                save = roll_d20(modifier, "none", self.rng)
+            else:
+                save = target.check(breath.ability, "none", self.rng, save=True)
             saved = save.total >= breath.dc
             damage = rolled
             if saved:
                 damage = rolled // 2 if breath.half_on_save else 0
-            outcome = target.take_damage(damage) if damage else f"{target.name} is unhurt"
+            if not damage:
+                outcome = f"{target.name} is unhurt"
+            elif isinstance(target, Companion):
+                outcome = self.hurt_companion(target, [(damage, breath.damage[0][1])])
+            else:
+                outcome = target.take_damage(damage)
             messages.append(self.record(
                 f"{target.name} {breath.ability} save {save.total} vs DC {breath.dc}: "
                 f"{'success' if saved else 'failure'}. {outcome}"

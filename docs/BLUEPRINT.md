@@ -422,6 +422,11 @@ present), and descriptions go to the browser but never to the model.
 (`GET /api/reference`, `GET /api/reference/{section}/{key}`), and a test fails if a
 file goes unread.
 
+`game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
+act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
+migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
+queue and never part of a DM prompt.
+
 `rules/progression.py` holds XP thresholds and level advancement; the engine awards XP the
 moment a monster falls. `POST /api/character/level-up` takes the new spell choices
 (migration 0006 adds `characters.xp`).

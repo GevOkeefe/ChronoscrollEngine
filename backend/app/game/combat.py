@@ -6,6 +6,7 @@ may act only on theirs. Ties go to the party (the rules leave them to the DM).
 Monsters that arrive mid-fight (not covered by those rules) roll and slot in.
 """
 
+from app.game import companions
 from app.game.engine import INCAPACITATING, Combatant, GameState, TurnContext
 from app.rules.character import Character
 from app.rules.data import MONSTERS
@@ -77,7 +78,11 @@ def sync(turn: TurnContext, surprised: set[str] | None = None) -> None:
 def end_turn(turn: TurnContext) -> None:
     """Pass to the next player, playing any monsters' turns on the way."""
     if turn.state.encounter.order and turn.living_enemies():
-        _advance(turn)
+        owner = turn.state.encounter.active_id
+        if owner in turn.state.characters:
+            companions.take_turn(turn, owner)
+        if turn.living_enemies():  # their companions may have finished the fight
+            _advance(turn)
     else:
         sync(turn)
 
@@ -134,9 +139,14 @@ def _advance(turn: TurnContext) -> None:
             if character and character.status in TAKES_TURNS:
                 turn.record(f"It is {character.name}'s turn")
                 return
+            if character:  # nobody to give orders, so their companions fend alone
+                companions.take_turn(turn, character.id)
+                if not turn.living_enemies():
+                    return  # they finished the fight
             continue
         enemy = next((e for e in turn.living_enemies() if e.id == entry.id), None)
         targets = [c for c in turn.state.characters.values() if c.hp > 0]
+        targets += turn.state.companions
         if enemy and targets:
             turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
     encounter.current = -1  # nobody in the party can act

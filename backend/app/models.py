@@ -4,8 +4,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKey, Index, MetaData, String, Text, UniqueConstraint,
-    Uuid, func, text,
+    BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Index, MetaData, String,
+    Text, UniqueConstraint, Uuid, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -50,6 +50,7 @@ class SessionRow(Base):
     encounter: Mapped[dict] = mapped_column(JSONB)
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)
+    companions: Mapped[list] = mapped_column(JSONB, default=list)
     version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = _created_at()
 
@@ -137,6 +138,18 @@ class InventoryItemRow(Base):
     item_type: Mapped[str] = mapped_column(String(20))
     properties: Mapped[dict] = mapped_column(JSONB)
     position: Mapped[int] = mapped_column(default=0)
+
+
+class ChatRow(Base):
+    """A message between players. The Dungeon Master never sees these."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    session_id: Mapped[str] = _fk("sessions.id", index=True)
+    player_id: Mapped[str] = _fk("players.id")
+    text: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = _created_at()
 
 
 class TurnRow(Base):
