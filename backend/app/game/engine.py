@@ -31,11 +31,14 @@ INCAPACITATING = {"incapacitated", "stunned"}
 HINDERS_ATTACKS = {"blinded", "frightened", "poisoned", "prone", "restrained"}
 HINDERS_CHECKS = {"frightened", "poisoned"}
 MAX_ITEM_REMOVALS = 3
+# How much enemy experience value each character of a level adds to what a fight may hold.
+ENEMY_XP_PER_LEVEL = {1: 100, 2: 200, 3: 400, 4: 500, 5: 750}
 # These bring a creature into play, so they are cast from the Companions panel.
 SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
 GROUP_DC = 12  # for a group check a player declares; the DM sets its own
 CLAIM_MEMORY = 4  # counts down as each action starts: covers the next three
 ONLY_FROM_SEARCH = "Loot is found only with Search for loot"
+NOT_THERE = "Nothing like that has been established, so nothing changes hands"
 LOOTING = re.compile(r"\b(loot|search|scaveng|rummag|ransack|pillag|plunder)\w*", re.I)
 SHOPPING = re.compile(r"\b(buy|bought|pay|paid|purchas|sell|sold|trad|barter|reward)\w*", re.I)
 MAX_CONDITION_CHANGES = 3
@@ -217,6 +220,8 @@ class TurnContext:
         self.loot_only = False
         # Set for purchases, sales and rewards: what changes hands then is not loot.
         self.shopping = False
+        # Words for things only a player has claimed are there (singular, lower case).
+        self.imagined: set[str] = set()
 
     def _spend_budget(self, key: str, limit: int, message: str) -> None:
         if self._used.get(key, 0) >= limit:
@@ -762,6 +767,47 @@ class TurnContext:
         encounter.enemies = [*encounter.enemies, enemy]
         return self.record(f"{enemy.name} (id {enemy.id}) joins the encounter")
 
+    def spawn_group(self, monster_key: str, name: str | None = None, count: int = 1) -> str:
+        """Bring in several creatures of one kind, as many as the party can face.
+
+        A single creature within the challenge limit is always allowed. Beyond that,
+        the experience value of everything standing is capped by the party's size and
+        levels (this game's own limit, so that a story cannot bury the players).
+        """
+        if not 1 <= count <= MAX_LIVING_ENEMIES:
+            raise RuleError(f"Choose between 1 and {MAX_LIVING_ENEMIES} creatures")
+        monster = find_monster(monster_key)
+        if monster and {monster.name.lower().split()[-1], monster.key} & self.imagined:
+            raise RuleError(
+                f"{monster.name} was only the player's idea: nothing has brought one here. "
+                "Describe none."
+            )
+        if monster and name and name.strip().lower().rstrip("s") == monster.name.lower():
+            name = None  # "goblins" is the kind, not a name
+        if monster is None or count == 1 and not self.living_enemies():
+            return self.spawn_enemy(monster_key, name)  # which explains an unknown one
+        standing = sum(MONSTERS[e.monster].xp for e in self.living_enemies())
+        affordable = (self.encounter_budget() - standing) // max(1, monster.xp)
+        affordable = min(affordable, MAX_LIVING_ENEMIES - len(self.living_enemies()))
+        if not self.living_enemies():
+            affordable = max(1, affordable)
+        if affordable < 1:
+            raise RuleError("The fight is already as large as this party can face")
+        joined = []
+        for number in range(1, min(count, affordable) + 1):
+            chosen = f"{name} {number}" if name and count > 1 else name
+            joined.append(self.spawn_enemy(monster_key, chosen))
+        if count > affordable:
+            joined.append(f"Only {affordable} came: more would overwhelm the party")
+        return ". ".join(joined)
+
+    def encounter_budget(self) -> int:
+        """The total experience value of enemies this party may face at once."""
+        return sum(
+            ENEMY_XP_PER_LEVEL[c.level] for c in self.state.characters.values()
+            if c.status != "dead"
+        )
+
     def enemy_attack(self, enemy_id: str, character_id: str, advantage: Advantage = "none") -> str:
         enemy = self.enemy(enemy_id)
         if enemy.id in self._enemies_acted:
@@ -885,7 +931,7 @@ class TurnContext:
         elif name.lower() in loot.claimed and not self.shopping:
             raise RuleError(f"{name} was already collected from the loot")
         elif self.loot_only:
-            raise RuleError(ONLY_FROM_SEARCH)
+            raise RuleError(NOT_THERE if self.imagined else ONLY_FROM_SEARCH)
         elif stock := items.stock(name):  # ordinary equipment keeps its real statistics
             item_type, properties = stock.item_type, dict(stock.properties)
         else:
@@ -928,7 +974,7 @@ class TurnContext:
             elif looted and "gold" in loot.claimed:
                 raise RuleError("Those coins were already collected from the loot")
             elif self.loot_only:
-                raise RuleError(ONLY_FROM_SEARCH)
+                raise RuleError(NOT_THERE if self.imagined else ONLY_FROM_SEARCH)
         target.change_gold(amount_gp * 100)
         self._gold_changed.add(target.id)
         if from_pile:

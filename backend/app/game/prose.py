@@ -1,0 +1,49 @@
+"""Turns the engine's dice log into sentences that belong in the story.
+
+The log keeps every number; the story gets only what happened.
+"""
+
+import re
+
+_SKIPPED = re.compile(r"initiative|gains \d+ XP$|^Savage Attacker:", re.IGNORECASE)
+_REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
+    (r" \(id [\w-]+\)", ""),
+    (r"joins the encounter", "joins the fight"),
+    (r"\. Each party member gains \d+ XP", ""),
+    # Attacks: "A attacks B (Bite): <dice> vs AC 13, hit. B takes ..."
+    (r"( attacks [^:]+?)(?: \([^()]*\))?: [^.]*? vs AC \d+, miss$", r"\1 and misses"),
+    (r"( attacks [^:]+?)(?: \([^()]*\))?: [^.]*? vs AC \d+, (critical hit|hit)\b",
+     r"\1 and lands a \2"),
+    (r"^The swing cleaves (?:toward|into) ([^:]+): [^.]*? vs AC \d+, miss$",
+     r"The swing misses \1"),
+    (r"^(The swing cleaves into [^:]+): [^.]*? vs AC \d+", r"\1"),
+    (r"^(?:\d*d\d+ )?[^.]*? vs AC \d+, (hits|misses)", r"The spell \1"),
+    # Saving throws and checks.
+    (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
+    (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),
+    (r"^(.+?) (\w+)((?: check| saving throw)?) vs DC \d+: .*, success$",
+     r"\1's \2\3 succeeds"),
+    (r"^(.+?) (\w+)((?: check| saving throw)?) vs DC \d+: .*, failure$",
+     r"\1's \2\3 fails"),
+    (r"^(.+?) \w+ to get away vs DC \d+: .*, clear$", r"\1 gets clear"),
+    (r"^(.+?) \w+ to get away vs DC \d+: .*, caught$", r"\1 is caught"),
+    (r"^(.+?) perception vs DC \d+: .*, (hears them coming|notices nothing)$", r"\1 \2"),
+    (r"^(.+?) (\w+) (check|saving throw): .*$", r"\1 makes a \2 \3"),
+    (r"^(?:Death save|Hit die) \d+: ", ""),
+    (r": \d+ successes, \d+ failures \((\w+)\)", r" is \1"),
+    (r" \(\d+/\d+ HP\)", ""),
+    (r" and has \d+/\d+ HP", " and is still standing"),
+    (r" \(\d+ vs DC \d+\)", ""),
+))
+
+
+def tell(lines: list[str]) -> str:
+    """The lines as one paragraph of plain sentences."""
+    sentences = []
+    for line in lines:
+        if _SKIPPED.search(line):
+            continue
+        for pattern, replacement in _REWRITES:
+            line = pattern.sub(replacement, line)
+        sentences.append(f"{line.rstrip('.')}.")
+    return " ".join(sentences)

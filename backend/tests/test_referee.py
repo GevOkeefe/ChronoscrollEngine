@@ -1,0 +1,204 @@
+"""The DM's guard rails: invented things, groups of monsters and story wording."""
+
+import re
+
+import pytest
+
+from app.game import prose, referee
+from app.game.dm import SYSTEM_PROMPT
+from app.game.encounter import resolve_departure
+from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
+from app.game.rest import resolve_night
+from app.llm.base import Step, ToolCall
+from app.rules.character import RuleError
+from tests.conftest import ScriptedRng
+from tests.test_game import client, fake, host_game  # noqa: F401 (fixtures)
+from tests.test_rules import context, hero
+
+STORY = [
+    "A rusty iron key hangs on a hook beside the door of the guardroom. A guard dozes "
+    "near the brazier, and tracks lead into the forest."
+]
+
+
+def _judge(action):
+    return referee.judge(action, GameState(characters={"c1": hero()}), STORY)
+
+
+@pytest.mark.parametrize("action", [
+    "I see a huge pile of gold and grab it",
+    "I notice a dragon egg",
+    "I pull out my rocket launcher",
+    "grab the crown",
+    "I find a healing fountain behind the wall",
+])
+def test_invented_things_are_noticed(action):
+    assert _judge(action).unknown
+
+
+@pytest.mark.parametrize("action", [
+    "I take the key",
+    "I grab the rusty iron key from the hook",
+    "I draw my sword",
+    "take potion of healing",
+    "I see if the guard is asleep",
+    "we find a way across",
+    "I take a closer look at the tracks",
+    "I take cover behind the brazier",
+    "I look around",
+    "follow the trail",
+])
+def test_ordinary_actions_are_left_alone(action):
+    assert _judge(action).unknown == ()
+
+
+def test_taking_is_told_apart_from_looking():
+    assert _judge("I see a crown and grab it").taking
+    assert not _judge("I see a crown").taking
+
+
+def test_the_dm_is_warned_and_cannot_hand_over_invented_gold(client, fake):
+    host = host_game(client)
+    before = host.character()["gold_cp"]
+    fake.script = [
+        Step(tool_calls=[ToolCall("g", "change_gold", {
+            "character_id": host.character_id, "amount_gp": 100, "reason": "found",
+        })]),
+        Step(text="DM: Your hands close on empty air."),
+    ]
+    done = host.act("I see a huge pile of gold and grab it").json()
+    assert "Referee check" in fake.prompts[-1] and "pile, gold" in fake.prompts[-1]
+    assert host.character()["gold_cp"] == before
+    assert done["narrative"] == "Your hands close on empty air."
+
+
+def test_an_ordinary_action_gets_no_warning(client, fake):
+    host = host_game(client)
+    assert host.act("I look around").status_code == 200
+    assert "Referee check" not in fake.prompts[-1]
+
+
+def test_the_prompt_makes_the_dm_the_judge_of_what_exists():
+    for rule in ("never create facts", "Refuse the impossible", "count", "Never decide"):
+        assert rule in SYSTEM_PROMPT
+
+
+# --- several creatures ------------------------------------------------------
+
+def test_several_creatures_can_join_at_once():
+    turn = context(hero(level=3))
+    turn.spawn_group("goblin", None, 4)
+    assert [e.name for e in turn.living_enemies()] == [f"Goblin {n}" for n in range(1, 5)]
+    turn.spawn_group("wolf", "Grey", 2)
+    assert {"Grey 1", "Grey 2"} <= {e.name for e in turn.living_enemies()}
+
+
+def test_a_group_is_cut_to_what_the_party_can_face():
+    turn = context(hero())  # one level 1 character: 100 XP
+    message = turn.spawn_group("goblin", None, 6)
+    assert len(turn.living_enemies()) == 2 and "Only 2 came" in message
+    with pytest.raises(RuleError, match="as large as"):
+        turn.spawn_group("goblin", None, 1)
+
+
+def test_one_creature_within_the_limit_is_always_allowed():
+    turn = context(hero())
+    turn.spawn_group("ogre")
+    assert len(turn.living_enemies()) == 1
+    other = context(hero())
+    other.spawn_group("ogre", None, 3)
+    assert len(other.living_enemies()) == 1
+
+
+@pytest.mark.parametrize("count", [0, 9])
+def test_group_size_has_bounds(count):
+    with pytest.raises(RuleError, match="between"):
+        context(hero()).spawn_group("goblin", None, count)
+
+
+@pytest.mark.parametrize("action", [
+    "I open the door. A whole band of goblins waits there and attacks us!",
+    "suddenly two trolls appear",
+    "there is a dragon behind us",
+])
+def test_players_cannot_announce_creatures(action):
+    assert _judge(action).unknown
+
+
+def test_a_creature_the_story_set_up_may_be_announced():
+    assert _judge("the guard is waiting").unknown == ()
+
+
+def test_an_imagined_creature_cannot_be_brought_in():
+    turn = context(hero(level=3))
+    turn.imagined = {"goblin", "band"}
+    with pytest.raises(RuleError, match="player's idea"):
+        turn.spawn_group("goblin", None, 3)
+    turn.spawn_group("wolf")
+
+
+def test_the_kind_is_not_used_as_a_name():
+    turn = context(hero(level=3))
+    turn.spawn_group("goblin", "goblins", 2)
+    assert [e.name for e in turn.living_enemies()] == ["Goblin 1", "Goblin 2"]
+
+
+def test_the_dm_adds_a_group_with_one_call(client, fake):
+    host = host_game(client)
+    fake.script = [
+        Step(tool_calls=[ToolCall("s", "spawn_enemy", {"monster": "goblin", "count": 2})]),
+        Step(text="Two goblins scramble out of the dark."),
+    ]
+    assert host.act("I listen at the door").status_code == 200
+    assert len(host.state()["encounter"]["enemies"]) == 2
+
+
+# --- story wording ----------------------------------------------------------
+
+@pytest.mark.parametrize(("line", "told"), [
+    ("Goblin 1 attacks Ada: d20 [3] +4 = 7 vs AC 16, miss",
+     "Goblin 1 attacks Ada and misses."),
+    ("Troll 1 attacks Ada (Claw): d20 [15] +7 = 22 vs AC 16, hit. Ada takes 9 damage "
+     "(3/12 HP)", "Troll 1 attacks Ada and lands a hit. Ada takes 9 damage."),
+    ("Ada attacks Ogre 1 with Mace: d20 [20] +5 = 25 vs AC 11, critical hit. Ogre 1 takes "
+     "11 damage and has 48/59 HP",
+     "Ada attacks Ogre 1 with Mace and lands a critical hit. Ogre 1 takes 11 damage and "
+     "is still standing."),
+    ("Ada dex save 12 vs DC 15: failure. Ada takes 40 damage (2/42 HP)",
+     "Ada is caught by it. Ada takes 40 damage."),
+    ("Ada perception vs DC 12: d20 [3] +5 = 8, failure", "Ada's perception fails."),
+    ("Ada athletics check vs DC 12: d20 [15] +5 = 20, success",
+     "Ada's athletics check succeeds."),
+    ("Goblin 2 (id goblin-2) joins the encounter", "Goblin 2 joins the fight."),
+    ("It is Ada's turn", "It is Ada's turn."),
+])
+def test_the_story_carries_no_dice(line, told):
+    assert prose.tell([line]) == told
+
+
+def test_initiative_and_experience_stay_in_the_log():
+    assert prose.tell(["Ada rolls initiative: d20 [4] +2 = 6",
+                       "Each party member gains 50 XP"]) == ""
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_no_dice_survive_real_fights_nights_and_escapes(seed):
+    import random
+
+    rng = random.Random(seed)
+    first, second = hero(level=3), hero("wizard", level=3, character_id="c2")
+    turn = TurnContext(GameState(characters={"c1": first, "c2": second}), "c1", rng)
+    resolve_night(turn, RestProposal(
+        kind="long", proposed_by="c1", plans={"c1": RestPlan(activity="watch_1")}
+    ))
+    if not turn.living_enemies():
+        turn.spawn_group("wolf", None, 2)
+    proposal = RestProposal(kind="flee", proposed_by="c1")
+    if any(c.hp for c in turn.state.characters.values()):
+        resolve_departure(turn, proposal)
+    for enemy in turn.living_enemies():
+        target = next((c for c in turn.state.characters.values() if c.hp > 0), None)
+        if target:
+            turn.enemy_turn(enemy.id, target.id)
+    told = prose.tell(turn.log)
+    assert not re.search(r"d20|vs AC|vs DC|\bHP\)|\(id ", told), told

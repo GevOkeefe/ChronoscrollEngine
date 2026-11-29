@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.game import combat, companions, repository
+from app.game import combat, companions, prose, repository
 from app.game.dm import HISTORY_TURNS, DMContext, HistoryEntry, send_prompt_to_dm
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import (
@@ -679,12 +679,9 @@ class GameTurnManager:
             combat.sync(turn)  # a fight may have just begun, grown or finished
             turn.end_if_won()
             narrative = outcome.narrative
-            # What happened after the DM spoke joins the story; bare dice rolls for
-            # initiative stay in the log only.
-            later = " ".join(
-                f"{line.rstrip('.')}." for line in turn.log[narrated:]
-                if "initiative" not in line.lower()
-            )
+            # What happened after the DM spoke joins the story, told without the
+            # numbers; those stay in the log.
+            later = prose.tell(turn.log[narrated:])
             if later:
                 narrative = f"{narrative}\n\n{later}"
             row = TurnRow(

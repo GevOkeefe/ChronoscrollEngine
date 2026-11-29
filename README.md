@@ -35,6 +35,28 @@ docker compose down -v       # stop and DELETE all saved games
 - The character sheet is read-only. HP, items and money change only through the story,
   spells, potions and rests.
 
+## How the Dungeon Master judges
+
+The DM is told to be an impartial referee: players say what their characters try, and the
+DM decides what exists and what happens. Because small models tend to agree with
+players, the server also checks:
+
+- **Invented things:** if you claim to see, find or take something, or announce that
+  someone is there, and the story never mentioned it, the DM is warned. When you are
+  trying to pick something up, no money or item can change hands. Creatures only you
+  announced cannot be added to a fight.
+- This is a check of words, not of meaning. It can miss clever phrasing, and it can
+  occasionally question something reasonable that was never described. Impossible
+  actions that involve no new thing (such as flying) are left to the model's judgement.
+
+**Groups of creatures:** the DM can add up to eight at once, and mix kinds. The XP of
+everything standing is capped at 100 per level 1 character, 200 at level 2, 400 at 3,
+500 at 4 and 750 at 5; a single creature within the challenge limit is always allowed.
+These numbers are this game's own.
+
+**Story text:** the narration carries no dice or hit points; the numbers stay in the dice
+log above each reply.
+
 ## Party chat, join code and belongings
 
 - **Party chat** is between players. The Dungeon Master never sees it, it works while the

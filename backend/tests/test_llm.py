@@ -313,7 +313,7 @@ def test_a_model_that_keeps_ignoring_events_is_replaced_by_the_engine_account():
     provider = FakeProvider()
     provider.script = [Step(text="Let us talk about your servant some more.")]
     outcome = run(send_prompt_to_dm(night_context(provider), "The party rests."))
-    assert "Skeleton 1 (id skeleton-1) joins the encounter." in outcome.narrative
+    assert "Skeleton 1 joins the fight." in outcome.narrative
     assert "engine's account" in outcome.notices[0] and len(provider.prompts) == 2
 
 
