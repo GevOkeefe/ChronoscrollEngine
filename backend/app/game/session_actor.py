@@ -59,6 +59,7 @@ class Subscriber:
     queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(SUBSCRIBER_BUFFER))
     overflowed: asyncio.Event = field(default_factory=asyncio.Event)
     removed: asyncio.Event = field(default_factory=asyncio.Event)
+    replaced: bool = False  # signed out because the seat was taken elsewhere
 
     def send(self, message: dict) -> None:
         try:
@@ -90,6 +91,14 @@ class Hub:
                 self.unsubscribe(session_id, subscriber)
                 while not subscriber.queue.empty():
                     subscriber.queue.get_nowait()
+                subscriber.removed.set()
+
+    def sign_out(self, session_id: str, player_id: str) -> None:
+        """Close a seat's open connections after its token has been replaced."""
+        for subscriber in list(self._rooms.get(session_id, set())):
+            if subscriber.player_id == player_id:
+                self.unsubscribe(session_id, subscriber)
+                subscriber.replaced = True
                 subscriber.removed.set()
 
     def publish(self, session_id: str, message: dict) -> None:

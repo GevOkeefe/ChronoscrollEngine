@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { activeTurnId, api, useRequest, type Joined, type Rules, type Seat } from "./api";
+import {
+  accountStore, activeTurnId, api, useRequest, type Joined, type Rules, type Seat,
+} from "./api";
 import { ActionBar, NarrativeLog } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -130,6 +132,17 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
         <button className="quiet" onClick={() => setLookup({ section: "rules" })}>
           Rulebook
         </button>
+        {me && !me.linked && accountStore.read() && (
+          <button
+            className="quiet"
+            disabled={busy || offline}
+            onClick={() => run(() => api("/account/claim", {
+              token: seat.token, method: "POST",
+            }))}
+          >
+            Save to my account
+          </button>
+        )}
         <button className="quiet" onClick={onLeave}>Leave</button>
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}

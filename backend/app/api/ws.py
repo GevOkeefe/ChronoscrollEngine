@@ -92,6 +92,6 @@ async def session_socket(websocket: WebSocket, session_id: UUID) -> None:
         hub.unsubscribe(room, subscriber)
         hub.publish_presence(room)
     if subscriber.removed.is_set():
-        await websocket.close(CLOSE_REMOVED)
+        await websocket.close(CLOSE_UNAUTHORIZED if subscriber.replaced else CLOSE_REMOVED)
     elif subscriber.overflowed.is_set():
         await websocket.close(CLOSE_TRY_AGAIN)

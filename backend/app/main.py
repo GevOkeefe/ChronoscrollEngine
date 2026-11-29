@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.accounts import AccountService
+from app.api import accounts as accounts_api
 from app.api import routes, ws
 from app.config import Settings
 from app.game.session_actor import Hub, QueueFull
@@ -73,8 +75,10 @@ def create_app(
         app.state.settings = settings
         app.state.registry = registry or build_registry(settings)
         app.state.hub = Hub()
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        app.state.accounts = AccountService(sessions)
         app.state.manager = GameTurnManager(
-            async_sessionmaker(engine, expire_on_commit=False),
+            sessions,
             app.state.registry, app.state.hub,
             settings.default_provider, settings.default_model, rng,
             settings.proposal_cooldown_seconds,
@@ -93,5 +97,6 @@ def create_app(
     app.add_middleware(RequestLogMiddleware, log_bodies=settings.log_request_bodies)
     app.include_router(routes.router)
     app.include_router(ws.router)
+    app.include_router(accounts_api.router)
     _register_errors(app)
     return app

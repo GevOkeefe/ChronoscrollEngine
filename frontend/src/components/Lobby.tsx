@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { api, useRequest, type Joined, type Seat } from "../api";
+import { AccountPanel } from "./Account";
 
 export function Lobby({ saved, onResume, onJoined }: {
   saved: Seat | null;
@@ -10,6 +11,8 @@ export function Lobby({ saved, onResume, onJoined }: {
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
   const { busy, error, run } = useRequest();
+  // A logged-in player starts with their username as the name, unless they typed one.
+  const suggest = useCallback((username: string) => setName((n) => n || username), []);
 
   const submit = (path: string, body: unknown) => (event: FormEvent) => {
     event.preventDefault();
@@ -23,6 +26,7 @@ export function Lobby({ saved, onResume, onJoined }: {
       {saved && (
         <button onClick={() => onResume(saved)}>Resume &ldquo;{saved.title}&rdquo;</button>
       )}
+      <AccountPanel seats={saved ? [saved] : []} onJoined={onJoined} onUser={suggest} />
       <label>
         Your name
         <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />

@@ -59,10 +59,40 @@ class SessionRow(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
-class PlayerRow(Base):
-    __tablename__ = "players"
+class AccountRow(Base):
+    __tablename__ = "accounts"
 
     id: Mapped[str] = _pk()
+    username: Mapped[str] = mapped_column(String(32), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class AccountTokenRow(Base):
+    """One logged-in device."""
+
+    __tablename__ = "account_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[str] = _fk("accounts.id", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class PlayerRow(Base):
+    __tablename__ = "players"
+    __table_args__ = (
+        Index(
+            "uq_players_account_seat", "account_id", "session_id", unique=True,
+            postgresql_where=text("account_id IS NOT NULL AND removed_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = _pk()
+    # The account the seat is kept under, if its player has one.
+    account_id: Mapped[str | None] = mapped_column(
+        Uuid(as_uuid=False), ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
+    )
     session_id: Mapped[str] = _fk("sessions.id", index=True)
     display_name: Mapped[str] = mapped_column(String(40))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)

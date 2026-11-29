@@ -135,6 +135,27 @@ class UseAbility(_Body):
     amount: int = Field(default=0, ge=0, le=100)
 
 
+Username = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$"
+)]
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+
+
+class Registration(_Body):
+    username: Username
+    password: NewPassword
+
+
+class Login(_Body):
+    username: Username
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class PasswordChange(_Body):
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    new_password: NewPassword
+
+
 class SkipTurn(_Body):
     character_id: UUID  # whose turn the host means to skip
 

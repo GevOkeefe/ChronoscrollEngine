@@ -81,6 +81,8 @@ a { color: var(--accent); }
 .lobby > p { text-align: center; }
 .lobby-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
 form.panel { display: flex; flex-direction: column; gap: 0.7rem; }
+.account .row > label { flex: 1; min-width: 12rem; }
+.games li { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; padding: 0.4rem 0.6rem; margin-bottom: 0.35rem; background: #0004; border: 1px solid var(--line); border-radius: 8px; }
 .creator { width: min(56rem, 100% - 2rem); margin: 1.5rem auto; }
 .creator .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; }
 .picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.3rem; }

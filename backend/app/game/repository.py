@@ -263,7 +263,8 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             "dm_player_id": session.dm_player_id,
         },
         "players": [
-            {"id": p.id, "display_name": p.display_name, "is_host": p.is_host}
+            {"id": p.id, "display_name": p.display_name, "is_host": p.is_host,
+             "linked": p.account_id is not None}
             for p in players
         ],
         "characters": [character_view(c) for c in state.characters.values()],

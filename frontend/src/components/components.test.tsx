@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Character, Rules, Snapshot } from "../api";
 import { ActionBar } from "./Adventure";
 import { gameReducer, initialState } from "../useGameSocket";
+import { AccountPanel } from "./Account";
 import { CharacterSheet } from "./CharacterSheet";
 import { Chat } from "./Chat";
 import { Companions } from "./Companions";
@@ -117,6 +118,37 @@ test("the DM adds monsters from the toolbox", async () => {
 
 test("the DM is told what is waiting", () => {
   expect(dmNoticesFor(dmTable).map((n) => n.id)).toEqual(["dm-reply", "dm-monster"]);
+});
+
+test("logging in saves this browser's seat and lists games to continue", async () => {
+  localStorage.clear();
+  const calls: [string, Record<string, string>][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, init.headers as Record<string, string>]);
+    const body = url.endsWith("/login") ? { account_token: "acct", username: "mira" }
+      : url.endsWith("/me") ? { username: "mira", games: [{
+          session_id: "s1", title: "The Keep", is_host: true, player_name: "Mira",
+          character: null, last_played: "2026-01-01T00:00:00Z",
+        }] }
+        : { token: "new", player_id: "p1", state: {} };
+    return { ok: true, status: 200, json: async () => body };
+  }));
+  const joined = vi.fn();
+  render(<AccountPanel seats={[{ token: "seat", playerId: "p1", sessionId: "s1", title: "x" }]}
+    onJoined={joined} onUser={() => {}} />);
+  await userEvent.type(screen.getByLabelText("Username"), "mira");
+  await userEvent.type(screen.getByLabelText("Password"), "a long password");
+  await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Continue The Keep" }));
+  expect(calls.map(([url]) => url)).toEqual([
+    "/api/account/login", "/api/account/claim", "/api/account/me",
+    "/api/account/games/s1/resume",
+  ]);
+  expect(calls[1][1]).toMatchObject({
+    Authorization: "Bearer seat", "X-Account-Token": "acct",
+  });
+  expect(joined).toHaveBeenCalled();
+  localStorage.clear();
 });
 
 test("the sheet shows what is left and spends it", async () => {

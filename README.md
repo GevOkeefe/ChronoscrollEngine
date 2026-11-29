@@ -35,6 +35,31 @@ docker compose down -v       # stop and DELETE all saved games
 - The character sheet is read-only. HP, items and money change only through the story,
   spells, potions and rests.
 
+## Accounts: keeping your characters
+
+Without an account, your seat is remembered only by the browser. With one, you can
+return to your characters from any browser or device.
+
+- On the start page, enter a username and password and choose **Create account** (3-32
+  letters, digits, `_ . -`; password at least 8 characters). No email is asked for.
+- Logging in saves the seat that browser already holds. Games you create or join while
+  logged in are saved too; **Save to my account** in a game links one you joined before.
+- **Continue** takes your seat on the device you are using. The device that had it is
+  signed out of that game and can continue it again the same way.
+- Playing without an account still works. Logins last 90 days.
+- **Forgotten password:** whoever runs the server sets a new random one:
+  `docker compose exec api python -m app.accounts_cli USERNAME`
+- A player the host removed cannot continue that seat.
+
+**Security:** passwords are stored as salted scrypt hashes, and repeated wrong guesses
+are blocked for ten minutes. The app is served over plain HTTP, so on a local network a
+password can be read by someone watching the traffic: use one you use nowhere else, and
+do not expose the app to the internet without HTTPS.
+
+**An account does not protect against losing the database** (for example
+`docker compose down -v`). To copy it:
+`docker compose exec -T db pg_dump -U chronoscroll -d chronoscroll > backup.sql`
+
 ## Character sheet and class abilities
 
 The sheet keeps health, key figures and everything that runs out (spell slots and class

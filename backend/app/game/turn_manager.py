@@ -165,7 +165,45 @@ class GameTurnManager:
 
     # --- lobby ------------------------------------------------------------
 
-    async def create_session(self, title: str, player_name: str) -> dict:
+    async def resume_seat(self, account_id: str, session_id: str) -> dict:
+        """Give an account's seat a fresh token; the device that had it is signed out."""
+        token = secrets.token_urlsafe(32)
+        async with self._sessions.begin() as db:
+            row = await db.scalar(
+                select(PlayerRow).where(
+                    PlayerRow.account_id == account_id,
+                    PlayerRow.session_id == session_id,
+                    PlayerRow.removed_at.is_(None),
+                ).with_for_update()
+            )
+            if row is None:
+                raise GameError("You have no seat in that game", 404)
+            row.token_hash = hash_token(token)
+            player_id = row.id
+        self._hub.sign_out(session_id, player_id)
+        return {"token": token, "player_id": player_id,
+                "state": await self.snapshot(session_id)}
+
+    async def claim_seat(self, player: AuthPlayer, account_id: str) -> dict:
+        """Keep a seat under an account, so it can be resumed from anywhere."""
+        async with self._sessions.begin() as db:
+            row = await db.get_one(PlayerRow, player.id, with_for_update=True)
+            self._require_present(row)
+            if row.account_id not in (None, account_id):
+                raise GameError("That seat belongs to another account", 409)
+            other = await db.scalar(select(PlayerRow.id).where(
+                PlayerRow.account_id == account_id,
+                PlayerRow.session_id == row.session_id,
+                PlayerRow.removed_at.is_(None), PlayerRow.id != row.id,
+            ))
+            if other:
+                raise GameError("Your account already has a seat in this game", 409)
+            row.account_id = account_id
+        return await self._publish_snapshot(player.session_id)
+
+    async def create_session(
+        self, title: str, player_name: str, account_id: str | None = None
+    ) -> dict:
         provider_id, model_id = await self._registry.default_selection(*self._defaults)
         token = secrets.token_urlsafe(32)
         join_code = _new_join_code()
@@ -178,19 +216,30 @@ class GameTurnManager:
             await db.flush()
             player = PlayerRow(
                 id=new_id(), session_id=session.id, display_name=player_name,
-                token_hash=hash_token(token), is_host=True,
+                token_hash=hash_token(token), is_host=True, account_id=account_id,
             )
             db.add(player)
         return {"token": token, "player_id": player.id,
                 "state": await self.snapshot(session.id)}
 
-    async def join_session(self, join_code: str, player_name: str) -> dict:
+    async def join_session(
+        self, join_code: str, player_name: str, account_id: str | None = None
+    ) -> dict:
         async with self._sessions() as db:
             session_id = await db.scalar(
                 select(SessionRow.id).where(SessionRow.join_code == join_code.strip().upper())
             )
         if session_id is None:
             raise GameError("No game with that join code", 404)
+        if account_id:  # someone who already has a seat takes it again
+            async with self._sessions() as db:
+                seated = await db.scalar(select(PlayerRow.id).where(
+                    PlayerRow.account_id == account_id,
+                    PlayerRow.session_id == session_id,
+                    PlayerRow.removed_at.is_(None),
+                ))
+            if seated:
+                return await self.resume_seat(account_id, session_id)
         token = secrets.token_urlsafe(32)
         player_id = new_id()
 
@@ -208,7 +257,7 @@ class GameTurnManager:
                 raise GameError("This game is full", 409)
             db.add(PlayerRow(
                 id=player_id, session_id=session.id, display_name=player_name,
-                token_hash=hash_token(token), is_host=False,
+                token_hash=hash_token(token), is_host=False, account_id=account_id,
             ))
 
         snapshot = await self._publish_snapshot(session_id)

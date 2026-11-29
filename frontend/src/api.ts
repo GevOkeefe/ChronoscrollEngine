@@ -132,6 +132,7 @@ export interface Turn {
 }
 
 export interface Player {
+  linked?: boolean; // saved to an account
   id: string;
   display_name: string;
   is_host: boolean;
@@ -329,6 +330,26 @@ function describe(detail: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
+export interface Login {
+  token: string;
+  username: string;
+}
+
+const ACCOUNT_KEY = "chronoscroll.account";
+
+/** The logged-in account, remembered by this browser until logging out. */
+export const accountStore = {
+  read(): Login | null {
+    try {
+      return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  save: (login: Login) => localStorage.setItem(ACCOUNT_KEY, JSON.stringify(login)),
+  clear: () => localStorage.removeItem(ACCOUNT_KEY),
+};
+
 export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string } = {},
@@ -336,6 +357,9 @@ export async function api<T>(
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  // The account matters only where seats are made, saved or resumed.
+  const account = /^\/(account|session\/(new|join))/.test(path) ? accountStore.read() : null;
+  if (account) headers["X-Account-Token"] = account.token;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {

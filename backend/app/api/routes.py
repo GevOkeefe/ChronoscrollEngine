@@ -41,6 +41,14 @@ async def get_player(
 Player = Annotated[AuthPlayer, Depends(get_player)]
 
 
+async def _account_id(request: Request) -> str | None:
+    """The logged-in account, if the browser sent one. Playing needs none."""
+    token = request.headers.get("x-account-token")
+    if not token:
+        return None
+    return (await request.app.state.accounts.identify(token)).id
+
+
 def _same_session(player: AuthPlayer, session_id: UUID) -> None:
     if str(session_id) != player.session_id:
         raise GameError("You are not part of that game", 403)
@@ -91,13 +99,19 @@ async def reference_page(section: str, key: str) -> dict:
 # --- sessions ---------------------------------------------------------------
 
 @router.post("/session/new", status_code=201, dependencies=[Depends(require_local_host)])
-async def new_session(body: schemas.NewSession, manager: Manager) -> dict:
-    return await manager.create_session(body.title, body.player_name)
+async def new_session(
+    body: schemas.NewSession, request: Request, manager: Manager
+) -> dict:
+    account = await _account_id(request)
+    return await manager.create_session(body.title, body.player_name, account)
 
 
 @router.post("/session/join", status_code=201)
-async def join_session(body: schemas.JoinSession, manager: Manager) -> dict:
-    return await manager.join_session(body.join_code, body.player_name)
+async def join_session(
+    body: schemas.JoinSession, request: Request, manager: Manager
+) -> dict:
+    account = await _account_id(request)
+    return await manager.join_session(body.join_code, body.player_name, account)
 
 
 @router.get("/session/{session_id}")
