@@ -1,0 +1,6432 @@
+[
+  {
+    "index": "acid",
+    "name": "Acid",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "weight": 1,
+    "description": "When you take the Attack action, you can replace one of your attacks with throwing a vial of Acid. Target one creature or object you can see within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or take 2d6 Acid damage."
+  },
+  {
+    "index": "alchemists-fire",
+    "name": "Alchemist's Fire",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "weight": 1,
+    "description": "When you take the Attack action, you can replace one of your attacks with throwing a flask of Alchemist's Fire. Target one creature or object you can see within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or take 1d4 Fire damage and start burning (see “Rules Glossary”)."
+  },
+  {
+    "index": "alchemist-supplies",
+    "name": "Alchemist's Supplies",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "craft": [
+      {
+        "index": "acid",
+        "name": "Acid"
+      },
+      {
+        "index": "alchemists-fire",
+        "name": "Alchemist's Fire"
+      },
+      {
+        "index": "component-pouch",
+        "name": "Component Pouch"
+      },
+      {
+        "index": "oil",
+        "name": "Oil"
+      },
+      {
+        "index": "paper",
+        "name": "Paper"
+      },
+      {
+        "index": "perfume",
+        "name": "Perfume"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Identify a substance",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Start a fire",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 8
+  },
+  {
+    "index": "amulet",
+    "name": "Amulet",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "holy-symbols",
+        "name": "Holy Symbols"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A Holy Symbol takes one of the forms in the Holy Symbol table and is bejeweled or painted to channel divine magic. A Cleric or Paladin can use a Holy Symbol as a Spellcasting Focus.\nThe table indicates whether a Holy Symbol needs to be held, worn, or borne on fabric (such as a tabard or banner) or a Shield.",
+    "weight": 1
+  },
+  {
+    "index": "antitoxin",
+    "name": "Antitoxin",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "weight": 1,
+    "description": "As a Bonus Action, you can drink a vial of Antitoxin to gain Advantage on saving throws to avoid or end the Poisoned condition for 1 hour."
+  },
+  {
+    "index": "arrows",
+    "name": "Arrows",
+    "equipment_categories": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "quantity": 20,
+    "storage": {
+      "index": "quiver",
+      "name": "Quiver"
+    },
+    "weight": 1
+  },
+  {
+    "index": "backpack",
+    "name": "Backpack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "A Backpack holds up to 30 pounds within 1 cubic foot. It can also serve as a saddlebag.",
+    "weight": 5
+  },
+  {
+    "index": "bagpipes",
+    "name": "Bagpipes",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 6
+  },
+  {
+    "index": "ball-bearings",
+    "name": "Ball bearings",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 2,
+    "description": "As a Utilize action, you can spill Ball Bearings from their pouch. They spread to cover a level, 10-footsquare area within 10 feet of yourself. A creature that enters this area for the first time on a turn must succeed on a DC 10 Dexterity saving throw or have the Prone condition. It takes 10 minutes to recover the Ball Bearings."
+  },
+  {
+    "index": "barrel",
+    "name": "Barrel",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 70,
+    "description": "A Barrel holds up to 40 gallons of liquid or up to 4 cubic feet of dry goods."
+  },
+  {
+    "index": "basket",
+    "name": "Basket",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 2,
+    "description": "A Basket holds up to 40 pounds within 2 cubic feet."
+  },
+  {
+    "index": "battleaxe",
+    "name": "Battleaxe",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 4,
+    "properties": [
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "topple",
+      "name": "Topple"
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    }
+  },
+  {
+    "index": "bedroll",
+    "name": "Bedroll",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 25,
+    "description": "A Bedroll sleeps one Small or Medium creature. While in a Bedroll, you automatically succeed on saving throws against extreme cold (see “Gameplay Toolbox”)."
+  },
+  {
+    "index": "bell",
+    "name": "Bell",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 1,
+    "description": "When rung as a Utilize action, a Bell produces a sound that can be heard up to 60 feet away."
+  },
+  {
+    "index": "blanket",
+    "name": "Blanket",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "weight": 3,
+    "description": "While wrapped in a blanket, you have Advantage on saving throws against extreme cold (see “Gameplay Toolbox”)."
+  },
+  {
+    "index": "block-and-tackle",
+    "name": "Block and tackle",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 5,
+    "description": "A Block and Tackle allows you to hoist up to four times the weight you can normally lift."
+  },
+  {
+    "index": "blowgun",
+    "name": "Blowgun",
+    "equipment_categories": [
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "ammunition": {
+      "index": "needles",
+      "name": "Needles"
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 25,
+      "long": 100
+    },
+    "weight": 1,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    }
+  },
+  {
+    "index": "book",
+    "name": "Book",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "description": "A Book contains fiction or nonfiction. If you consult an accurate nonfiction Book about its topic, you gain a +5 bonus to Intelligence (Arcana, History, Nature, or Religion) checks you make about that topic.",
+    "weight": 5
+  },
+  {
+    "index": "bolts",
+    "name": "Bolts",
+    "equipment_categories": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "quantity": 20,
+    "storage": {
+      "index": "case-crossbow-bolt",
+      "name": "Case, Crossbow Bolt"
+    },
+    "weight": 1.5
+  },
+  {
+    "index": "bottle-glass",
+    "name": "Bottle, Glass",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 2,
+    "description": "A Glass Bottle holds up to 11/2 pints."
+  },
+  {
+    "index": "breastplate",
+    "name": "Breastplate",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "medium-armor",
+        "name": "Medium Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 14,
+      "dex_bonus": true,
+      "max_bonus": 2
+    },
+    "cost": {
+      "quantity": 400,
+      "unit": "gp"
+    },
+    "don_time": "5 minutes",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 20
+  },
+  {
+    "index": "brewers-supplies",
+    "name": "Brewer's Supplies",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "craft": [
+      {
+        "index": "antitoxin",
+        "name": "Antitoxin"
+      }
+    ],
+    "cost": {
+      "quantity": 20,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Detect poisoned drink",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Identify alcohol",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 9
+  },
+  {
+    "index": "bucket",
+    "name": "Bucket",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "cp"
+    },
+    "weight": 2,
+    "description": "A Bucket holds up to half a cubic foot of contents."
+  },
+  {
+    "index": "bullets-firearm",
+    "name": "Bullets, Firearm",
+    "equipment_categories": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "cost": {
+      "quantity": 3,
+      "unit": "gp"
+    },
+    "quantity": 10,
+    "storage": {
+      "index": "pouch",
+      "name": "Pouch"
+    },
+    "weight": 2
+  },
+  {
+    "index": "bullets-sling",
+    "name": "Bullets, Sling",
+    "equipment_categories": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "cost": {
+      "quantity": 4,
+      "unit": "cp"
+    },
+    "quantity": 20,
+    "storage": {
+      "index": "pouch",
+      "name": "Pouch"
+    },
+    "weight": 1.5
+  },
+  {
+    "index": "burglars-pack",
+    "name": "Burglar's Pack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "equipment-packs",
+        "name": "Equipment Packs"
+      }
+    ],
+    "cost": {
+      "quantity": 16,
+      "unit": "gp"
+    },
+    "contents": [
+      {
+        "item": {
+          "index": "backpack",
+          "name": "Backpack"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "ball-bearings",
+          "name": "Ball bearings"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "bell",
+          "name": "Bell"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "candle",
+          "name": "Candle"
+        },
+        "quantity": 10
+      },
+      {
+        "item": {
+          "index": "crowbar",
+          "name": "Crowbar"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "lantern-hooded",
+          "name": "Lantern, Hooded"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "flask",
+          "name": "Flask"
+        },
+        "quantity": 7
+      },
+      {
+        "item": {
+          "index": "oil",
+          "name": "Oil"
+        },
+        "quantity": 7
+      },
+      {
+        "item": {
+          "index": "rations",
+          "name": "Rations"
+        },
+        "quantity": 5
+      },
+      {
+        "item": {
+          "index": "rope",
+          "name": "Rope"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "tinderbox",
+          "name": "Tinderbox"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "waterskin",
+          "name": "Waterskin"
+        },
+        "quantity": 1
+      }
+    ],
+    "description": "A Burglar's Pack contains the following items: Backpack, Ball Bearings, Bell, 10 Candles, Crowbar, Hooded Lantern, 7 flasks of Oil, 5 days of Rations, Rope, Tinderbox, and Waterskin.",
+    "weight": 20
+  },
+  {
+    "index": "calligrapher-supplies",
+    "name": "Calligrapher's Supplies",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "craft": [
+      {
+        "index": "ink",
+        "name": "Ink"
+      },
+      {
+        "index": "spell-scroll-cantrip",
+        "name": "Spell Scroll, Cantrip"
+      },
+      {
+        "index": "spell-scroll-level-1",
+        "name": "Spell Scroll, Level 1"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Write text with impressive flourishes that guard against forgery",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "caltrops",
+    "name": "Caltrops",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 2,
+    "description": "As a Utilize action, you can spread Caltrops from their bag to cover a 5-foot-square area within 5 feet of yourself. A creature that enters this area for the first time on a turn must succeed on a DC 15 Dexterity saving throw or take 1 Piercing damage and have its Speed reduced to 0 until the start of its next turn. It takes 10 minutes to recover the Caltrops."
+  },
+  {
+    "index": "candle",
+    "name": "Candle",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "cp"
+    },
+    "weight": 0,
+    "description": "For 1 hour, a lit Candle sheds Bright Light in a 5-foot radius and Dim Light for an additional 5 feet."
+  },
+  {
+    "index": "carpenters-tools",
+    "name": "Carpenter's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "str",
+      "name": "STR"
+    },
+    "craft": [
+      {
+        "index": "club",
+        "name": "Club"
+      },
+      {
+        "index": "greatclub",
+        "name": "Greatclub"
+      },
+      {
+        "index": "quarterstaff",
+        "name": "Quarterstaff"
+      },
+      {
+        "index": "barrel",
+        "name": "Barrel"
+      },
+      {
+        "index": "chest",
+        "name": "Chest"
+      },
+      {
+        "index": "ladder",
+        "name": "Ladder"
+      },
+      {
+        "index": "pole",
+        "name": "Pole"
+      },
+      {
+        "index": "ram-portable",
+        "name": "Ram, Portable"
+      },
+      {
+        "index": "torch",
+        "name": "Torch"
+      }
+    ],
+    "cost": {
+      "quantity": 8,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": ": Seal or pry open a door or container",
+        "dc": {
+          "dc_type": {
+            "index": "str",
+            "name": "STR"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 6
+  },
+  {
+    "index": "cartographer-tools",
+    "name": "Cartographer's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "craft": [
+      {
+        "index": "map",
+        "name": "Map"
+      }
+    ],
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Draft a map of a small area",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 6
+  },
+  {
+    "index": "case-crossbow-bolt",
+    "name": "Case, Crossbow Bolt",
+    "description": "A Crossbow Bolt Case holds up to 20 Bolts.",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 1
+  },
+  {
+    "index": "case-map-or-scroll",
+    "name": "Case, Map or Scroll",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 1,
+    "description": "A Map or Scroll Case holds up to 10 sheets of paper or 5 sheets of parchment."
+  },
+  {
+    "index": "chain",
+    "name": "Chain",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "weight": 6,
+    "description": "As a Utilize action, you can wrap a Chain around an unwilling creature within 5 feet of yourself that has the Grappled, Incapacitated, or Restrained condition if you succeed on a DC 13 Strength (Athletics) check. If the creature's legs are bound, the creature has the Restrained condition until it escapes. Escaping the Chain requires the creature to make a successful DC 18 Dexterity (Acrobatics) check as an action. Bursting the Chain requires a successful DC 20 Strength (Athletics) check as an action."
+  },
+  {
+    "index": "chain-mail",
+    "name": "Chain Mail",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "heavy-armor",
+        "name": "Heavy Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 16,
+      "dex_bonus": false,
+      "max_bonus": 0
+    },
+    "cost": {
+      "quantity": 75,
+      "unit": "gp"
+    },
+    "don_time": "10 minutes",
+    "doff_time": "5 minutes",
+    "stealth_disadvantage": true,
+    "str_minimum": 13,
+    "weight": 55
+  },
+  {
+    "index": "chain-shirt",
+    "name": "Chain Shirt",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "medium-armor",
+        "name": "Medium Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 13,
+      "dex_bonus": true,
+      "max_bonus": 2
+    },
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "don_time": "5 minutes",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 14
+  },
+  {
+    "index": "chest",
+    "name": "Chest",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "weight": 20,
+    "description": "A Chest holds up to 12 cubic feet of contents."
+  },
+  {
+    "index": "climbers-kit",
+    "name": "Climber's Kit",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "weight": 8,
+    "description": "A Climber's Kit includes boot tips, gloves, pitons, and a harness. As a Utilize action, you can use the Climber's Kit to anchor yourself; when you do, you can't fall more than 25 feet from the anchor point, and you can't move more than 25 feet from there without undoing the anchor as a Bonus Action."
+  },
+  {
+    "index": "clothes-fine",
+    "name": "Clothes, Fine",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "weight": 3,
+    "description": "Fine Clothes are made of expensive fabrics and adorned with expertly crafted details. Some events and locations admit only people wearing these clothes."
+  },
+  {
+    "index": "clothes-travelers",
+    "name": "Clothes, Traveler's",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "weight": 4,
+    "description": "Traveler's Clothes are resilient garments designed for travel in various environments."
+  },
+  {
+    "index": "club",
+    "name": "Club",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "properties": [
+      {
+        "index": "light",
+        "name": "Light"
+      }
+    ],
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    },
+    "weight": 2
+  },
+  {
+    "index": "cobblers-tools",
+    "name": "Cobbler's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "climbers-kit",
+        "name": "Climber's Kit"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Modify footwear to give Advantage on the wearer's next Dexterity (Acrobatics) check",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "component-pouch",
+    "name": "Component Pouch",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "A Component Pouch is watertight and filled with compartments that hold all the free Material components of your spells.",
+    "weight": 1
+  },
+  {
+    "index": "cooks-utensils",
+    "name": "Cook's Utensils",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "rations",
+        "name": "Rations"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Improve food's flavor",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Detect spoiled or poisoned food",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 8
+  },
+  {
+    "index": "costume",
+    "name": "Costume",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "weight": 4,
+    "description": "While wearing a Costume, you have Advantage on any ability check you make to impersonate the person or type of person it represents."
+  },
+  {
+    "index": "crowbar",
+    "name": "Crowbar",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 5,
+    "description": "Using a Crowbar gives you Advantage on Strength checks where the Crowbar's leverage can be applied."
+  },
+  {
+    "index": "crystal",
+    "name": "Crystal",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "weight": 1
+  },
+  {
+    "index": "dagger",
+    "name": "Dagger",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "mastery": {
+      "index": "nick",
+      "name": "Nick"
+    },
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      },
+      {
+        "index": "light",
+        "name": "Light"
+      },
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      }
+    ],
+    "range": {
+      "normal": 5
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    },
+    "weight": 1
+  },
+  {
+    "index": "dart",
+    "name": "Dart",
+    "equipment_categories": [
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "simple-ranged-weapons",
+        "name": "Simple Ranged Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 20,
+      "long": 60
+    },
+    "weight": 0.25,
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      },
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    }
+  },
+  {
+    "index": "dice",
+    "name": "Dice",
+    "equipment_categories": [
+      {
+        "index": "gaming-sets",
+        "name": "Gaming Sets"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "utilize": [
+      {
+        "name": "Discern whether someone is cheating",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Win the game",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 0
+  },
+  {
+    "index": "diplomat-pack",
+    "name": "Diplomat's Pack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "equipment-packs",
+        "name": "Equipment Packs"
+      }
+    ],
+    "cost": {
+      "quantity": 39,
+      "unit": "gp"
+    },
+    "contents": [
+      {
+        "item": {
+          "index": "chest",
+          "name": "Chest"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "clothes-fine",
+          "name": "Clothes, Fine"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "ink",
+          "name": "Ink"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "ink-pen",
+          "name": "Ink Pen"
+        },
+        "quantity": 5
+      },
+      {
+        "item": {
+          "index": "lamp",
+          "name": "Lamp"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "case-map-or-scroll",
+          "name": "Case, Map or Scroll"
+        },
+        "quantity": 2
+      },
+      {
+        "item": {
+          "index": "flask",
+          "name": "Flask"
+        },
+        "quantity": 4
+      },
+      {
+        "item": {
+          "index": "oil",
+          "name": "Oil"
+        },
+        "quantity": 4
+      },
+      {
+        "item": {
+          "index": "paper",
+          "name": "Paper"
+        },
+        "quantity": 5
+      },
+      {
+        "item": {
+          "index": "parchment",
+          "name": "Parchment"
+        },
+        "quantity": 5
+      },
+      {
+        "item": {
+          "index": "perfume",
+          "name": "Perfume"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "tinderbox",
+          "name": "Tinderbox"
+        },
+        "quantity": 1
+      }
+    ],
+    "description": "A Diplomat's Pack contains the following items: Chest, Fine Clothes, Ink, 5 Ink Pens, Lamp, 2 Map or Scroll Cases, 4 flasks of Oil, 5 sheets of Paper, 5 sheets of Parchment, Perfume, and Tinderbox.",
+    "weight": 20
+  },
+  {
+    "index": "disguise-kit",
+    "name": "Disguise Kit",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "costume",
+        "name": "Costume"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Apply makeup",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "index": "dragonchess",
+    "name": "Dragonchess",
+    "equipment_categories": [
+      {
+        "index": "gaming-sets",
+        "name": "Gaming Sets"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Discern whether someone is cheating",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Win the game",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 0
+  },
+  {
+    "index": "drum",
+    "name": "Drum",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 6,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "index": "dulcimer",
+    "name": "Dulcimer",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 10
+  },
+  {
+    "index": "dungeoneer-pack",
+    "name": "Dungeoneer's Pack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "equipment-packs",
+        "name": "Equipment Packs"
+      }
+    ],
+    "cost": {
+      "quantity": 12,
+      "unit": "gp"
+    },
+    "contents": [
+      {
+        "item": {
+          "index": "backpack",
+          "name": "Backpack"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "caltrops",
+          "name": "Caltrops"
+        },
+        "quantity": 10
+      },
+      {
+        "item": {
+          "index": "crowbar",
+          "name": "Crowbar"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "flask",
+          "name": "Flask"
+        },
+        "quantity": 2
+      },
+      {
+        "item": {
+          "index": "oil",
+          "name": "Oil"
+        },
+        "quantity": 2
+      },
+      {
+        "item": {
+          "index": "rations",
+          "name": "Rations"
+        },
+        "quantity": 10
+      },
+      {
+        "item": {
+          "index": "rope",
+          "name": "Rope"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "tinderbox",
+          "name": "Tinderbox"
+        },
+        "quantity": 1
+      },
+      {
+        "item": {
+          "index": "torch",
+          "name": "Torch"
+        },
+        "quantity": 10
+      },
+      {
+        "item": {
+          "index": "waterskin",
+          "name": "Waterskin"
+        },
+        "quantity": 1
+      }
+    ],
+    "description": "A Dungeoneer's Pack contains the following items: Backpack, Caltrops, Crowbar, 2 flasks of Oil, 10 days of Rations, Rope, Tinderbox, 10 Torches, and Waterskin.",
+    "weight": 55
+  },
+  {
+    "index": "emblem",
+    "name": "Emblem",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "holy-symbols",
+        "name": "Holy Symbols"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A Holy Symbol takes one of the forms in the Holy Symbol table and is bejeweled or painted to channel divine magic. A Cleric or Paladin can use a Holy Symbol as a Spellcasting Focus.\nThe table indicates whether a Holy Symbol needs to be held, worn, or borne on fabric (such as a tabard or banner) or a Shield.",
+    "weight": 0
+  },
+  {
+    "index": "flail",
+    "name": "Flail",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    }
+  },
+  {
+    "index": "flask",
+    "name": "Flask",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "cp"
+    },
+    "description": "A Flask holds up to 1 pint.",
+    "weight": 1
+  },
+  {
+    "index": "flute",
+    "name": "Flute",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 1
+  },
+  {
+    "index": "forgery-kit",
+    "name": "Forgery Kit",
+    "equipment_categories": [
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Mimic 10 or fewer words of someone else's handwriting",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Duplicate a wax seal",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "glaive",
+    "name": "Glaive",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 20,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 6,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "reach",
+        "name": "Reach"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "graze",
+      "name": "Graze"
+    }
+  },
+  {
+    "index": "glassblowers-tools",
+    "name": "Glassblower's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "bottle-glass",
+        "name": "Bottle, Glass"
+      },
+      {
+        "index": "magnifying-glass",
+        "name": "Magnifying Glass"
+      },
+      {
+        "index": "spyglass",
+        "name": "Spyglass"
+      },
+      {
+        "index": "vial",
+        "name": "Vial"
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "grappling-hook",
+    "name": "Grappling Hook",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "weight": 4,
+    "description": "As a Utilize action, you can throw the Grappling Hook at a railing, a ledge, or another catch within 50 feet of yourself, and the hook catches on if you succeed on a DC 13 Dexterity (Acrobatics) check. If you tied a Rope to the hook, you can then climb it."
+  },
+  {
+    "index": "greataxe",
+    "name": "Greataxe",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d12",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 7,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "cleave",
+      "name": "Cleave"
+    }
+  },
+  {
+    "index": "greatclub",
+    "name": "Greatclub",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "sp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 10,
+    "properties": [
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "push",
+      "name": "Push"
+    }
+  },
+  {
+    "index": "greatsword",
+    "name": "Greatsword",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "2d6",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 6,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "graze",
+      "name": "Graze"
+    }
+  },
+  {
+    "index": "halberd",
+    "name": "Halberd",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 20,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 6,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "reach",
+        "name": "Reach"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "cleave",
+      "name": "Cleave"
+    }
+  },
+  {
+    "index": "half-plate-armor",
+    "name": "Half-Plate Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "medium-armor",
+        "name": "Medium Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 15,
+      "dex_bonus": true,
+      "max_bonus": 2
+    },
+    "cost": {
+      "quantity": 750,
+      "unit": "gp"
+    },
+    "don_time": "5 minutes",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": true,
+    "str_minimum": 0,
+    "weight": 40
+  },
+  {
+    "index": "hand-crossbow",
+    "name": "Hand Crossbow",
+    "equipment_categories": [
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 30,
+      "long": 120
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "light",
+        "name": "Light"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      }
+    ],
+    "ammunition": {
+      "index": "bolts",
+      "name": "Bolts"
+    },
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    }
+  },
+  {
+    "index": "handaxe",
+    "name": "Handaxe",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "light",
+        "name": "Light"
+      },
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    }
+  },
+  {
+    "index": "healers-kit",
+    "name": "Healer's Kit",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A Healer's Kit has ten uses. As a Utilize action, you can expend one of its uses to stabilize an Unconscious creature that has 0 Hit Points without needing to make a Wisdom (Medicine) check.",
+    "weight": 3
+  },
+  {
+    "index": "heavy-crossbow",
+    "name": "Heavy Crossbow",
+    "equipment_categories": [
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 100,
+      "long": 400
+    },
+    "weight": 18,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "ammunition": {
+      "index": "bolts",
+      "name": "Bolts"
+    },
+    "mastery": {
+      "index": "push",
+      "name": "Push"
+    }
+  },
+  {
+    "index": "herbalism-kit",
+    "name": "Herbalism Kit",
+    "equipment_categories": [
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "antitoxin",
+        "name": "Antitoxin"
+      },
+      {
+        "index": "candle",
+        "name": "Candle"
+      },
+      {
+        "index": "healers-kit",
+        "name": "Healer's Kit"
+      },
+      {
+        "index": "potion-of-healing",
+        "name": "Potion of Healing"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Identify a plant",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "index": "hide-armor",
+    "name": "Hide Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "light-armor",
+        "name": "Light Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 12,
+      "dex_bonus": true,
+      "max_bonus": 2
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "don_time": "5 minutes",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 12
+  },
+  {
+    "index": "holy-water",
+    "name": "Holy Water",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "description": "When you take the Attack action, you can replace one of your attacks with throwing a flask of Holy Water. Target one creature you can see within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or take 2d8 Radiant damage if it is a Fiend or an Undead.",
+    "weight": 1
+  },
+  {
+    "index": "horn",
+    "name": "Horn",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 3,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "hunting-trap",
+    "name": "Hunting Trap",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "As a Utilize action, you can set a Hunting Trap, which is a sawtooth steel ring that snaps shut when a creature steps on a pressure plate in the center. The trap is affixed by a heavy chain to an immobile object, such as a tree or a spike driven into the ground. A creature that steps on the plate must succeed on a DC 13 Dexterity saving throw or take 1d4 Piercing damage and have its Speed reduced to 0 until the start of its next turn. Thereafter, until the creature breaks free of the trap, its movement is limited by the length of the chain (typically 3 feet). A creature can use its action to make a DC 13 Strength (Athletics) check, freeing itself or another creature within its reach on a success. Each failed check deals 1 Piercing damage to the trapped creature.",
+    "weight": 25
+  },
+  {
+    "index": "ink",
+    "name": "Ink",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "description": "Ink comes in a 1-ounce bottle, which provides enough ink to write about 500 pages.",
+    "weight": 0
+  },
+  {
+    "index": "ink-pen",
+    "name": "Ink Pen",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "cp"
+    },
+    "description": "Using Ink, an Ink Pen is used to write or draw.",
+    "weight": 0
+  },
+  {
+    "index": "javelin",
+    "name": "Javelin",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      }
+    ],
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    },
+    "throw_range": {
+      "normal": 30,
+      "long": 120
+    }
+  },
+  {
+    "index": "jewelers-tools",
+    "name": "Jeweler's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "crystal",
+        "name": "Crystal"
+      },
+      {
+        "index": "orb",
+        "name": "Orb"
+      },
+      {
+        "index": "quarterstaff",
+        "name": "Quarterstaff"
+      },
+      {
+        "index": "rod",
+        "name": "Rod"
+      },
+      {
+        "index": "staff",
+        "name": "Staff"
+      },
+      {
+        "index": "wand",
+        "name": "Wand"
+      },
+      {
+        "index": "amulet",
+        "name": "Amulet"
+      },
+      {
+        "index": "emblem",
+        "name": "Emblem"
+      },
+      {
+        "index": "reliquary",
+        "name": "Reliquary"
+      }
+    ],
+    "utilize": [
+      {
+        "name": " Discern a gem's value",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "jug",
+    "name": "Jug",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "cp"
+    },
+    "description": "A Jug holds up to 1 gallon.",
+    "weight": 4
+  },
+  {
+    "index": "ladder",
+    "name": "Ladder",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "description": "A Ladder is 10 feet tall. You must climb to move up or down it. Lamp (5 SP)",
+    "weight": 25
+  },
+  {
+    "index": "lamp",
+    "name": "Lamp",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "sp"
+    },
+    "description": "A Lamp burns Oil as fuel to cast Bright Light in a 15- foot radius and Dim Light for an additional 30 feet",
+    "weight": 1
+  },
+  {
+    "index": "lance",
+    "name": "Lance",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "notes": [
+      "Two-handed unless mounted"
+    ],
+    "range": {
+      "normal": 5
+    },
+    "weight": 6,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "reach",
+        "name": "Reach"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "topple",
+      "name": "Topple"
+    }
+  },
+  {
+    "index": "lantern-bullseye",
+    "name": "Lantern, Bullseye",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "description": "A Bullseye Lantern burns Oil as fuel to cast Bright Light in a 60-foot Cone and Dim Light for an additional 60 feet.",
+    "weight": 2
+  },
+  {
+    "index": "lantern-hooded",
+    "name": "Lantern, Hooded",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A Hooded Lantern burns Oil as fuel to cast Bright Light in a 30-foot radius and Dim Light for an additional 30 feet. As a Bonus Action, you can lower the hood, reducing the light to Dim Light in a 5-foot radius, or raise it again.",
+    "weight": 2
+  },
+  {
+    "index": "leather-armor",
+    "name": "Leather Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "light-armor",
+        "name": "Light Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 11,
+      "dex_bonus": true
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "don_time": "1 minute",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 10
+  },
+  {
+    "index": "leatherworkers-tools",
+    "name": "Leatherworker's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "sling",
+        "name": "Sling"
+      },
+      {
+        "index": "whip",
+        "name": "Whip"
+      },
+      {
+        "index": "hide-armor",
+        "name": "Hide Armor"
+      },
+      {
+        "index": "leather-armor",
+        "name": "Leather Armor"
+      },
+      {
+        "index": "studded-leather-armor",
+        "name": "Studded Leather Armor"
+      },
+      {
+        "index": "backpack",
+        "name": "Backpack"
+      },
+      {
+        "index": "case-crossbow-bolt",
+        "name": "Case, Crossbow Bolt"
+      },
+      {
+        "index": "case-map-or-scroll",
+        "name": "Case, Map or Scroll"
+      },
+      {
+        "index": "parchment",
+        "name": "Parchment"
+      },
+      {
+        "index": "pouch",
+        "name": "Pouch"
+      },
+      {
+        "index": "quiver",
+        "name": "Quiver"
+      },
+      {
+        "index": "waterskin",
+        "name": "Waterskin"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Add a design to a leather item",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "light-crossbow",
+    "name": "Light Crossbow",
+    "equipment_categories": [
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "simple-ranged-weapons",
+        "name": "Simple Ranged Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 80,
+      "long": 320
+    },
+    "weight": 5,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "ammunition": {
+      "index": "bolts",
+      "name": "Bolts"
+    },
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    }
+  },
+  {
+    "index": "light-hammer",
+    "name": "Light Hammer",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "light",
+        "name": "Light"
+      },
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      }
+    ],
+    "mastery": {
+      "index": "nick",
+      "name": "Nick"
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    }
+  },
+  {
+    "index": "lock",
+    "name": "Lock",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "description": "A Lock comes with a key. Without the key, a creature can use Thieves' Tools to pick this Lock with a successful DC 15 Dexterity (Sleight of Hand) check.",
+    "weight": 1
+  },
+  {
+    "index": "longbow",
+    "name": "Longbow",
+    "equipment_categories": [
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 150,
+      "long": 600
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "ammunition": {
+      "index": "arrows",
+      "name": "Arrows"
+    },
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    }
+  },
+  {
+    "index": "longsword",
+    "name": "Longsword",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 3,
+    "properties": [
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    }
+  },
+  {
+    "index": "lute",
+    "name": "Lute",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 35,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "lyre",
+    "name": "Lyre",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "mace",
+    "name": "Mace",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    }
+  },
+  {
+    "index": "magnifying-glass",
+    "name": "Magnifying Glass",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 100,
+      "unit": "gp"
+    },
+    "description": "A Magnifying Glass grants Advantage on any ability check made to appraise or inspect a highly detailed item. Lighting a fire with a Magnifying Glass requires light as bright as sunlight to focus, tinder to ignite, and about 5 minutes for the fire to ignite.",
+    "weight": 0
+  },
+  {
+    "index": "manacles",
+    "name": "Manacles",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "As a Utilize action, you can use Manacles to bind an unwilling Small or Medium creature within 5 feet of yourself that has the Grappled, Incapacitated, or Restrained condition if you succeed on a DC 13 Dexterity (Sleight of Hand) check. While bound, a creature has Disadvantage on attack rolls, and the creature is Restrained if the Manacles are attached to a chain or hook that is fixed in place. Escaping the Manacles requires a successful DC 20 Dexterity (Sleight of Hand) check as an action. Bursting them requires a successful DC 25 Strength (Athletics) check as an action.\nEach set of Manacles comes with a key. Without the key, a creature can use Thieves' Tools to pick the Manacles' lock with a successful DC 15 Dexterity (Sleight of Hand) check.",
+    "weight": 6
+  },
+  {
+    "index": "masons-tools",
+    "name": "Mason's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "str",
+      "name": "STR"
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "block-and-tackle",
+        "name": "Block and tackle"
+      }
+    ],
+    "utilize": [
+      {
+        "name": ": Chisel a symbol or hole in stone",
+        "dc": {
+          "dc_type": {
+            "index": "str",
+            "name": "STR"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 8
+  },
+  {
+    "index": "map",
+    "name": "Map",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "If you consult an accurate Map, you gain a +5 bonus to Wisdom (Survival) checks you make to find your way in the place represented on it.",
+    "weight": 0
+  },
+  {
+    "index": "mirror",
+    "name": "Mirror",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A handheld steel Mirror is useful for personal cosmetics but also for peeking around corners and reflecting light as a signal.",
+    "weight": 0.5
+  },
+  {
+    "index": "maul",
+    "name": "Maul",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "2d6",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 10,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "topple",
+      "name": "Topple"
+    }
+  },
+  {
+    "index": "morningstar",
+    "name": "Morningstar",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "weight": 4,
+    "properties": [],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    }
+  },
+  {
+    "index": "musket",
+    "name": "Musket",
+    "equipment_categories": [
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 500,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d12",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 40,
+      "long": 120
+    },
+    "weight": 10,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "ammunition": {
+      "index": "bullets-firearm",
+      "name": "Bullets, Firearm"
+    },
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    }
+  },
+  {
+    "index": "navigators-tools",
+    "name": "Navigator's Tools",
+    "equipment_categories": [
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Plot a course",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Determine position by stargazing",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "needles",
+    "name": "Needles",
+    "equipment_categories": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "quantity": 50,
+    "storage": {
+      "index": "pouch",
+      "name": "Pouch"
+    },
+    "weight": 1
+  },
+  {
+    "index": "net",
+    "name": "Net",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "When you take the Attack action, you can replace one of your attacks with throwing a Net. Target a creature you can see within 15 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or have the Restrained condition until it escapes. The target succeeds automatically if it is Huge or larger.\nTo escape, the target or a creature within 5 feet of it must take an action to make a DC 10 Strength (Athletics) check, freeing the Restrained creature on a success. Destroying the Net (AC 10; 5 HP; Immunity to Bludgeoning, Poison, and Psychic damage) also frees the target, ending the effect.",
+    "weight": 3
+  },
+  {
+    "index": "oil",
+    "name": "Oil",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "description": "You can douse a creature, object, or space with Oil or use it as fuel, as detailed below.\n**Dousing a Creature or an Object.** When you take the Attack action, you can replace one of your attacks with throwing an Oil flask. Target one creature or object within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or be covered in oil. If the target takes Fire damage before the oil dries (after 1 minute), the target takes an extra 5 Fire damage from burning oil.\n**Dousing a Space.** You can take the Utilize action to pour an Oil flask on level ground to cover a 5-foot-square area within 5 feet of yourself. If lit, the oil burns until the end of the turn 2 rounds from when the oil was lit (or 12 seconds) and deals 5 Fire damage to any creature that enters the area or ends its turn there. A creature can take this damage only once per turn.\n**Fuel.**  Oil serves as fuel for Lamps and Lanterns. Once lit, a flask of Oil burns for 6 hours in a Lamp or Lantern. That duration doesn't need to be consecutive; you can extinguish the burning Oil (as a Utilize action) and rekindle it again until it has burned for a total of 6 hours",
+    "weight": 1
+  },
+  {
+    "index": "orb",
+    "name": "Orb",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 20,
+      "unit": "gp"
+    },
+    "weight": 3
+  },
+  {
+    "index": "padded-armor",
+    "name": "Padded Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "light-armor",
+        "name": "Light Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 11,
+      "dex_bonus": true
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "don_time": "1 minute",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": true,
+    "str_minimum": 0,
+    "weight": 8
+  },
+  {
+    "index": "painters-supplies",
+    "name": "Painter's Supplies",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "quarterstaff",
+        "name": "Quarterstaff"
+      },
+      {
+        "index": "sprig-of-mistletoe",
+        "name": "Sprig of Mistletoe"
+      },
+      {
+        "index": "staff",
+        "name": "Staff"
+      },
+      {
+        "index": "yew-wand",
+        "name": "Yew Wand"
+      },
+      {
+        "index": "amulet",
+        "name": "Amulet"
+      },
+      {
+        "index": "emblem",
+        "name": "Emblem"
+      },
+      {
+        "index": "reliquary",
+        "name": "Reliquary"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Paint a recognizable image of something you've seen",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "pan-flute",
+    "name": "Pan flute",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 12,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "paper",
+    "name": "Paper",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "sp"
+    },
+    "description": "One sheet of Paper can hold about 250 handwritten words.",
+    "weight": 0
+  },
+  {
+    "index": "parchment",
+    "name": "Parchment",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 3,
+      "unit": "gp"
+    },
+    "description": "One sheet of Parchment can hold about 250 handwritten words.",
+    "weight": 0
+  },
+  {
+    "index": "perfume",
+    "name": "Perfume",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "Perfume comes in a 4-ounce vial. For 1 hour after applying Perfume to yourself, you have Advantage on Charisma (Persuasion) checks made to influence an Indifferent Humanoid within 5 feet of yourself.",
+    "weight": 0
+  },
+  {
+    "index": "pike",
+    "name": "Pike",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 6,
+    "properties": [
+      {
+        "index": "heavy",
+        "name": "Heavy"
+      },
+      {
+        "index": "reach",
+        "name": "Reach"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "push",
+      "name": "Push"
+    }
+  },
+  {
+    "index": "pistol",
+    "name": "Pistol",
+    "equipment_categories": [
+      {
+        "index": "martial-ranged-weapons",
+        "name": "Martial Ranged Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 250,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 30,
+      "long": 90
+    },
+    "weight": 3,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "loading",
+        "name": "Loading"
+      }
+    ],
+    "ammunition": {
+      "index": "bullets-firearm",
+      "name": "Bullets, Firearm"
+    },
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    }
+  },
+  {
+    "index": "poisoners-kit",
+    "name": "Poisoner's Kit",
+    "equipment_categories": [
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "poison-basic",
+        "name": "Poison, Basic"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Detect a poisoned object",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "plate-armor",
+    "name": "Plate Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "heavy-armor",
+        "name": "Heavy Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 18,
+      "dex_bonus": false,
+      "max_bonus": 0
+    },
+    "cost": {
+      "quantity": 1500,
+      "unit": "gp"
+    },
+    "don_time": "10 minutes",
+    "doff_time": "5 minutes",
+    "stealth_disadvantage": true,
+    "str_minimum": 15,
+    "weight": 65
+  },
+  {
+    "index": "playing-cards",
+    "name": "Playing Cards",
+    "equipment_categories": [
+      {
+        "index": "gaming-sets",
+        "name": "Gaming Sets"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 5,
+      "unit": "sp"
+    },
+    "utilize": [
+      {
+        "name": "Discern whether someone is cheating",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Win the game",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 0
+  },
+  {
+    "index": "poison-basic",
+    "name": "Poison, Basic",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 100,
+      "unit": "gp"
+    },
+    "description": "As a Bonus Action, you can use a vial of Basic Poison to coat one weapon or up to three pieces of ammunition. A creature that takes Piercing or Slashing damage from the poisoned weapon or ammunition takes an extra 1d4 Poison damage. Once applied, the poison retains potency for 1 minute or until its damage is dealt, whichever comes first.",
+    "weight": 0
+  },
+  {
+    "index": "pole",
+    "name": "Pole",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "cp"
+    },
+    "description": "A Pole is 10 feet long. You can use it to touch something up to 10 feet away. If you must make a Strength (Athletics) check as part of a High or Long Jump, you can use the Pole to vault, giving yourself Advantage on the check.",
+    "weight": 7
+  },
+  {
+    "index": "pot-iron",
+    "name": "Pot, Iron",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "An Iron Pot holds up to 1 gallon.",
+    "weight": 10
+  },
+  {
+    "index": "potion-of-healing",
+    "name": "Potion of Healing",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "description": "This potion is a magic item. As a Bonus Action, you can drink it or administer it to another creature within 5 feet of yourself. The creature that drinks the magical red fluid in this vial regains 2d4 + 2 Hit Points.",
+    "weight": 0.5
+  },
+  {
+    "index": "potters-tools",
+    "name": "Potter's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "int",
+      "name": "INT"
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "jug",
+        "name": "Jug"
+      },
+      {
+        "index": "lamp",
+        "name": "Lamp"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Discern what a ceramic object held in the past 24 hours",
+        "dc": {
+          "dc_type": {
+            "index": "int",
+            "name": "INT"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "index": "pouch",
+    "name": "Pouch",
+    "description": "A Pouch holds up to 6 pounds within one-fifth of a cubic foot.",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "sp"
+    },
+    "weight": 1
+  },
+  {
+    "index": "priests-pack",
+    "name": "Priest's Pack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "equipment-packs",
+        "name": "Equipment Packs"
+      }
+    ],
+    "contents": [
+      {
+        "index": "backpack",
+        "name": "Backpack"
+      },
+      {
+        "index": "blanket",
+        "name": "Blanket"
+      },
+      {
+        "index": "holy-water",
+        "name": "Holy Water"
+      },
+      {
+        "index": "lamp",
+        "name": "Lamp"
+      },
+      {
+        "index": "rations",
+        "name": "Rations",
+        "quantity": 7
+      },
+      {
+        "index": "robe",
+        "name": "Robe"
+      },
+      {
+        "index": "tinderbox",
+        "name": "Tinderbox"
+      }
+    ],
+    "cost": {
+      "quantity": 33,
+      "unit": "gp"
+    },
+    "description": "A Priest's Pack contains the following items: Backpack, Blanket, Holy Water, Lamp, 7 days of Rations, Robe, and Tinderbox.",
+    "weight": 29
+  },
+  {
+    "index": "quarterstaff",
+    "name": "Quarterstaff",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "druidic-foci",
+        "name": "Druidic Foci"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "sp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 4,
+    "properties": [
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "topple",
+      "name": "Topple"
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    }
+  },
+  {
+    "index": "quiver",
+    "name": "Quiver",
+    "description": "A Quiver holds up to 20 Arrows.",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 1
+  },
+  {
+    "index": "ram-portable",
+    "name": "Ram, Portable",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 4,
+      "unit": "gp"
+    },
+    "description": "You can use a Portable Ram to break down doors. When doing so, you gain a +4 bonus to the Strength check. One other character can help you use the ram, giving you Advantage on this check.",
+    "weight": 35
+  },
+  {
+    "index": "rapier",
+    "name": "Rapier",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    }
+  },
+  {
+    "index": "rations",
+    "name": "Rations",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "sp"
+    },
+    "description": "Rations consist of travel-ready food, including jerky, dried fruit, hardtack, and nuts. See \"Malnutrition\" in \"Rules Glossary\" for the risks of not eating.",
+    "weight": 2
+  },
+  {
+    "index": "reliquary",
+    "name": "Reliquary",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "holy-symbols",
+        "name": "Holy Symbols"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "description": "A Holy Symbol takes one of the forms in the Holy Symbol table and is bejeweled or painted to channel divine magic. A Cleric or Paladin can use a Holy Symbol as a Spellcasting Focus.\nThe table indicates whether a Holy Symbol needs to be held, worn, or borne on fabric (such as a tabard or banner) or a Shield.",
+    "weight": 2
+  },
+  {
+    "index": "ring-mail",
+    "name": "Ring Mail",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "heavy-armor",
+        "name": "Heavy Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 14,
+      "dex_bonus": false,
+      "max_bonus": 0
+    },
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "don_time": "10 minutes",
+    "doff_time": "5 minutes",
+    "stealth_disadvantage": true,
+    "str_minimum": 0,
+    "weight": 40
+  },
+  {
+    "index": "robe",
+    "name": "Robe",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "A Robe has vocational or ceremonial significance. Some events and locations admit only people wearing a Robe bearing certain colors or symbols.",
+    "weight": 1
+  },
+  {
+    "index": "rod",
+    "name": "Rod",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "weight": 2
+  },
+  {
+    "index": "rope",
+    "name": "Rope",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "As a Utilize action, you can tie a knot with Rope if you succeed on a DC 10 Dexterity (Sleight of Hand) check. The Rope can be burst with a successful DC 20 Strength (Athletics) check.\n You can bind an unwilling creature with the Rope only if the creature has the Grappled, Incapacitated, or Restrained condition. If the creature's legs are bound, the creature has the Restrained condition until it escapes. Escaping the Rope requires the creature to make a successful DC 15 Dexterity (Acrobatics) check as an action.",
+    "weight": 5
+  },
+  {
+    "index": "sack",
+    "name": "Sack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "cp"
+    },
+    "description": "A Sack holds up to 30 pounds within 1 cubic foot.",
+    "weight": 1
+  },
+  {
+    "index": "scale-mail",
+    "name": "Scale Mail",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "medium-armor",
+        "name": "Medium Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 14,
+      "dex_bonus": true,
+      "max_bonus": 2
+    },
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "don_time": "5 minutes",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": true,
+    "str_minimum": 0,
+    "weight": 45
+  },
+  {
+    "index": "scholars-pack",
+    "name": "Scholar's Pack",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "equipment-packs",
+        "name": "Equipment Packs"
+      }
+    ],
+    "container": [
+      {
+        "index": "backpack",
+        "name": "Backpack"
+      },
+      {
+        "index": "blanket",
+        "name": "Blanket"
+      },
+      {
+        "index": "book",
+        "name": "Book"
+      },
+      {
+        "index": "ink",
+        "name": "Ink"
+      },
+      {
+        "index": "ink-pen",
+        "name": "Ink Pen"
+      },
+      {
+        "index": "lamp",
+        "name": "Lamp"
+      },
+      {
+        "index": "oil",
+        "name": "Oil",
+        "quantity": 10
+      },
+      {
+        "index": "parchment",
+        "name": "Parchment",
+        "quantity": 10
+      },
+      {
+        "index": "tinderbox",
+        "name": "Tinderbox"
+      }
+    ],
+    "cost": {
+      "quantity": 40,
+      "unit": "gp"
+    },
+    "description": "A Scholar's Pack contains the following items: Backpack, Blanket, Book, Ink, Ink Pen, Lamp, 10 flasks of Oil, 10 sheets of Parchment, and Tinderbox.",
+    "weight": 22
+  },
+  {
+    "index": "scimitar",
+    "name": "Scimitar",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 3,
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      },
+      {
+        "index": "light",
+        "name": "Light"
+      }
+    ],
+    "mastery": {
+      "index": "nick",
+      "name": "Nick"
+    }
+  },
+  {
+    "index": "shawm",
+    "name": "Shawm",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 1
+  },
+  {
+    "index": "shield",
+    "name": "Shield",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "shields",
+        "name": "Shields"
+      }
+    ],
+    "armor_class": {
+      "base": 2,
+      "dex_bonus": false
+    },
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 6
+  },
+  {
+    "index": "shortbow",
+    "name": "Shortbow",
+    "equipment_categories": [
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "simple-ranged-weapons",
+        "name": "Simple Ranged Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "ammunition": {
+      "index": "arrows",
+      "name": "Arrows"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 80,
+      "long": 320
+    },
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      },
+      {
+        "index": "two-handed",
+        "name": "Two-Handed"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    },
+    "weight": 2
+  },
+  {
+    "index": "shortsword",
+    "name": "Shortsword",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      },
+      {
+        "index": "light",
+        "name": "Light"
+      }
+    ],
+    "mastery": {
+      "index": "vex",
+      "name": "Vex"
+    }
+  },
+  {
+    "index": "shovel",
+    "name": "Shovel",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "Working for 1 hour, you can use a Shovel to dig a hole that is 5 feet on each side in soil or similar material.",
+    "weight": 5
+  },
+  {
+    "index": "sickle",
+    "name": "Sickle",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "light",
+        "name": "Light"
+      }
+    ],
+    "mastery": {
+      "index": "nick",
+      "name": "Nick"
+    }
+  },
+  {
+    "index": "signal-whistle",
+    "name": "Signal Whistle",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "cp"
+    },
+    "description": "When blown as a Utilize action, a Signal Whistle produces a sound that can be heard up to 600 feet away.",
+    "weight": 0
+  },
+  {
+    "index": "sling",
+    "name": "Sling",
+    "equipment_categories": [
+      {
+        "index": "ranged-weapons",
+        "name": "Ranged Weapons"
+      },
+      {
+        "index": "simple-ranged-weapons",
+        "name": "Simple Ranged Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "ammunition": {
+      "index": "bullets-sling",
+      "name": "Bullets, Sling"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 30,
+      "long": 120
+    },
+    "weight": 0,
+    "properties": [
+      {
+        "index": "ammunition",
+        "name": "Ammunition"
+      }
+    ],
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    }
+  },
+  {
+    "index": "smiths-tools",
+    "name": "Smith's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "str",
+      "name": "STR"
+    },
+    "cost": {
+      "quantity": 20,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "battleaxe",
+        "name": "Battleaxe"
+      },
+      {
+        "index": "dagger",
+        "name": "Dagger"
+      },
+      {
+        "index": "flail",
+        "name": "Flail"
+      },
+      {
+        "index": "glaive",
+        "name": "Glaive"
+      },
+      {
+        "index": "greataxe",
+        "name": "Greataxe"
+      },
+      {
+        "index": "greatsword",
+        "name": "Greatsword"
+      },
+      {
+        "index": "halberd",
+        "name": "Halberd"
+      },
+      {
+        "index": "handaxe",
+        "name": "Handaxe"
+      },
+      {
+        "index": "javelin",
+        "name": "Javelin"
+      },
+      {
+        "index": "lance",
+        "name": "Lance"
+      },
+      {
+        "index": "light-hammer",
+        "name": "Light Hammer"
+      },
+      {
+        "index": "longsword",
+        "name": "Longsword"
+      },
+      {
+        "index": "mace",
+        "name": "Mace"
+      },
+      {
+        "index": "maul",
+        "name": "Maul"
+      },
+      {
+        "index": "sickle",
+        "name": "Sickle"
+      },
+      {
+        "index": "spear",
+        "name": "Spear"
+      },
+      {
+        "index": "trident",
+        "name": "Trident"
+      },
+      {
+        "index": "warhammer",
+        "name": "Warhammer"
+      },
+      {
+        "index": "war-pick",
+        "name": "War Pick"
+      },
+      {
+        "index": "breastplate",
+        "name": "Breastplate"
+      },
+      {
+        "index": "chain-shirt",
+        "name": "Chain Shirt"
+      },
+      {
+        "index": "half-plate-armor",
+        "name": "Half-Plate Armor"
+      },
+      {
+        "index": "scale-mail",
+        "name": "Scale Mail"
+      },
+      {
+        "index": "chain-mail",
+        "name": "Chain Mail"
+      },
+      {
+        "index": "plate-armor",
+        "name": "Plate Armor"
+      },
+      {
+        "index": "ring-mail",
+        "name": "Ring Mail"
+      },
+      {
+        "index": "splint-armor",
+        "name": "Splint Armor"
+      },
+      {
+        "index": "ball-bearings",
+        "name": "Ball bearings"
+      },
+      {
+        "index": "bucket",
+        "name": "Bucket"
+      },
+      {
+        "index": "caltrops",
+        "name": "Caltrops"
+      },
+      {
+        "index": "chain",
+        "name": "Chain"
+      },
+      {
+        "index": "crowbar",
+        "name": "Crowbar"
+      },
+      {
+        "index": "bullets-firearm",
+        "name": "Bullets, Firearm"
+      },
+      {
+        "index": "grappling-hook",
+        "name": "Grappling Hook"
+      },
+      {
+        "index": "pot-iron",
+        "name": "Pot, Iron"
+      },
+      {
+        "index": "spikes-iron",
+        "name": "Spikes, Iron"
+      },
+      {
+        "index": "bullets-sling",
+        "name": "Bullets, Sling"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Pry open a door or container",
+        "dc": {
+          "dc_type": {
+            "index": "str",
+            "name": "STR"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 8
+  },
+  {
+    "index": "spear",
+    "name": "Spear",
+    "equipment_categories": [
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "simple-melee-weapons",
+        "name": "Simple Melee Weapons"
+      },
+      {
+        "index": "simple-weapons",
+        "name": "Simple Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      },
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    }
+  },
+  {
+    "index": "spell-scroll-cantrip",
+    "name": "Spell Scroll, Cantrip",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "description": "A *Spell Scroll* (Cantrip) or *Spell Scroll* (Level 1) is a magic item that bears the words of a cantrip or level 1 spell, respectively, determined by the scroll's creator. If the spell is on your class's spell list, you can read the scroll and cast the spell using its normal casting time and without providing any Material components.\nIf the spell requires a saving throw or an attack roll, the spell save DC is 13, and the attack bonus is +5. The scroll disintegrates when the casting is completed.",
+    "weight": 0
+  },
+  {
+    "index": "spell-scroll-level-1",
+    "name": "Spell Scroll, Level 1",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "description": "A *Spell Scroll* (Cantrip) or *Spell Scroll* (Level 1) is a magic item that bears the words of a cantrip or level 1 spell, respectively, determined by the scroll's creator. If the spell is on your class's spell list, you can read the scroll and cast the spell using its normal casting time and without providing any Material components.\nIf the spell requires a saving throw or an attack roll, the spell save DC is 13, and the attack bonus is +5. The scroll disintegrates when the casting is completed.",
+    "weight": 0
+  },
+  {
+    "index": "spikes-iron",
+    "name": "Spikes, Iron",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "Iron Spikes come in bundles of ten. As a Utilize action, you can use a blunt object, such as a Light Hammer, to hammer a spike into wood, earth, or a similar material. You can do so to jam a door shut or to then tie a Rope or Chain to the Spike.",
+    "weight": 2
+  },
+  {
+    "index": "splint-armor",
+    "name": "Splint Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "heavy-armor",
+        "name": "Heavy Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 17,
+      "dex_bonus": false,
+      "max_bonus": 0
+    },
+    "cost": {
+      "quantity": 200,
+      "unit": "gp"
+    },
+    "don_time": "10 minutes",
+    "doff_time": "5 minutes",
+    "stealth_disadvantage": true,
+    "str_minimum": 15,
+    "weight": 60
+  },
+  {
+    "index": "sprig-of-mistletoe",
+    "name": "Sprig of Mistletoe",
+    "equipment_categories": [
+      {
+        "index": "druidic-foci",
+        "name": "Druidic Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "weight": 0
+  },
+  {
+    "index": "spyglass",
+    "name": "Spyglass",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1000,
+      "unit": "gp"
+    },
+    "description": "Objects viewed through a Spyglass are magnified to twice their size.",
+    "weight": 1
+  },
+  {
+    "index": "staff",
+    "name": "Staff",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      },
+      {
+        "index": "druidic-foci",
+        "name": "Druidic Foci"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "weight": 4
+  },
+  {
+    "index": "string",
+    "name": "String",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "sp"
+    },
+    "description": "String is 10 feet long. You can tie a knot in it as a Utilize action.",
+    "weight": 0
+  },
+  {
+    "index": "studded-leather-armor",
+    "name": "Studded Leather Armor",
+    "equipment_categories": [
+      {
+        "index": "armor",
+        "name": "Armor"
+      },
+      {
+        "index": "light-armor",
+        "name": "Light Armor"
+      }
+    ],
+    "armor_class": {
+      "base": 12,
+      "dex_bonus": true
+    },
+    "cost": {
+      "quantity": 45,
+      "unit": "gp"
+    },
+    "don_time": "1 minute",
+    "doff_time": "1 minute",
+    "stealth_disadvantage": false,
+    "str_minimum": 0,
+    "weight": 13
+  },
+  {
+    "index": "tent",
+    "name": "Tent",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "description": "A Tent sleeps up to two Small or Medium creatures.",
+    "weight": 20
+  },
+  {
+    "index": "thieves-tools",
+    "name": "Thieves' Tools",
+    "equipment_categories": [
+      {
+        "index": "other-tools",
+        "name": "Other Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 25,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Pick a lock",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Disarm a trap",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "three-dragon-ante",
+    "name": "Three-dragon Ante",
+    "equipment_categories": [
+      {
+        "index": "gaming-sets",
+        "name": "Gaming Sets"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "wis",
+      "name": "WIS"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Discern whether someone is cheating",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Win the game",
+        "dc": {
+          "dc_type": {
+            "index": "wis",
+            "name": "WIS"
+          },
+          "dc_value": 20,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 0
+  },
+  {
+    "index": "tinderbox",
+    "name": "Tinderbox",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "sp"
+    },
+    "description": "A Tinderbox is a small container holding flint, fire steel, and tinder (usually dry cloth soaked in light oil) used to kindle a fire. Using it to light a Candle, Lamp, Lantern, or Torch—or anything else with exposed fuel—takes a Bonus Action. Lighting any other fire takes 1 minute.",
+    "weight": 1
+  },
+  {
+    "index": "tinkers-tools",
+    "name": "Tinker's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 50,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "musket",
+        "name": "Musket"
+      },
+      {
+        "index": "pistol",
+        "name": "Pistol"
+      },
+      {
+        "index": "bell",
+        "name": "Bell"
+      },
+      {
+        "index": "lantern-bullseye",
+        "name": "Lantern, Bullseye"
+      },
+      {
+        "index": "flask",
+        "name": "Flask"
+      },
+      {
+        "index": "lantern-hooded",
+        "name": "Lantern, Hooded"
+      },
+      {
+        "index": "hunting-trap",
+        "name": "Hunting Trap"
+      },
+      {
+        "index": "lock",
+        "name": "Lock"
+      },
+      {
+        "index": "manacles",
+        "name": "Manacles"
+      },
+      {
+        "index": "mirror",
+        "name": "Mirror"
+      },
+      {
+        "index": "shovel",
+        "name": "Shovel"
+      },
+      {
+        "index": "signal-whistle",
+        "name": "Signal Whistle"
+      },
+      {
+        "index": "tinderbox",
+        "name": "Tinderbox"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Assemble a Tiny item composed of scrap, which falls apart in 1 minute",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          }
+        },
+        "dc_value": 10,
+        "success_type": "none"
+      }
+    ],
+    "weight": 10
+  },
+  {
+    "index": "torch",
+    "name": "Torch",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "cp"
+    },
+    "description": "A Torch burns for 1 hour, casting Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. When you take the Attack action, you can attack with the Torch, using it as a Simple Melee weapon. On a hit, the target takes 1 Fire damage.",
+    "weight": 1
+  },
+  {
+    "index": "trident",
+    "name": "Trident",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d6",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 4,
+    "properties": [
+      {
+        "index": "thrown",
+        "name": "Thrown"
+      },
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "topple",
+      "name": "Topple"
+    },
+    "throw_range": {
+      "normal": 20,
+      "long": 60
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    }
+  },
+  {
+    "index": "vial",
+    "name": "Vial",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "description": "A Vial holds up to 4 ounces.",
+    "weight": 0
+  },
+  {
+    "index": "viol",
+    "name": "Viol",
+    "equipment_categories": [
+      {
+        "index": "musical-instruments",
+        "name": "Musical Instruments"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "cha",
+      "name": "CHA"
+    },
+    "cost": {
+      "quantity": 30,
+      "unit": "gp"
+    },
+    "utilize": [
+      {
+        "name": "Play a known tune",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "Improvise a song",
+        "dc": {
+          "dc_type": {
+            "index": "cha",
+            "name": "CHA"
+          },
+          "dc_value": 15,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "index": "wand",
+    "name": "Wand",
+    "equipment_categories": [
+      {
+        "index": "arcane-foci",
+        "name": "Arcane Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "weight": 1
+  },
+  {
+    "index": "warhammer",
+    "name": "Warhammer",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 15,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 5,
+    "properties": [
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "push",
+      "name": "Push"
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "bludgeoning",
+        "name": "Bludgeoning"
+      }
+    }
+  },
+  {
+    "index": "war-pick",
+    "name": "War Pick",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 5,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d8",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 2,
+    "properties": [
+      {
+        "index": "versatile",
+        "name": "Versatile"
+      }
+    ],
+    "mastery": {
+      "index": "sap",
+      "name": "Sap"
+    },
+    "two_handed_damage": {
+      "damage_dice": "1d10",
+      "damage_type": {
+        "index": "piercing",
+        "name": "Piercing"
+      }
+    }
+  },
+  {
+    "index": "waterskin",
+    "name": "Waterskin",
+    "equipment_categories": [
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "sp"
+    },
+    "description": "A Waterskin holds up to 4 pints. If you don't drink sufficient water, you risk dehydration (see “Rules Glossary”).",
+    "weight": 5
+  },
+  {
+    "index": "weavers-tools",
+    "name": "Weaver's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "padded-armor",
+        "name": "Padded Armor"
+      },
+      {
+        "index": "basket",
+        "name": "Basket"
+      },
+      {
+        "index": "bedroll",
+        "name": "Bedroll"
+      },
+      {
+        "index": "blanket",
+        "name": "Blanket"
+      },
+      {
+        "index": "clothes-fine",
+        "name": "Clothes, Fine"
+      },
+      {
+        "index": "net",
+        "name": "Net"
+      },
+      {
+        "index": "robe",
+        "name": "Robe"
+      },
+      {
+        "index": "rope",
+        "name": "Rope"
+      },
+      {
+        "index": "sack",
+        "name": "Sack"
+      },
+      {
+        "index": "string",
+        "name": "String"
+      },
+      {
+        "index": "tent",
+        "name": "Tent"
+      },
+      {
+        "index": "clothes-travelers",
+        "name": "Clothes, Traveler's"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Mend a tear in clothing",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      },
+      {
+        "name": "sew a Tiny design",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "whip",
+    "name": "Whip",
+    "equipment_categories": [
+      {
+        "index": "martial-melee-weapons",
+        "name": "Martial Melee Weapons"
+      },
+      {
+        "index": "martial-weapons",
+        "name": "Martial Weapons"
+      },
+      {
+        "index": "melee-weapons",
+        "name": "Melee Weapons"
+      },
+      {
+        "index": "weapons",
+        "name": "Weapons"
+      }
+    ],
+    "cost": {
+      "quantity": 2,
+      "unit": "gp"
+    },
+    "damage": {
+      "damage_dice": "1d4",
+      "damage_type": {
+        "index": "slashing",
+        "name": "Slashing"
+      }
+    },
+    "range": {
+      "normal": 5
+    },
+    "weight": 3,
+    "properties": [
+      {
+        "index": "finesse",
+        "name": "Finesse"
+      },
+      {
+        "index": "reach",
+        "name": "Reach"
+      }
+    ],
+    "mastery": {
+      "index": "slow",
+      "name": "Slow"
+    }
+  },
+  {
+    "index": "woodcarvers-tools",
+    "name": "Woodcarver's Tools",
+    "equipment_categories": [
+      {
+        "index": "artisans-tools",
+        "name": "Artisan's Tools"
+      },
+      {
+        "index": "tools",
+        "name": "Tools"
+      }
+    ],
+    "ability": {
+      "index": "dex",
+      "name": "DEX"
+    },
+    "cost": {
+      "quantity": 1,
+      "unit": "gp"
+    },
+    "craft": [
+      {
+        "index": "club",
+        "name": "Club"
+      },
+      {
+        "index": "greatclub",
+        "name": "Greatclub"
+      },
+      {
+        "index": "quarterstaff",
+        "name": "Quarterstaff"
+      },
+      {
+        "index": "blowgun",
+        "name": "Blowgun"
+      },
+      {
+        "index": "dart",
+        "name": "Dart"
+      },
+      {
+        "index": "hand-crossbow",
+        "name": "Hand Crossbow"
+      },
+      {
+        "index": "heavy-crossbow",
+        "name": "Heavy Crossbow"
+      },
+      {
+        "index": "light-crossbow",
+        "name": "Light Crossbow"
+      },
+      {
+        "index": "longbow",
+        "name": "Longbow"
+      },
+      {
+        "index": "shortbow",
+        "name": "Shortbow"
+      },
+      {
+        "index": "crystal",
+        "name": "Crystal"
+      },
+      {
+        "index": "orb",
+        "name": "Orb"
+      },
+      {
+        "index": "quarterstaff",
+        "name": "Quarterstaff"
+      },
+      {
+        "index": "rod",
+        "name": "Rod"
+      },
+      {
+        "index": "staff",
+        "name": "Staff"
+      },
+      {
+        "index": "wand",
+        "name": "Wand"
+      },
+      {
+        "index": "arrows",
+        "name": "Arrows"
+      },
+      {
+        "index": "bolts",
+        "name": "Bolts"
+      },
+      {
+        "index": "sprig-of-mistletoe",
+        "name": "Sprig of Mistletoe"
+      },
+      {
+        "index": "staff",
+        "name": "Staff"
+      },
+      {
+        "index": "yew-wand",
+        "name": "Yew Wand"
+      },
+      {
+        "index": "ink-pen",
+        "name": "Ink Pen"
+      },
+      {
+        "index": "needles",
+        "name": "Needles"
+      }
+    ],
+    "utilize": [
+      {
+        "name": "Carve a pattern in wood",
+        "dc": {
+          "dc_type": {
+            "index": "dex",
+            "name": "DEX"
+          },
+          "dc_value": 10,
+          "success_type": "none"
+        }
+      }
+    ],
+    "weight": 5
+  },
+  {
+    "index": "yew-wand",
+    "name": "Yew Wand",
+    "equipment_categories": [
+      {
+        "index": "druidic-foci",
+        "name": "Druidic Foci"
+      },
+      {
+        "index": "adventuring-gear",
+        "name": "Adventuring Gear"
+      }
+    ],
+    "cost": {
+      "quantity": 10,
+      "unit": "gp"
+    },
+    "weight": 1
+  }
+]

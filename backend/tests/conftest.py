@@ -1,0 +1,159 @@
+import asyncio
+import os
+from pathlib import Path
+
+import pytest
+
+from app.llm.base import JsonReply, ModelInfo, Step
+from app.rules.creation import spell_options
+from app.rules.data import ABILITIES, CLASSES, SKILLS, SUBCLASSES
+from app.rules.origins import BACKGROUNDS, FEATS, LANGUAGES, RACES, SECRET_LANGUAGES
+from app.rules.spells import SPELLS
+from app.rules.equipment import SHOP
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class ScriptedRng:
+    """Returns queued values, then a fixed fallback (clamped to the die)."""
+
+    def __init__(self, *values: int, fallback: int = 10):
+        self.values = list(values)
+        self.fallback = fallback
+
+    def randint(self, a: int, b: int) -> int:
+        value = self.values.pop(0) if self.values else self.fallback
+        return max(a, min(b, value))
+
+
+# Subclasses without numeric combat bonuses, so test arithmetic stays simple.
+PLAIN_SUBCLASS = {"fighter": "bulwark", "wizard": "warding", "cleric": "tides"}
+
+
+def auto_choices(
+    class_name="fighter", level=1, race="human", subrace="heartlander",
+    background="soldier", subclass=None, **overrides,
+) -> dict:
+    """A complete, valid set of creation choices."""
+    rules = CLASSES[class_name]
+    subclass = subclass or PLAIN_SUBCLASS.get(class_name) or next(
+        s.key for s in SUBCLASSES.values() if s.class_name == class_name)
+    origin, line, past = RACES[race], RACES[race].subraces[subrace], BACKGROUNDS[background]
+    granted = {*origin.skills, *line.skills, *past.skills, *SUBCLASSES[subclass].skills}
+    automatic = {*origin.languages, *line.languages, *rules.languages}
+    extra = origin.extra_languages + line.extra_languages + past.extra_languages
+    cantrips, levelled = spell_options(rules, level)
+    cantrip_count = rules.cantrips[level - 1] if rules.caster else 0
+    spell_count = rules.prepared[level - 1] if rules.caster else 0
+    weapons = [i.key for i in SHOP.values()
+               if i.item_type == "weapon" and rules.is_proficient(i.properties)]
+    chosen_skills = [s for s in rules.skill_options if s not in granted][:rules.skill_count]
+    chosen_spells = [*cantrips[:cantrip_count], *levelled[:spell_count]]
+    feat = FEATS[past.feat]
+    taken = {*chosen_spells, *SUBCLASSES[subclass].spells}
+    feat_list = [s for s in SPELLS.values()
+                 if feat.spell_list in s.classes and s.key not in taken]
+    return {
+        "feat_skills": [s for s in SKILLS
+                        if s not in granted and s not in chosen_skills][:feat.skill_picks],
+        "feat_spells": [
+            *[s.key for s in feat_list if s.level == 0][:feat.cantrips],
+            *[s.key for s in feat_list if s.level == 1][:feat.level_one_spells],
+        ],
+        "feat_ability": "wis" if feat.spell_list else "",
+        "class_name": class_name, "subclass": subclass, "level": level, "race": race,
+        "subrace": subrace, "background": background, "alignment": "neutral_good",
+        "roll_set": 0, "assignment": {a: i for i, a in enumerate(ABILITIES)},
+        "skills": [s for s in rules.skill_options if s not in granted][:rules.skill_count],
+        "languages": [k for k in LANGUAGES
+                      if k not in automatic and k not in SECRET_LANGUAGES][:extra],
+        "masteries": weapons[:rules.mastery_count],
+        "spells": [*cantrips[:cantrip_count], *levelled[:spell_count]],
+        "purchases": [], **overrides,
+    }
+
+
+class FakeProvider:
+    """A provider whose replies each test scripts."""
+
+    id = "fake"
+    label = "Fake"
+
+    def __init__(self):
+        self.script: list = [Step(text="Nothing happens.")]
+        self.delay = 0.0
+        self.running = 0
+        self.max_running = 0
+        self.prompts: list[str] = []
+        self.results: list = []
+        self.ledger: list | Exception = []  # entries the bookkeeping question returns
+        self.ledger_questions: list[str] = []
+
+    async def list_models(self):
+        return [ModelInfo("one", "One"), ModelInfo("two", "Two")]
+
+    async def read_json(self, model, system, turns, schema):
+        self.ledger_questions.append(turns[-1][1])
+        if isinstance(self.ledger, Exception):
+            raise self.ledger
+        return JsonReply({"entries": self.ledger})
+
+    def start(self, model, system, user, tools):
+        self.prompts.append(user)
+        return _FakeConversation(self, list(self.script))
+
+    async def aclose(self):
+        return None
+
+
+class _FakeConversation:
+    def __init__(self, provider: FakeProvider, script: list):
+        self.provider = provider
+        self.script = script
+
+    async def step(self, allow_tools: bool = True):
+        provider = self.provider
+        provider.running += 1
+        provider.max_running = max(provider.max_running, provider.running)
+        try:
+            await asyncio.sleep(provider.delay)
+            item = self.script.pop(0) if self.script else Step(text="The end.")
+            if isinstance(item, Exception):
+                raise item
+            return item
+        finally:
+            provider.running -= 1
+
+    def add_tool_results(self, results):
+        self.provider.results.extend(results)
+
+
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    """A freshly migrated test database. Skips if no server is configured."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    name = url.rsplit("/", 1)[1]
+    if not name.endswith("_test"):
+        pytest.fail("Refusing to wipe a database whose name does not end in _test")
+
+    import asyncpg
+    from alembic import command
+    from alembic.config import Config
+
+    async def recreate() -> None:
+        admin = url.replace("+asyncpg", "").rsplit("/", 1)[0] + "/postgres"
+        connection = await asyncpg.connect(admin)
+        try:
+            await connection.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            await connection.execute(f'CREATE DATABASE "{name}"')
+        finally:
+            await connection.close()
+
+    asyncio.run(recreate())
+    config = Config()
+    config.set_main_option("script_location", str(ROOT / "alembic"))
+    config.attributes["database_url"] = url
+    command.upgrade(config, "head")
+    return url

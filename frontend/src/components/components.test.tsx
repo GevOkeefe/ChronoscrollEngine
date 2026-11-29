@@ -1,0 +1,309 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import type { Character, Rules, Snapshot } from "../api";
+import { ActionBar } from "./Adventure";
+import { CharacterSheet } from "./CharacterSheet";
+import { LevelUp } from "./LevelUp";
+import { LootPanel } from "./LootPanel";
+import { Notifications, noticesFor } from "./Notifications";
+import { Markdown, Reference } from "./Reference";
+import { Encounter, Party, RestPanel } from "./Sidebar";
+
+test("a check can be made by the whole party", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(init.body as string));
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const rules = { skills: { survival: "wis" }, spells: {} } as unknown as Rules;
+  const snapshot = {
+    session: { id: "s1" }, characters: [hero, { ...hero, id: "c2" }],
+    encounter: { enemies: [] },
+  } as unknown as Snapshot;
+  const seat = { token: "t", sessionId: "s1", playerId: "p1", title: "x" };
+  render(<ActionBar seat={seat} rules={rules} snapshot={snapshot} character={hero}
+    dmBusy={false} offline={false} />);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "check");
+  await userEvent.selectOptions(screen.getByLabelText("Who rolls"), "yes");
+  await userEvent.click(screen.getByText("Take action"));
+  expect(sent).toMatchObject([{
+    action_text: "We attempt a Survival check.",
+    intent: { type: "check", skill: "survival", group: true },
+  }]);
+});
+
+test("rulebook text is drawn as headings and tables, never as HTML", () => {
+  const text = "## Cover\n**Half** cover\n| A | B |\n|---|---|\n| 1 | 2 |\n<img src=x>";
+  const { container } = render(<Markdown text={text} />);
+  expect(screen.getByRole("heading", { name: "Cover" })).toBeTruthy();
+  expect(container.querySelector("strong")!.textContent).toBe("Half");
+  expect(container.querySelectorAll("tr")).toHaveLength(2);
+  expect(container.querySelector("img")).toBeNull();
+  expect(screen.getByText("<img src=x>")).toBeTruthy();
+});
+
+test("the rulebook lists a section, searches it and opens an entry", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => url.endsWith("/reference")
+      ? [{
+          key: "monsters", label: "Monsters", entries: [
+            { key: "ogre", name: "Ogre", summary: "CR 2 giant" },
+            { key: "wolf", name: "Wolf", summary: "CR 1/4 beast" },
+          ],
+        }]
+      : { name: "Ogre", text: "A large giant." },
+  })));
+  render(<Reference start={{ section: "monsters" }} onClose={() => {}} />);
+  await userEvent.type(screen.getByLabelText("Search the rulebook"), "giant");
+  expect(screen.queryByText("Wolf")).toBeNull();
+  await userEvent.click(await screen.findByRole("button", { name: /Ogre/ }));
+  expect(await screen.findByText("A large giant.")).toBeTruthy();
+});
+
+const scores = { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 };
+const mods = { str: 3, dex: 2, con: 2, int: 0, wis: 1, cha: -1 };
+const hero: Character = {
+  id: "c1", player_id: "p1", name: "Ada", class_name: "fighter", class_label: "Fighter",
+  level: 1, abilities: scores, modifiers: mods, saving_throws: mods, skills: { athletics: 5 },
+  proficient_skills: ["athletics"], proficiency_bonus: 2, hp: 7, max_hp: 12, temp_hp: 0,
+  armor_class: 18, hit_die: 10, hit_dice_remaining: 1, spell_slots: {}, spells: [],
+  conditions: [], status: "ok", death_successes: 0, death_failures: 0, items: [],
+  race: "orc", race_label: "Orc", subrace_label: "Mountain Orc", subclass_label: "Champion",
+  background_label: "Soldier", alignment_label: "Neutral", language_labels: ["Common", "Orcish"],
+  traits: [], masteries: [], gold_cp: 1234, caster: "",
+  feat: "savage_attacker", feat_label: "Savage Attacker", feat_description: "Roll twice.",
+  feat_spells: [], feat_cast_used: false, xp: 120, next_level_xp: 300, level_up: null,
+};
+const rules = {
+  skills: {}, classes: {}, spells: {}, masteries: {},
+} as unknown as Rules;
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("shows the sheet from the server with nothing to edit", () => {
+  const { container } = render(<CharacterSheet character={hero} rules={rules} />);
+  expect(screen.getByTestId("hp").textContent).toContain("7 / 12 HP");
+  expect(screen.getByTestId("mod-str").textContent).toBe("+3");
+  expect(screen.getByTestId("score-str").textContent).toBe("16");
+  expect(screen.getByText("Money: 12 gp 3 sp 4 cp")).toBeTruthy();
+  expect(screen.getByText("Languages: Common, Orcish")).toBeTruthy();
+  expect(screen.getByText("Feat: Savage Attacker")).toBeTruthy();
+  expect(container.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
+});
+
+test("a retried action reuses its id; the next action gets a new one", async () => {
+  const ids: string[] = [];
+  let fail = true;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    ids.push(JSON.parse(init.body as string).client_action_id);
+    const ok = !fail;
+    fail = false;
+    return { ok, status: ok ? 200 : 502, json: async () => (ok ? {} : { detail: "model offline" }) };
+  }));
+  const snapshot = { characters: [hero], encounter: { enemies: [] } } as unknown as Snapshot;
+  render(
+    <ActionBar
+      seat={{ token: "t", playerId: "p1", sessionId: "s1", title: "x" }}
+      rules={rules}
+      snapshot={snapshot} character={hero} dmBusy={false} offline={false}
+    />,
+  );
+  const box = screen.getByLabelText("Action description") as HTMLTextAreaElement;
+  const button = screen.getByText("Take action");
+  await userEvent.type(box, "I listen");
+  await userEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toBe("model offline");
+  expect(box.value).toBe("I listen");
+  await userEvent.click(button);
+  await waitFor(() => expect(box.value).toBe(""));
+  await userEvent.type(box, "I listen");
+  await userEvent.click(button);
+  await waitFor(() => expect(ids).toHaveLength(3));
+  expect(ids[0]).toBe(ids[1]);
+  expect(ids[2]).not.toBe(ids[1]);
+});
+
+test("leaving a fight is proposed with an approach, with no way to just end it", async () => {
+  const bodies: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string));
+    return { ok: true, status: 201, json: async () => ({}) };
+  }));
+  const snapshot = {
+    session: { id: "s1" }, characters: [hero], rest: null,
+    encounter: { enemies: [{ id: "g", name: "Goblin", armor_class: 15, hp: 7, max_hp: 7 }] },
+  } as unknown as Snapshot;
+  render(<Encounter snapshot={snapshot} token="t" character={hero} isHost disabled={false} />);
+  expect(screen.queryByText("End encounter")).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText("Negotiation approach"), "intimidation");
+  await userEvent.click(screen.getByText("Negotiate"));
+  expect(bodies).toEqual([{ type: "negotiate", approach: "intimidation" }]);
+});
+
+test("only the host sees Remove, and it asks before removing", async () => {
+  const calls: [string, string][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, init.method!]);
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal("confirm", confirm);
+  const snapshot = {
+    session: { id: "s1" }, characters: [],
+    players: [
+      { id: "h", display_name: "Mira", is_host: true },
+      { id: "g", display_name: "Tomas", is_host: false },
+    ],
+  } as unknown as Snapshot;
+  const party = (isHost: boolean) => (
+    <Party snapshot={snapshot} online={[]} token="t" isHost={isHost} disabled={false} />
+  );
+  const view = render(party(false));
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(party(true));
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  await userEvent.click(screen.getByLabelText("Remove Tomas"));
+  expect(calls).toEqual([]);
+  await userEvent.click(screen.getByLabelText("Remove Tomas"));
+  expect(calls).toEqual([["/api/session/s1/players/g", "DELETE"]]);
+});
+
+const friend = { ...hero, id: "c2", name: "Bo", player_id: "p2" };
+
+function fighting(current: number, rest: Snapshot["rest"] = null) {
+  return {
+    session: { id: "s1" }, characters: [hero, friend], rest,
+    encounter: {
+      enemies: [{ id: "g", name: "Goblin", armor_class: 15, hp: 7, max_hp: 7 }],
+      order: [
+        { id: "c1", side: "party", initiative: 15 },
+        { id: "c2", side: "party", initiative: 12 },
+        { id: "g", side: "enemy", initiative: 3 },
+      ],
+      current, round: 2,
+    },
+  } as unknown as Snapshot;
+}
+
+test("tells a player about a suggestion until they answer it", () => {
+  const rest = { kind: "long", approach: "", proposed_by: "c2", plans: {} } as Snapshot["rest"];
+  const waiting = { ...fighting(1, rest), encounter: { enemies: [] } } as Snapshot;
+  expect(noticesFor(waiting, "c1")[0].text).toContain("Bo suggests a long rest");
+  const answered = {
+    ...waiting,
+    rest: { ...rest!, plans: { c1: { activity: "sleep", hit_dice: 0, ready: true } } },
+  };
+  expect(noticesFor(answered, "c1")).toEqual([]);
+  render(<Notifications notices={noticesFor(waiting, "c1")} />);
+  expect(screen.getByRole("status").textContent).toContain("Your answer is needed");
+  expect(document.title).toContain("Your move");
+});
+
+test("announces your turn and blocks acting before it", () => {
+  expect(noticesFor(fighting(0), "c1").map((n) => n.text)).toEqual(["It is your turn."]);
+  expect(noticesFor(fighting(1), "c1")).toEqual([]);
+  render(
+    <ActionBar
+      seat={{ token: "t", playerId: "p1", sessionId: "s1", title: "x" }}
+      rules={rules} snapshot={fighting(1)} character={hero} dmBusy={false} offline={false}
+    />,
+  );
+  expect(screen.getByText(/Waiting for Bo/)).toBeTruthy();
+  expect((screen.getByText("Take action") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("shows the initiative order and limits way-out buttons to your turn", () => {
+  render(
+    <Encounter snapshot={fighting(1)} token="t" character={hero} isHost disabled={false} />,
+  );
+  expect(screen.getByLabelText("Initiative order").querySelectorAll("li")).toHaveLength(3);
+  expect((screen.getByText("Flee") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/Skip Bo/)).toBeTruthy();
+});
+
+test("a hurt character spends hit dice on a rest unless they say otherwise", async () => {
+  const bodies: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string));
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const snapshot = {
+    session: { id: "s1" }, characters: [hero], encounter: { enemies: [] },
+    rest: { kind: "short", proposed_by: "c1", plans: {} },
+  } as unknown as Snapshot;
+  render(<RestPanel snapshot={snapshot} token="t" character={hero} isHost={false} disabled={false} />);
+  await userEvent.click(screen.getByText("I’m ready"));
+  expect(bodies).toEqual([{ activity: "sleep", hit_dice: 1 }]);
+});
+
+test("levelling up asks for the new spells first", async () => {
+  const bodies: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string));
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const ready = {
+    ...hero, level_up: {
+      level: 2, cantrips: 0, spells: 1, cantrip_options: [], spell_options: ["sleep", "shield"],
+    },
+  };
+  render(<LevelUp character={ready} rules={rules} token="t" disabled={false} />);
+  const button = screen.getByRole("button", { name: "Level up" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  await userEvent.click(screen.getByLabelText("shield"));
+  await userEvent.click(button);
+  expect(bodies).toEqual([{ spells: ["shield"] }]);
+});
+
+test("loot can be searched for and taken", async () => {
+  const calls: [string, unknown][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, init.body ? JSON.parse(init.body as string) : null]);
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const snapshot = {
+    session: { id: "s1" }, characters: [hero], encounter: { enemies: [] },
+    loot: {
+      items: [{ id: "i1", name: "Torch", quantity: 2 }], gold_cp: 700,
+      bodies: ["Goblin 1"], search_blocked: null,
+    },
+  } as unknown as Snapshot;
+  render(<LootPanel snapshot={snapshot} token="t" character={hero} disabled={false} />);
+  expect(screen.getByText("Unsearched: Goblin 1.")).toBeTruthy();
+  expect(screen.queryByText("Split coins")).toBeNull();
+  await userEvent.click(screen.getByText("Search for loot"));
+  await userEvent.click(screen.getByLabelText("Take Torch"));
+  await userEvent.click(screen.getByText("Take coins"));
+  expect(calls).toEqual([
+    ["/api/session/s1/loot/search", null],
+    ["/api/session/s1/loot/take", { what: "i1" }],
+    ["/api/session/s1/loot/take", { what: "gold" }],
+  ]);
+});
+
+test("a planned rest sends the chosen watch and lets elves meditate", async () => {
+  const calls: [string, string, unknown][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, init.method!, JSON.parse(init.body as string)]);
+    return { ok: true, status: 200, json: async () => ({}) };
+  }));
+  const elf = { ...hero, race: "elf" };
+  const snapshot = {
+    session: { id: "s1" }, characters: [elf], encounter: { enemies: [] },
+    rest: { kind: "long", proposed_by: "c1", plans: {} },
+  } as unknown as Snapshot;
+  render(<RestPanel snapshot={snapshot} token="t" character={elf} isHost={false} disabled={false} />);
+  expect(screen.getByRole("option", { name: "Meditate" })).toBeTruthy();
+  expect(screen.queryByText("Start now")).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText("Your night"), "watch_2");
+  await userEvent.click(screen.getByText("I\u2019m ready"));
+  expect(calls).toEqual([
+    ["/api/session/s1/rest/plan", "PUT", { activity: "watch_2", hit_dice: 1 }],
+  ]);
+});

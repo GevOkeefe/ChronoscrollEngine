@@ -1,0 +1,214 @@
+"""Adapter for OpenAI-compatible servers: LM Studio, Ollama, OpenRouter, OpenAI."""
+
+import json
+import re
+from uuid import uuid4
+
+import httpx
+
+from app.llm.base import (
+    JsonReply, LLMError, ModelInfo, Step, ToolCall, ToolResult, ToolSpec,
+)
+
+MAX_TOKENS = 4096
+LIST_TIMEOUT = 5.0
+CHAT_TIMEOUT = 240.0  # local servers may need to load the model first
+NO_TOOLS_NOTICE = (
+    "This model endpoint does not support tools, so the DM could only narrate. "
+    "Dice and your declared action were still resolved by the engine."
+)
+_THINK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
+# Only an explicit "no tools here" disables tools; other errors must surface.
+_NO_TOOL_SUPPORT = re.compile(
+    r"(tools?|function[ _]?call\w*)[^.\n]{0,40}?(not supported|unsupported|not available)"
+    r"|(not support|unsupported)[^.\n]{0,40}?(tools?\b|function[ _]?call)"
+)
+
+
+def _clean(content: str | None) -> str:
+    """Drop inline reasoning that some local models mix into their reply."""
+    text = _THINK.sub("", content or "")
+    return text.split("</think>")[-1].strip()
+
+
+def _error_message(response: httpx.Response) -> str:
+    """The server's own explanation, without the JSON envelope."""
+    try:
+        error = response.json()["error"]
+        message = error if isinstance(error, str) else error["message"]
+    except (ValueError, KeyError, TypeError):
+        message = response.text
+    return str(message)[:200]
+
+
+class OpenAICompatConversation:
+    def __init__(self, provider: "OpenAICompatProvider", model: str, system: str, user: str,
+                 tools: list[ToolSpec]):
+        self._provider = provider
+        self._model = model
+        self._tools = [
+            {"type": "function", "function": {
+                "name": t.name, "description": t.description, "parameters": t.schema}}
+            for t in tools
+        ]
+        self._token_field = "max_tokens"
+        self._notice: str | None = None
+        self.messages: list[dict] = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+
+    async def _post(self, allow_tools: bool) -> dict:
+        for _ in range(3):  # at most one retry per unsupported feature
+            payload = {"model": self._model, "messages": self.messages,
+                       self._token_field: MAX_TOKENS, "stream": False}
+            if self._tools:
+                payload["tools"] = self._tools
+                payload["tool_choice"] = "auto" if allow_tools else "none"
+            response = await self._provider.request(
+                "POST", "/chat/completions", json=payload, timeout=CHAT_TIMEOUT
+            )
+            if response.status_code == 200:
+                try:
+                    return response.json()
+                except ValueError as exc:
+                    raise LLMError("The model server returned invalid JSON") from exc
+            body = response.text.lower()
+            if response.status_code == 400 and "max_completion_tokens" in body \
+                    and self._token_field == "max_tokens":
+                self._token_field = "max_completion_tokens"
+            elif response.status_code == 400 and self._tools and len(self.messages) == 2 \
+                    and _NO_TOOL_SUPPORT.search(body):
+                self._tools = []
+                self._notice = NO_TOOLS_NOTICE
+            else:
+                raise LLMError(
+                    f"{self._provider.label} error {response.status_code}: "
+                    f"{_error_message(response)}",
+                    retryable=response.status_code >= 500 or response.status_code == 429,
+                )
+        raise LLMError(f"{self._provider.label} rejected the request", retryable=False)
+
+    async def step(self, allow_tools: bool = True) -> Step:
+        data = await self._post(allow_tools)
+        try:
+            return self._read(data, allow_tools)
+        except (AttributeError, TypeError, ValueError, KeyError) as exc:
+            # Servers differ; an odd shape must be a retryable model error, not a crash.
+            raise LLMError("The model server returned an unexpected response") from exc
+
+    def _read(self, data: dict, allow_tools: bool) -> Step:
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMError("The model server returned an unexpected response") from exc
+
+        text = _clean(message.get("content"))
+        raw_calls = []
+        calls = []
+        for raw in (message.get("tool_calls") or []) if allow_tools else []:
+            function = raw.get("function") or {}
+            call_id = raw.get("id") or f"call_{uuid4().hex[:12]}"
+            arguments_text = function.get("arguments") or "{}"
+            try:
+                arguments = json.loads(arguments_text)
+            except (ValueError, TypeError):
+                arguments = None
+            if not isinstance(arguments, dict):
+                arguments = None
+                arguments_text = "{}"
+            name = str(function.get("name") or "")
+            calls.append(ToolCall(call_id, name, arguments))
+            raw_calls.append({"id": call_id, "type": "function",
+                              "function": {"name": name, "arguments": arguments_text}})
+
+        if not text and not calls and choice.get("finish_reason") == "length":
+            raise LLMError("The model used all its tokens before answering. Try another model.")
+        assistant = {"role": "assistant", "content": text}
+        if raw_calls:
+            assistant["tool_calls"] = raw_calls
+        self.messages = [*self.messages, assistant]
+        cut_short = choice.get("finish_reason") == "length"
+        notice = self._notice or ("The narration was cut short." if cut_short else None)
+        usage = data.get("usage") or {}
+        return Step(text, calls, notice, int(usage.get("prompt_tokens") or 0),
+                    int(usage.get("completion_tokens") or 0))
+
+    def add_tool_results(self, results: list[ToolResult]) -> None:
+        self.messages = [*self.messages, *(
+            {"role": "tool", "tool_call_id": r.call_id,
+             "content": f"ERROR: {r.content}" if r.is_error else r.content}
+            for r in results
+        )]
+
+
+class OpenAICompatProvider:
+    def __init__(self, provider_id: str, label: str, base_url: str, api_key: str = "",
+                 client: httpx.AsyncClient | None = None):
+        self.id = provider_id
+        self.label = label
+        self._base_url = base_url.rstrip("/")
+        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._client = client or httpx.AsyncClient()
+
+    async def request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            return await self._client.request(
+                method, self._base_url + path, headers=self._headers, **kwargs
+            )
+        except httpx.TimeoutException as exc:
+            raise LLMError(f"{self.label} timed out") from exc
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            raise LLMError(f"Cannot reach {self.label}. Is the server running?") from exc
+
+    async def list_models(self) -> list[ModelInfo]:
+        response = await self.request("GET", "/models", timeout=LIST_TIMEOUT)
+        if response.status_code != 200:
+            raise LLMError(f"{self.label} error {response.status_code} while listing models")
+        try:
+            ids = [str(m["id"]) for m in response.json()["data"]]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise LLMError(f"{self.label} returned an unexpected model list") from exc
+        return [ModelInfo(i, i) for i in ids if "embed" not in i.lower()]
+
+    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
+        return OpenAICompatConversation(self, model, system, user, tools)
+
+    async def read_json(
+        self, model: str, system: str, turns: list[tuple[str, str]], schema: dict
+    ) -> JsonReply:
+        payload = {
+            "model": model, "temperature": 0, "stream": False,
+            "messages": [
+                {"role": "system", "content": system},
+                *({"role": role, "content": text} for role, text in turns),
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "reply", "strict": True, "schema": schema}},
+        }
+        token_field = "max_tokens"
+        for _ in range(2):  # newer servers renamed the token limit
+            response = await self.request(
+                "POST", "/chat/completions",
+                json={**payload, token_field: MAX_TOKENS}, timeout=CHAT_TIMEOUT,
+            )
+            if response.status_code != 400 or "max_completion_tokens" not in response.text:
+                break
+            token_field = "max_completion_tokens"
+        if response.status_code != 200:
+            raise LLMError(
+                f"{self.label} error {response.status_code}: {_error_message(response)}")
+        try:
+            body = response.json()
+            data = json.loads(_clean(body["choices"][0]["message"]["content"]))
+            usage = body.get("usage") or {}
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+            return JsonReply(data, int(usage.get("prompt_tokens") or 0),
+                             int(usage.get("completion_tokens") or 0))
+        except (AttributeError, TypeError, ValueError, KeyError, IndexError) as exc:
+            raise LLMError("The model server returned an unexpected response") from exc
+
+    async def aclose(self) -> None:
+        await self._client.aclose()

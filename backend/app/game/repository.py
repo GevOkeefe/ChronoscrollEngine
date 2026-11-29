@@ -1,0 +1,235 @@
+"""Mapping between database rows, engine state and client snapshots."""
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.game import combat
+from app.game.engine import Encounter, GameState, Loot, LootItem, RestProposal
+from app.game.loot import search_blocker
+from app.models import CharacterRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow
+from app.rules.character import Character, Item
+from app.rules.data import ABILITIES, SKILLS
+from app.rules.items import description
+from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
+from app.rules.progression import can_level_up, level_up_choices, next_level_xp
+from app.rules.spells import SPELLS
+
+SNAPSHOT_TURNS = 50
+
+_SCALARS = (
+    "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "armor_class",
+    "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
+    "subrace", "subclass", "background", "alignment", "skills", "languages", "masteries",
+    "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
+)
+
+
+def to_character(row: CharacterRow) -> Character:
+    return Character(
+        id=row.id,
+        player_id=row.player_id,
+        spell_slots=row.spell_slots,
+        items=[
+            Item(id=i.id, name=i.name, quantity=i.quantity, item_type=i.item_type,
+                 properties=i.properties)
+            for i in row.items
+        ],
+        **{name: getattr(row, name) for name in _SCALARS},
+    )
+
+
+async def _character_rows(db: AsyncSession, session_id: str) -> list[CharacterRow]:
+    """Characters still in the party; those of removed players are left untouched."""
+    query = (
+        select(CharacterRow)
+        .join(PlayerRow, PlayerRow.id == CharacterRow.player_id)
+        .where(
+            CharacterRow.session_id == session_id, PlayerRow.removed_at.is_(None),
+            CharacterRow.retired_at.is_(None),
+        )
+        .order_by(CharacterRow.created_at, CharacterRow.id)
+    )
+    return list((await db.scalars(query)).all())
+
+
+async def character_names(db: AsyncSession, session_id: str) -> dict[str, str]:
+    """Everyone who ever played, so old turns can still be attributed."""
+    rows = await db.execute(
+        select(CharacterRow.id, CharacterRow.name)
+        .where(CharacterRow.session_id == session_id)
+    )
+    return {character_id: name for character_id, name in rows}
+
+
+async def load_state(db: AsyncSession, session: SessionRow) -> GameState:
+    rows = await _character_rows(db, session.id)
+    state = GameState(
+        characters={row.id: to_character(row) for row in rows},
+        encounter=Encounter.model_validate(session.encounter),
+        rest=RestProposal.model_validate(session.rest) if session.rest else None,
+        loot=Loot.model_validate(session.loot or {}),
+    )
+    tidy(state)
+    return state
+
+
+def tidy(state: GameState) -> None:
+    """Drop every trace of characters who have left, and keep the turn playable."""
+    for entry in list(state.encounter.order):
+        if entry.side == "party" and entry.id not in state.characters:
+            combat.leave(state, entry.id)
+    combat.repair(state)
+    if state.rest:
+        if state.rest.proposed_by not in state.characters:
+            state.rest = None
+        else:
+            state.rest.plans = {
+                k: v for k, v in state.rest.plans.items() if k in state.characters
+            }
+
+
+def _apply(row: CharacterRow, character: Character) -> None:
+    """Copy a character, inventory included, onto its database row."""
+    for name in _SCALARS:
+        setattr(row, name, getattr(character, name))
+    row.spell_slots = {k: v.model_dump() for k, v in character.spell_slots.items()}
+
+    existing = {item.id: item for item in row.items}
+    items = []
+    for position, item in enumerate(character.items):
+        item_row = existing.get(item.id) or InventoryItemRow(id=item.id)
+        item_row.name = item.name
+        item_row.quantity = item.quantity
+        item_row.item_type = item.item_type
+        item_row.properties = item.properties
+        item_row.position = position
+        items.append(item_row)
+    row.items = items  # delete-orphan removes anything no longer carried
+
+
+def insert_character(db: AsyncSession, session_id: str, character: Character) -> None:
+    row = CharacterRow(
+        id=character.id, session_id=session_id, player_id=character.player_id, items=[]
+    )
+    _apply(row, character)
+    db.add(row)
+
+
+async def save_state(db: AsyncSession, session: SessionRow, state: GameState) -> None:
+    rows = {row.id: row for row in await _character_rows(db, session.id)}
+    for character in state.characters.values():
+        if character.id in rows:  # departed characters are left as they were
+            _apply(rows[character.id], character)
+    session.encounter = state.encounter.model_dump()
+    session.rest = state.rest.model_dump() if state.rest else None
+    session.loot = state.loot.model_dump()
+
+
+def _described(item: Item | LootItem) -> dict:
+    """An item plus what the reference data says about it (never stored or sent to the DM)."""
+    return {**item.model_dump(), "description": description(item.name)}
+
+
+def character_view(character: Character) -> dict:
+    """The character sheet payload: stored values plus everything derived from them."""
+    rules = character.rules
+    race = RACES[character.race]
+    subrace = race.subraces[character.subrace]
+    background = BACKGROUNDS[character.background]
+    subclass = character.subclass_rules
+    traits = [race.trait, subrace.trait, rules.summary, background.feature]
+    if subclass:
+        traits.append(f"{subclass.label}: {subclass.feature}")
+    feat = FEATS[character.feat]
+    return {
+        "feat": character.feat,
+        "feat_label": feat.label,
+        "feat_description": feat.description,
+        **character.model_dump(),
+        "items": [_described(item) for item in character.items],
+        "class_label": rules.label,
+        "hit_die": rules.hit_die,
+        "status": character.status,
+        "proficiency_bonus": character.proficiency_bonus,
+        "modifiers": {a: character.modifier(a) for a in ABILITIES},
+        "saving_throws": {a: character.save_modifier(a) for a in ABILITIES},
+        "skills": {s: character.skill_modifier(s) for s in SKILLS},
+        "proficient_skills": character.skills,
+        "subclass_label": subclass.label if subclass else "",
+        "race_label": race.label,
+        "subrace_label": subrace.label,
+        "background_label": background.label,
+        "alignment_label": ALIGNMENTS[character.alignment],
+        "language_labels": [LANGUAGES[key] for key in character.languages],
+        "spell_names": [SPELLS[key].name for key in character.spells],
+        "traits": traits,
+        "caster": rules.caster,
+        "next_level_xp": next_level_xp(character.level),
+        "level_up": level_up_choices(character) if can_level_up(character) else None,
+    }
+
+
+def turn_view(row: TurnRow) -> dict:
+    return {
+        "id": row.id,
+        "sequence": row.sequence,
+        "client_action_id": row.client_action_id,
+        "character_id": row.character_id,
+        "action_text": row.action_text,
+        "intent": row.intent,
+        "log": row.log,
+        "narrative": row.narrative,
+        "notices": row.notices,
+        "provider_id": row.provider_id,
+        "model_id": row.model_id,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+async def recent_turns(db: AsyncSession, session_id: str, limit: int) -> list[TurnRow]:
+    query = (
+        select(TurnRow)
+        .where(TurnRow.session_id == session_id)
+        .order_by(TurnRow.sequence.desc())
+        .limit(limit)
+    )
+    return list(reversed((await db.scalars(query)).all()))
+
+
+async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
+    session = await db.get_one(SessionRow, session_id)
+    state = await load_state(db, session)
+    players = await db.scalars(
+        select(PlayerRow)
+        .where(PlayerRow.session_id == session_id, PlayerRow.removed_at.is_(None))
+        .order_by(PlayerRow.created_at, PlayerRow.id)
+    )
+    names = await character_names(db, session_id)
+    return {
+        "version": session.version,
+        "session": {
+            "id": session.id,
+            "title": session.title,
+            "join_code": session.join_code,
+            "provider_id": session.provider_id,
+            "model_id": session.model_id,
+        },
+        "players": [
+            {"id": p.id, "display_name": p.display_name, "is_host": p.is_host}
+            for p in players
+        ],
+        "characters": [character_view(c) for c in state.characters.values()],
+        "former_characters": [
+            {"id": key, "name": name} for key, name in names.items()
+            if key not in state.characters
+        ],
+        "encounter": state.encounter.model_dump(),
+        "rest": state.rest.model_dump() if state.rest else None,
+        "loot": {
+            "items": [_described(item) for item in state.loot.items],
+            "gold_cp": state.loot.gold_cp,
+            "bodies": [body.name for body in state.loot.remains],
+            "search_blocked": search_blocker(state),
+        },
+        "turns": [turn_view(t) for t in await recent_turns(db, session_id, SNAPSHOT_TURNS)],
+    }

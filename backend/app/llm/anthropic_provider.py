@@ -1,0 +1,161 @@
+"""Claude adapter built on the official SDK, with a manual tool loop."""
+
+import json
+
+import anthropic
+
+from app.llm.base import (
+    JsonReply, LLMError, ModelInfo, Step, ToolCall, ToolResult, ToolSpec,
+)
+
+PREFERRED_MODEL = "claude-opus-5-5"
+MAX_TOKENS = 16_000
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Models that accept server-side refusal fallback with the "default" routing.
+FALLBACK_MODELS = frozenset({
+    "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
+    "claude-sonnet-5-5",
+})
+
+
+def _translate(exc: anthropic.APIError) -> LLMError:
+    """Map SDK errors, most specific first, to messages a player can act on."""
+    if isinstance(exc, anthropic.AuthenticationError):
+        return LLMError("The Anthropic API key was rejected", retryable=False)
+    if isinstance(exc, anthropic.PermissionDeniedError):
+        return LLMError("This API key may not use that model", retryable=False)
+    if isinstance(exc, anthropic.NotFoundError):
+        return LLMError("The selected Claude model was not found", retryable=False)
+    if isinstance(exc, anthropic.RateLimitError):
+        return LLMError("Anthropic rate limit reached; try again shortly")
+    if isinstance(exc, anthropic.APIStatusError):
+        return LLMError(
+            f"Anthropic API error {exc.status_code}: {exc.message}"[:300],
+            retryable=exc.status_code >= 500,
+        )
+    if isinstance(exc, anthropic.APIConnectionError):
+        return LLMError("Could not reach the Anthropic API")
+    return LLMError("The Anthropic request failed")
+
+
+class AnthropicConversation:
+    def __init__(self, client, model: str, system: str, user: str, tools: list[ToolSpec]):
+        self._client = client
+        self._model = model
+        self._system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        self._tools = [
+            {"name": t.name, "description": t.description, "input_schema": t.schema, "strict": True}
+            for t in tools
+        ]
+        self.messages: list[dict] = [{"role": "user", "content": user}]
+
+    async def step(self, allow_tools: bool = True) -> Step:
+        params = {
+            "model": self._model,
+            "max_tokens": MAX_TOKENS,
+            "system": self._system,
+            "messages": self.messages,
+        }
+        if self._tools:  # narration-only turns send no tool settings at all
+            params["tools"] = self._tools
+            params["tool_choice"] = {"type": "auto" if allow_tools else "none"}
+        try:
+            if self._model in FALLBACK_MODELS:
+                response = await self._client.beta.messages.create(
+                    **params, betas=[FALLBACK_BETA], fallbacks="default"
+                )
+            else:
+                response = await self._client.messages.create(**params)
+        except anthropic.APIError as exc:
+            raise _translate(exc) from exc
+
+        # Check the stop reason before trusting any content.
+        if response.stop_reason == "refusal":
+            raise LLMError(
+                "The model declined this action. Rephrase it or switch model.", retryable=False
+            )
+        if response.stop_reason == "model_context_window_exceeded":
+            raise LLMError("The story is too long for this model", retryable=False)
+
+        text = "\n".join(b.text for b in response.content if b.type == "text").strip()
+        calls = [
+            ToolCall(b.id, b.name, b.input if isinstance(b.input, dict) else None)
+            for b in response.content
+            if b.type == "tool_use"
+        ]
+        notice = None
+        if response.stop_reason == "max_tokens":
+            if calls:
+                raise LLMError("The model ran out of output tokens mid-action")
+            notice = "The narration was cut short."
+        # Content goes back unchanged so thinking blocks stay valid within the turn.
+        self.messages = [*self.messages, {"role": "assistant", "content": response.content}]
+        usage = getattr(response, "usage", None)
+        sent = sum(getattr(usage, name, 0) or 0 for name in (
+            "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        return Step(text, calls, notice, sent, getattr(usage, "output_tokens", 0) or 0)
+
+    def add_tool_results(self, results: list[ToolResult]) -> None:
+        blocks = [
+            {"type": "tool_result", "tool_use_id": r.call_id, "content": r.content,
+             "is_error": r.is_error}
+            for r in results
+        ]
+        self.messages = [*self.messages, {"role": "user", "content": blocks}]
+
+
+class AnthropicProvider:
+    id = "anthropic"
+    label = "Claude (Anthropic API)"
+
+    def __init__(self, api_key: str = "", client=None):
+        if client is None and api_key:
+            client = anthropic.AsyncAnthropic(api_key=api_key, timeout=180.0, max_retries=2)
+        self._client = client
+
+    async def list_models(self) -> list[ModelInfo]:
+        if self._client is None:
+            raise LLMError("Set ANTHROPIC_API_KEY in .env to enable Claude", retryable=False)
+        try:
+            models = [
+                ModelInfo(m.id, m.display_name or m.id)
+                async for m in self._client.models.list()
+            ]
+        except anthropic.APIError as exc:
+            raise _translate(exc) from exc
+        return sorted(models, key=lambda m: m.id != PREFERRED_MODEL)
+
+    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
+        if self._client is None:
+            raise LLMError("Claude is not configured", retryable=False)
+        return AnthropicConversation(self._client, model, system, user, tools)
+
+    async def read_json(
+        self, model: str, system: str, turns: list[tuple[str, str]], schema: dict
+    ) -> JsonReply:
+        if self._client is None:
+            raise LLMError("Claude is not configured", retryable=False)
+        try:
+            response = await self._client.messages.create(
+                model=model, max_tokens=MAX_TOKENS, system=system,
+                messages=[{"role": role, "content": text} for role, text in turns],
+                output_config={"format": {"type": "json_schema", "schema": schema}},
+            )
+        except anthropic.APIError as exc:
+            raise _translate(exc) from exc
+        if response.stop_reason != "end_turn":
+            raise LLMError(f"Claude stopped early ({response.stop_reason})")
+        text = "".join(b.text for b in response.content if b.type == "text")
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            raise LLMError("Claude returned invalid JSON") from exc
+        if not isinstance(data, dict):
+            raise LLMError("Claude returned an unexpected reply")
+        usage = getattr(response, "usage", None)
+        return JsonReply(data, getattr(usage, "input_tokens", 0) or 0,
+                         getattr(usage, "output_tokens", 0) or 0)
+
+    async def aclose(self) -> None:
+        if self._client is not None and hasattr(self._client, "close"):
+            await self._client.close()

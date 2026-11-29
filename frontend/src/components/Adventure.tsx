@@ -1,0 +1,286 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  ABILITIES, ApiError, activeTurnId, api, label, newActionId,
+  type Character, type Intent, type Rules, type Seat, type Snapshot,
+} from "../api";
+import type { ActiveTurn } from "../useGameSocket";
+
+export function NarrativeLog({ snapshot, activeTurn }: {
+  snapshot: Snapshot;
+  activeTurn: ActiveTurn | null;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  const nameOf = (id: string) =>
+    [...snapshot.characters, ...(snapshot.former_characters ?? [])].find((c) => c.id === id)
+      ?.name ?? "Someone";
+
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [snapshot.turns.length, activeTurn]);
+
+  return (
+    <div className="log panel" aria-live="polite">
+      {snapshot.turns.length === 0 && !activeTurn && (
+        <p className="subtitle">Your story begins with your first action.</p>
+      )}
+      {snapshot.turns.map((turn) => (
+        <article key={turn.id}>
+          <p className="action">
+            {!["rest", "encounter", "skip"].includes(turn.intent?.type) && (
+              <strong>{nameOf(turn.character_id)}: </strong>
+            )}
+            {turn.action_text}
+          </p>
+          {turn.log.length > 0 && (
+            <ul className="dice-log">
+              {turn.log.map((line, index) => <li key={index}>{line}</li>)}
+            </ul>
+          )}
+          <p className="narrative">{turn.narrative}</p>
+          {turn.notices.map((notice) => <p key={notice} className="notice">{notice}</p>)}
+          <small>DM: {turn.model_id}</small>
+        </article>
+      ))}
+      {activeTurn && (
+        <article className="pending">
+          <p className="action">
+            <strong>{nameOf(activeTurn.character_id)}:</strong> {activeTurn.action_text}
+          </p>
+          <p>The Dungeon Master is thinking&hellip;</p>
+        </article>
+      )}
+      <div ref={end} />
+    </div>
+  );
+}
+
+const KINDS: [Intent["type"], string][] = [
+  ["free", "Describe freely"],
+  ["check", "Skill or ability check"],
+  ["attack", "Attack"],
+  ["cast", "Cast a spell"],
+  ["use_item", "Use an item"],
+];
+
+interface ActionProps {
+  seat: Seat;
+  rules: Rules;
+  snapshot: Snapshot;
+  character: Character;
+  dmBusy: boolean;
+  offline: boolean;
+}
+
+export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }: ActionProps) {
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState<Intent["type"]>("free");
+  const [choice, setChoice] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Resending the same action reuses its id, so the server applies it only once.
+  const attempt = useRef<{ payload: string; id: string } | null>(null);
+
+  const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
+  const weapons = character.items.filter((i) => i.item_type === "weapon");
+  const potions = character.items.filter((i) => i.item_type === "potion" && i.properties.healing);
+  const spells = [...character.spells, ...character.feat_spells];
+  const skills = [...Object.keys(rules.skills), ...ABILITIES];
+
+  const pick = (key: string, options: string[]) =>
+    options.includes(choice[key]) ? choice[key] : (options[0] ?? "");
+  const dying = character.status === "dying";
+  // Whole-party rolls are for company, and in a fight only saving throws are shared.
+  const canGroup =
+    snapshot.characters.length > 1 && (enemies.length === 0 || choice.save === "yes");
+  const group = canGroup && choice.group === "yes";
+  const turnOf = activeTurnId(snapshot);
+  const waitingFor = turnOf && turnOf !== character.id
+    ? (snapshot.characters.find((c) => c.id === turnOf)?.name ?? "another combatant")
+    : null;
+  // "Hold back" exists only in combat.
+  const active: Intent["type"] = dying ? "death_save" : kind === "pass" && !turnOf ? "free" : kind;
+
+  const spell = pick("spell", spells);
+  const spellInfo = rules.spells[spell];
+  const slots = Object.entries(character.spell_slots)
+    .filter(([level, p]) => spellInfo && Number(level) >= spellInfo.level && p.max > p.used)
+    .map(([level]) => level);
+  // Slot "0" asks for Magic Initiate's free casting.
+  if (spellInfo?.level && !character.feat_cast_used && character.feat_spells.includes(spell)) {
+    slots.unshift("0");
+  }
+  const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "");
+  const friendly = active === "use_item" || (active === "cast" && allyKind);
+  // Area spells and story effects need no target.
+  const untargeted = spellInfo?.area || spellInfo?.kind === "utility";
+  // Spare the Dying needs someone dying, Revivify someone dead.
+  const required = active === "cast"
+    ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
+    : undefined;
+  const allies = snapshot.characters.filter((c) => !required || c.status === required);
+  const targetOptions: { id: string; name: string }[] = friendly ? allies : enemies;
+  const targetIds = targetOptions.map((t) => t.id);
+  const target = targetIds.includes(choice.target)
+    ? choice.target
+    : friendly && targetIds.includes(character.id) ? character.id : (targetIds[0] ?? "");
+
+  const strikes = [...weapons.map((w) => w.name), "Unarmed"];
+
+  const buildIntent = (): Intent => {
+    // Advantage and disadvantage are decided by the server.
+    switch (active) {
+      case "check": {
+        const save = choice.save === "yes";
+        const options = save ? ABILITIES : skills;
+        return { type: "check", skill: pick("skill", options), save, ...(group && { group }) };
+      }
+      case "attack":
+        return { type: "attack", target_id: target, item: pick("weapon", strikes) };
+      case "cast":
+        return {
+          type: "cast", spell,
+          slot_level: spellInfo?.level ? Number(pick("slot", slots)) : 0,
+          target_id: untargeted ? undefined : target,
+        };
+      case "use_item":
+        return { type: "use_item", item: pick("potion", potions.map((p) => p.name)), target_id: target };
+      default:
+        return { type: active };
+    }
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const intent = buildIntent();
+    const actionText = text.trim() || (active === "free" ? "" : defaultText(intent, targetOptions));
+    if (!actionText) return;
+    const payload = JSON.stringify([actionText, intent]);
+    if (attempt.current?.payload !== payload) {
+      attempt.current = { payload, id: newActionId() };
+    }
+    setSending(true);
+    setError(null);
+    try {
+      await api("/action/submit_turn", {
+        token: seat.token,
+        body: {
+          session_id: seat.sessionId,
+          character_id: character.id,
+          client_action_id: attempt.current.id,
+          action_text: actionText,
+          intent,
+        },
+      });
+      attempt.current = null;
+      setText("");
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The action failed");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const select = (key: string, name: string, options: [string, string][], value?: string) => (
+    <select
+      aria-label={name}
+      value={value ?? pick(key, options.map(([v]) => v))}
+      onChange={(e) => setChoice({ ...choice, [key]: e.target.value })}
+    >
+      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+    </select>
+  );
+  const targetSelect = select("target", "Target", targetOptions.map((t) => [t.id, t.name]), target);
+
+  const cannotAct = character.status === "dead" || character.status === "stable";
+  const needsTarget = active === "attack" || (active === "cast" && !untargeted);
+  const missing =
+    (needsTarget && !target) ||
+    (active === "cast" && spellInfo?.level > 0 && slots.length === 0) ||
+    (active === "cast" && spellInfo?.area && spellInfo.kind !== "heal" && enemies.length === 0) ||
+    (active === "use_item" && potions.length === 0);
+
+  return (
+    <form className="panel action-bar" onSubmit={submit} aria-label="Your action">
+      {waitingFor && <p className="notice">Waiting for {waitingFor}&rsquo;s turn.</p>}
+      <div className="row">
+        {dying ? (
+          <strong>You are dying: make a death saving throw.</strong>
+        ) : (
+          <select aria-label="Action type" value={kind} onChange={(e) => setKind(e.target.value as Intent["type"])}>
+            {KINDS.filter(([k]) => k !== "cast" || spells.length > 0).map(([k, name]) => (
+              <option key={k} value={k}>{name}</option>
+            ))}
+            {turnOf && <option value="pass">Hold back</option>}
+          </select>
+        )}
+        {active === "check" && (
+          <>
+            {select("save", "Roll type", [["no", "Check"], ["yes", "Saving throw"]])}
+            {select("skill", "Skill", (choice.save === "yes" ? ABILITIES : skills).map((s) => [s, label(s)]))}
+            {canGroup && select("group", "Who rolls", [["no", "Only me"], ["yes", "Whole party"]])}
+          </>
+        )}
+        {active === "attack" && (
+          <>
+            {select("weapon", "Weapon", strikes.map((w) => [w, w]))}
+            {targetSelect}
+          </>
+        )}
+        {active === "cast" && (
+          <>
+            {select("spell", "Spell", spells.map((s) => [s, rules.spells[s]?.name ?? s]))}
+            {spellInfo?.level > 0 && select("slot", "Spell slot", slots.map((s) => [s, s === "0" ? "Free (feat)" : `Level ${s} slot`]))}
+            {!untargeted ? targetSelect : (
+              <span>
+                {spellInfo.kind === "utility" ? "Story effect"
+                  : spellInfo.kind === "heal" ? "Heals the party" : "Hits all enemies"}
+              </span>
+            )}
+          </>
+        )}
+        {active === "use_item" && (
+          <>
+            {select("potion", "Item", potions.map((p) => [p.name, p.name]))}
+            {targetSelect}
+          </>
+        )}
+      </div>
+      <textarea
+        aria-label="Action description"
+        placeholder={active === "free" ? "What do you do?" : "Add flavour (optional)"}
+        maxLength={1000}
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (!sending) e.currentTarget.form?.requestSubmit();
+          }
+        }}
+      />
+      {error && <p className="error" role="alert">{error}</p>}
+      <button disabled={sending || offline || cannotAct || Boolean(waitingFor) || missing || (active === "free" && !text.trim())}>
+        {sending ? (dmBusy ? "Resolving…" : "Sending…") : "Take action"}
+      </button>
+    </form>
+  );
+}
+
+function defaultText(intent: Intent, targets: { id: string; name: string }[]): string {
+  const target = targets.find((t) => t.id === intent.target_id)?.name;
+  switch (intent.type) {
+    case "check":
+      return `${intent.group ? "We" : "I"} attempt a ${label(intent.skill ?? "")} ${intent.save ? "saving throw" : "check"}.`;
+    case "attack":
+      return `I attack ${target} with my ${intent.item ?? "fists"}.`;
+    case "cast":
+      return `I cast ${label(intent.spell ?? "")}${target ? ` at ${target}` : ""}.`;
+    case "use_item":
+      return `I use ${intent.item} on ${target}.`;
+    case "pass":
+      return "I hold back and watch.";
+    default:
+      return "I cling to life.";
+  }
+}

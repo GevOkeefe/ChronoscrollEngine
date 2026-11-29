@@ -1,0 +1,325 @@
+import { useCallback, useState } from "react";
+
+export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
+export const ABILITIES: Ability[] = ["str", "dex", "con", "int", "wis", "cha"];
+
+export interface Item {
+  id: string;
+  name: string;
+  quantity: number;
+  item_type: string;
+  properties: Record<string, string>;
+  description?: string;
+}
+
+export interface Character {
+  id: string;
+  player_id: string;
+  name: string;
+  class_name: string;
+  class_label: string;
+  level: number;
+  abilities: Record<Ability, number>;
+  modifiers: Record<Ability, number>;
+  saving_throws: Record<Ability, number>;
+  skills: Record<string, number>;
+  proficient_skills: string[];
+  proficiency_bonus: number;
+  race: string;
+  race_label: string;
+  subrace_label: string;
+  subclass_label: string;
+  subrace?: string;
+  subclass?: string;
+  alignment?: string;
+  languages?: string[];
+  background_label: string;
+  alignment_label: string;
+  language_labels: string[];
+  traits: string[];
+  spells: string[];
+  masteries: string[];
+  gold_cp: number;
+  caster: string;
+  feat: string;
+  feat_label: string;
+  feat_description: string;
+  feat_spells: string[];
+  feat_cast_used: boolean;
+  xp: number;
+  next_level_xp: number | null;
+  level_up: {
+    level: number;
+    cantrips: number;
+    spells: number;
+    cantrip_options: string[];
+    spell_options: string[];
+  } | null;
+  hp: number;
+  max_hp: number;
+  temp_hp: number;
+  armor_class: number;
+  hit_die: number;
+  hit_dice_remaining: number;
+  spell_slots: Record<string, { max: number; used: number }>;
+  conditions: string[];
+  status: "ok" | "dying" | "stable" | "dead";
+  death_successes: number;
+  death_failures: number;
+  items: Item[];
+}
+
+export interface Enemy {
+  id: string;
+  monster: string;
+  name: string;
+  armor_class: number;
+  hp: number;
+  max_hp: number;
+}
+
+export interface Turn {
+  id: string;
+  sequence: number;
+  client_action_id: string;
+  character_id: string;
+  action_text: string;
+  intent: { type: string };
+  log: string[];
+  narrative: string;
+  notices: string[];
+  provider_id: string;
+  model_id: string;
+  created_at: string;
+}
+
+export interface Player {
+  id: string;
+  display_name: string;
+  is_host: boolean;
+}
+
+export interface RestProposal {
+  kind: "short" | "long" | "flee" | "surrender" | "negotiate";
+  approach: string;
+  proposed_by: string;
+  plans: Record<string, { activity: string; hit_dice: number; ready: boolean }>;
+}
+
+export interface Snapshot {
+  version: number;
+  session: { id: string; title: string; join_code: string; provider_id: string; model_id: string };
+  players: Player[];
+  characters: Character[];
+  former_characters: { id: string; name: string }[];
+  encounter: {
+    enemies: Enemy[];
+    order?: { id: string; side: "party" | "enemy"; initiative: number }[];
+    current?: number;
+    round?: number;
+  };
+  rest: RestProposal | null;
+  loot: {
+    items: { id: string; name: string; quantity: number; description?: string }[];
+    gold_cp: number;
+    bodies: string[];
+    search_blocked: string | null;
+  };
+  turns: Turn[];
+}
+
+type Bonuses = Partial<Record<Ability, number>>;
+
+interface Origin {
+  key: string;
+  label: string;
+  trait: string;
+  bonuses: Bonuses;
+  skills: string[];
+  languages: string[];
+  extra_languages: number;
+}
+
+/** A passage from the rules reference. */
+export interface Note {
+  name: string;
+  text: string;
+}
+
+export interface Rules {
+  skills: Record<string, Ability>;
+  max_level: number;
+  max_roll_sets: number;
+  budget_cp: number;
+  classes: Record<string, {
+    label: string;
+    hit_die: number;
+    summary: string;
+    skill_count: number;
+    skill_options: string[];
+    armor: string[];
+    weapons: string[];
+    caster: string;
+    cantrips: number[];
+    prepared: number[];
+    max_spell_level: number[];
+    mastery_count: number;
+    languages: string[];
+  }>;
+  subclasses: Record<string, {
+    key: string; label: string; class_name: string; feature: string; skills: string[];
+    spells: string[];
+  }>;
+  races: Record<string, Origin & { subraces: Record<string, Origin> }>;
+  backgrounds: Record<string, {
+    label: string; skills: string[]; extra_languages: number; feature: string; feat: string;
+  }>;
+  feats: Record<string, {
+    label: string; description: string; spell_list: string;
+    cantrips: number; level_one_spells: number; skill_picks: number;
+  }>;
+  feat_abilities: Ability[];
+  languages: Record<string, string>;
+  secret_languages: string[];
+  alignments: Record<string, string>;
+  masteries: Record<string, string>;
+  shop: Record<string, {
+    key: string; name: string; item_type: string; cost_cp: number;
+    properties: Record<string, string | number | boolean | null>;
+  }>;
+  spells: Record<string, {
+    key: string; name: string; level: number; kind: string; area: boolean; classes: string[];
+    description?: string;
+  }>;
+  skill_descriptions?: Record<string, string>;
+  condition_descriptions?: Record<string, string>;
+  ability_descriptions?: Record<string, string>;
+  alignment_descriptions?: Record<string, string>;
+  language_descriptions?: Record<string, string>;
+  race_notes?: Record<string, string>;
+  race_traits?: Record<string, Note[]>;
+  subrace_traits?: Record<string, Note[]>;
+  class_features?: Record<string, (Note & { level: number })[]>;
+  subclass_features?: Record<string, (Note & { level: number })[]>;
+}
+
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  available: boolean;
+  error: string | null;
+  models: { id: string; label: string }[];
+}
+
+export interface Intent {
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass";
+  skill?: string;
+  save?: boolean;
+  group?: boolean;
+  target_id?: string;
+  item?: string;
+  spell?: string;
+  slot_level?: number;
+}
+
+export interface Seat {
+  token: string;
+  playerId: string;
+  sessionId: string;
+  title: string;
+}
+
+export interface Joined {
+  token: string;
+  player_id: string;
+  state: Snapshot;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function describe(detail: unknown, status: number): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg ?? "invalid"}`)
+      .join("; ");
+  }
+  return `Request failed (${status})`;
+}
+
+export async function api<T>(
+  path: string,
+  options: { method?: string; body?: unknown; token?: string } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError("Cannot reach the server", 0);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(describe(data?.detail, response.status), response.status);
+  return data as T;
+}
+
+/** Runs a request and surfaces its error. Resolves to false if it failed. */
+export function useRequest() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(async (work: () => Promise<unknown>): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      return true;
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "Something went wrong");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, error, run };
+}
+
+/** crypto.randomUUID needs HTTPS, which LAN games do not have. */
+export function newActionId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export const label = (key: string) =>
+  key.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+
+/** Copper pieces shown as gold, silver and copper. */
+export function coins(copper: number): string {
+  if (copper < 0) return `-${coins(-copper)}`;
+  const parts = [
+    [Math.floor(copper / 100), "gp"],
+    [Math.floor((copper % 100) / 10), "sp"],
+    [copper % 10, "cp"],
+  ].filter(([amount]) => amount);
+  return parts.map(([amount, unit]) => `${amount} ${unit}`).join(" ") || "0 gp";
+}
+
+/** Id of whoever's turn it is in combat, or null when nobody is fighting. */
+export function activeTurnId(snapshot: Snapshot): string | null {
+  const { enemies, order = [], current = 0 } = snapshot.encounter;
+  return enemies.some((e) => e.hp > 0) ? (order[current]?.id ?? null) : null;
+}
+
+export const signed = (value: number) => (value >= 0 ? `+${value}` : `${value}`);

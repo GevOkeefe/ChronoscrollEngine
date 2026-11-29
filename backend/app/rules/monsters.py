@@ -1,0 +1,233 @@
+"""Monsters, read from the SRD data.
+
+The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, damage
+defences, weapon-like attacks (with Multiattack) and damaging breath weapons.
+Spellcasting, legendary actions, reactions and special traits are not played out by
+the engine; the rulebook shows them.
+"""
+
+import re
+from dataclasses import dataclass
+
+from app.rules import srd
+
+_ABILITY_FIELDS = {
+    "str": "strength", "dex": "dexterity", "con": "constitution",
+    "int": "intelligence", "wis": "wisdom", "cha": "charisma",
+}
+DAMAGE_TYPES = (
+    "acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic",
+    "piercing", "poison", "psychic", "radiant", "slashing", "thunder",
+)
+MAX_ATTACKS = 4
+_MINDLESS_KINDS = ("undead", "construct", "ooze", "plant", "elemental")
+_CANNOT_SPEAK = re.compile(r"can't speak|doesn't speak|cannot speak")
+# Where this game's earlier choice differs from what the data suggests.
+_TEMPERAMENTS = {"skeleton": "mindless"}
+# Offered to the DM as examples, weakest first.
+_WELL_KNOWN = (
+    "goblin", "skeleton", "wolf", "bandit", "kobold", "zombie", "giant-rat", "orc",
+    "hobgoblin", "giant-spider", "ghoul", "dire-wolf", "bugbear", "brown-bear",
+    "ogre", "ghast", "owlbear", "werewolf-human", "wight", "troll", "young-white-dragon",
+)
+
+
+@dataclass(frozen=True)
+class Attack:
+    name: str
+    to_hit: int
+    damage: tuple[tuple[str, str], ...]  # (dice, damage type)
+
+
+@dataclass(frozen=True)
+class Breath:
+    """A limited attack that catches the whole party, such as a dragon's breath."""
+
+    name: str
+    dc: int
+    ability: str  # the saving throw
+    damage: tuple[tuple[str, str], ...]
+    half_on_save: bool
+    recharge: int | None  # a d6 of at least this restores it; None: once per fight
+
+
+@dataclass(frozen=True)
+class Monster:
+    key: str
+    name: str
+    kind: str  # beast, humanoid, undead, ...
+    challenge: float
+    armor_class: int
+    hp: int
+    attacks: tuple[Attack, ...]  # everything it does with one turn
+    save_modifiers: dict[str, int]
+    initiative: int
+    temperament: str  # talks | beast | mindless
+    xp: int
+    vulnerabilities: frozenset[str]
+    resistances: frozenset[str]
+    immunities: frozenset[str]
+    # The same again, but only against weapons that are not magical.
+    weapon_resistances: frozenset[str]
+    weapon_immunities: frozenset[str]
+    condition_immunities: frozenset[str]
+    about: str  # a few words for the Dungeon Master
+    # The armor it wears and the names of its attacks; loot picks the real objects.
+    gear: tuple[str, ...] = ()
+    breath: Breath | None = None
+
+    def defence(self, damage_type: str, magical: bool) -> str | None:
+        """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
+        if damage_type in self.immunities:
+            return "immune"
+        # Nobody can get a magic or silvered weapon that works, so immunity to
+        # ordinary weapons only halves their damage: otherwise some fights never end.
+        ordinary = self.weapon_resistances | self.weapon_immunities
+        if damage_type in self.resistances or (not magical and damage_type in ordinary):
+            return "resistant"
+        return "vulnerable" if damage_type in self.vulnerabilities else None
+
+
+def _damage(action: dict) -> tuple[tuple[str, str], ...]:
+    parts = []
+    for entry in action.get("damage", []):
+        if "from" in entry:  # a choice of damage: take the first
+            entry = entry["from"]["options"][0]
+        if "damage_dice" in entry:
+            kind = entry.get("damage_type", {}).get("index", "")
+            parts.append((entry["damage_dice"], kind))
+    return tuple(parts)
+
+
+def _turn_attacks(record: dict) -> tuple[Attack, ...]:
+    actions = record.get("actions", [])
+    usable = {
+        a["name"].lower(): Attack(a["name"], a["attack_bonus"], _damage(a))
+        for a in actions
+        if "attack_bonus" in a and _damage(a)
+    }
+    if not usable:
+        return ()
+    multi = next((a for a in actions if "multiattack_type" in a), None)
+    planned: list[dict] = []
+    if multi and multi["multiattack_type"] == "actions":
+        planned = multi.get("actions", [])
+    elif multi:
+        first = multi["action_options"]["from"]["options"][0]
+        planned = first.get("items", [first])
+    attacks: list[Attack] = []
+    for step in planned:
+        attack = usable.get(str(step.get("action_name", "")).lower())
+        if attack:
+            count = str(step.get("count", 1))
+            attacks += [attack] * (int(count) if count.isdigit() else 1)
+    return tuple(attacks[:MAX_ATTACKS]) or (next(iter(usable.values())),)
+
+
+def _breath(record: dict) -> Breath | None:
+    """The first limited-use action that damages everyone caught in it."""
+    for action in record.get("actions", []):
+        usage = action.get("usage")
+        if not usage or "each creature" not in action.get("desc", "").lower():
+            continue
+        # A choice of breaths: take the first that deals damage.
+        choices = action.get("options", {}).get("from", {}).get("options", [action])
+        for choice in choices:
+            if "dc" in choice and _damage(choice):
+                return Breath(
+                    name=choice["name"],
+                    dc=choice["dc"]["dc_value"],
+                    ability=choice["dc"]["dc_type"]["index"],
+                    damage=_damage(choice),
+                    half_on_save=choice["dc"].get("success_type") == "half",
+                    recharge=usage.get("min_value"),
+                )
+    return None
+
+
+def _temperament(record: dict) -> str:
+    if record["index"] in _TEMPERAMENTS:
+        return _TEMPERAMENTS[record["index"]]
+    intelligence = record["intelligence"]
+    languages = record.get("languages", "")
+    if record["type"] in _MINDLESS_KINDS and intelligence <= 7:
+        return "mindless"
+    if languages and intelligence > 4 and not _CANNOT_SPEAK.search(languages):
+        return "talks"
+    return "mindless" if intelligence <= 1 else "beast"
+
+
+def _defences(entries: list[str]) -> tuple[frozenset[str], frozenset[str]]:
+    """Split into (always applies, applies only to non-magical weapons)."""
+    always = {e for e in entries if e in DAMAGE_TYPES}
+    weapons = {
+        kind for e in entries if "nonmagical" in e for kind in DAMAGE_TYPES if kind in e
+    }
+    return frozenset(always), frozenset(weapons)
+
+
+def _monster(record: dict) -> Monster:
+    # The same formula as the characters' ability modifiers.
+    modifiers = {short: (record[full] - 10) // 2 for short, full in _ABILITY_FIELDS.items()}
+    saves = dict(modifiers)
+    for entry in record.get("proficiencies", []):
+        index = entry["proficiency"]["index"]
+        if index.startswith("saving-throw-"):
+            saves[index.removeprefix("saving-throw-")] = entry["value"]
+    resistances, weapon_resistances = _defences(record["damage_resistances"])
+    immunities, weapon_immunities = _defences(record["damage_immunities"])
+    return Monster(
+        key=record["index"],
+        name=record["name"],
+        kind=record["type"],
+        challenge=record["challenge_rating"],
+        armor_class=record["armor_class"][0]["value"],
+        hp=record["hit_points"],
+        attacks=_turn_attacks(record),
+        save_modifiers=saves,
+        initiative=modifiers["dex"],
+        temperament=_temperament(record),
+        xp=record["xp"],
+        vulnerabilities=_defences(record["damage_vulnerabilities"])[0],
+        resistances=resistances,
+        immunities=immunities,
+        weapon_resistances=weapon_resistances,
+        weapon_immunities=weapon_immunities,
+        condition_immunities=frozenset(c["index"] for c in record["condition_immunities"]),
+        about=f"{record['size'].lower()} {record['type']}, {record['alignment']}",
+        breath=_breath(record),
+        gear=tuple(dict.fromkeys([
+            *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
+            *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),
+        ])),
+    )
+
+
+# Creatures with no attack the engine can play are left out.
+MONSTERS: dict[str, Monster] = {
+    m.key: m for m in map(_monster, srd.load("Monsters")) if m.attacks
+}
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower().replace("'", "")).strip("-")
+
+
+_BY_SLUG = {_slug(m.name): m for m in MONSTERS.values()} | {
+    _slug(key): m for key, m in MONSTERS.items()
+}
+
+
+def find_monster(ref: str) -> Monster | None:
+    """Look a creature up by key or name, however it is spelled out."""
+    return _BY_SLUG.get(_slug(ref))
+
+
+def max_challenge(party_level: int) -> int:
+    """The strongest creature the DM may bring in (this game's own limit)."""
+    return max(2, party_level + 1)
+
+
+def examples(party_level: int) -> list[str]:
+    limit = max_challenge(party_level)
+    return [k for k in _WELL_KNOWN if k in MONSTERS and MONSTERS[k].challenge <= limit]

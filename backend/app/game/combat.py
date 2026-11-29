@@ -1,0 +1,142 @@
+"""Initiative and turn order, following the D&D Beyond free rules.
+
+Everyone rolls a Dexterity check, identical monsters share one roll, and surprised
+combatants roll with disadvantage. The engine plays the monsters' turns; a player
+may act only on theirs. Ties go to the party (the rules leave them to the DM).
+Monsters that arrive mid-fight (not covered by those rules) roll and slot in.
+"""
+
+from app.game.engine import INCAPACITATING, Combatant, GameState, TurnContext
+from app.rules.character import Character
+from app.rules.data import MONSTERS
+from app.rules.dice import Advantage, roll_d20
+
+TAKES_TURNS = ("ok", "dying")  # the dying make a death saving throw on their turn
+
+
+def active_id(turn: TurnContext) -> str | None:
+    """Whose turn it is, or None outside combat."""
+    return turn.state.encounter.active_id if turn.living_enemies() else None
+
+
+def _roll_character(turn: TurnContext, character: Character, surprised: bool) -> Combatant:
+    bonus = character.proficiency_bonus if character.feat == "alert" else 0
+    hindered = (
+        surprised or not character.hp or bool(INCAPACITATING & set(character.conditions))
+    )
+    mode: Advantage = "disadvantage" if hindered else "none"
+    roll = roll_d20(character.modifier("dex") + bonus, mode, turn.rng)
+    turn.record(f"{character.name} rolls initiative: {roll.breakdown}")
+    return Combatant(id=character.id, side="party", initiative=roll.total)
+
+
+def _newcomers(turn: TurnContext, surprised: set[str]) -> list[Combatant]:
+    known = {entry.id for entry in turn.state.encounter.order}
+    new = [
+        _roll_character(turn, c, c.id in surprised)
+        for c in turn.state.characters.values()
+        if c.id not in known and c.status != "dead"
+    ]
+    groups: dict[str, list] = {}
+    for enemy in turn.living_enemies():
+        if enemy.id not in known:
+            groups.setdefault(enemy.monster, []).append(enemy)
+    for monster, enemies in groups.items():
+        roll = roll_d20(MONSTERS[monster].initiative, "none", turn.rng)
+        names = ", ".join(e.name for e in enemies)
+        turn.record(f"Initiative for {names}: {roll.breakdown}")
+        new += [Combatant(id=e.id, side="enemy", initiative=roll.total) for e in enemies]
+    return new
+
+
+def sync(turn: TurnContext, surprised: set[str] | None = None) -> None:
+    """Start, extend or end the turn order to match who is in the fight."""
+    encounter = turn.state.encounter
+    if not turn.living_enemies():
+        encounter.order, encounter.current, encounter.round = [], 0, 0
+        return
+    starting = not encounter.order
+    active = encounter.active_id
+    new = _newcomers(turn, surprised or set())
+    if new:
+        encounter.order = sorted(
+            [*encounter.order, *new], key=lambda e: (-e.initiative, e.side == "enemy")
+        )
+    if starting:
+        encounter.current, encounter.round = -1, 1
+        _advance(turn)
+        return
+    if active is None:  # nobody could act before; someone may be able to now
+        _advance(turn)
+        return
+    encounter.current = next(i for i, e in enumerate(encounter.order) if e.id == active)
+    if not _can_act(turn.state, active):
+        _advance(turn)
+
+
+def end_turn(turn: TurnContext) -> None:
+    """Pass to the next player, playing any monsters' turns on the way."""
+    if turn.state.encounter.order and turn.living_enemies():
+        _advance(turn)
+    else:
+        sync(turn)
+
+
+def leave(state: GameState, character_id: str) -> None:
+    """Take a departed character out of the order without playing anyone's turn."""
+    encounter = state.encounter
+    index = next((i for i, e in enumerate(encounter.order) if e.id == character_id), None)
+    if index is None:
+        return
+    del encounter.order[index]
+    if index < encounter.current:
+        encounter.current -= 1
+    repair(state)
+
+
+def _can_act(state: GameState, combatant_id: str) -> bool:
+    character = state.characters.get(combatant_id)
+    return character is not None and character.status in TAKES_TURNS
+
+
+def repair(state: GameState) -> None:
+    """Make sure the turn belongs to a player who can take it.
+
+    Outside a turn commit nobody plays the monsters, so the turn passes straight to
+    the next able player. If there is none, the order is dropped and initiative is
+    rolled again on the next action. This can never leave the game stuck.
+    """
+    encounter = state.encounter
+    if not encounter.order or _can_act(state, encounter.active_id or ""):
+        return
+    count = len(encounter.order)
+    start = max(encounter.current, 0)
+    for step in range(count):
+        index = (start + step) % count
+        if _can_act(state, encounter.order[index].id):
+            if start + step >= count:
+                encounter.round += 1
+            encounter.current = index
+            return
+    encounter.order, encounter.current, encounter.round = [], 0, 0
+
+
+def _advance(turn: TurnContext) -> None:
+    encounter = turn.state.encounter
+    for _ in range(len(encounter.order)):
+        encounter.current += 1
+        if encounter.current >= len(encounter.order):
+            encounter.current = 0
+            encounter.round += 1
+        entry = encounter.order[encounter.current]
+        if entry.side == "party":
+            character = turn.state.characters.get(entry.id)
+            if character and character.status in TAKES_TURNS:
+                turn.record(f"It is {character.name}'s turn")
+                return
+            continue
+        enemy = next((e for e in turn.living_enemies() if e.id == entry.id), None)
+        targets = [c for c in turn.state.characters.values() if c.hp > 0]
+        if enemy and targets:
+            turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
+    encounter.current = -1  # nobody in the party can act

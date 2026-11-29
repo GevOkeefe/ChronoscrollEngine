@@ -1,0 +1,83 @@
+"""Request bodies. Everything arriving from a browser is validated here."""
+
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.game.engine import Intent
+from app.rules.creation import Choices
+
+_PRINTABLE = r"^[^\x00-\x1f\x7f<>]+$"
+
+
+def _text(max_length: int):
+    return Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=max_length, pattern=_PRINTABLE
+    )]
+
+
+Name = _text(40)
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NewSession(_Body):
+    title: _text(80)
+    player_name: Name
+
+
+class JoinSession(_Body):
+    join_code: _text(12)
+    player_name: Name
+
+
+class ModelSelection(_Body):
+    provider_id: _text(40)
+    model_id: _text(200)
+
+
+class CharacterCreate(Choices):
+    """Rejects unknown fields, so ability scores cannot be sent at all."""
+
+    name: Name
+
+
+class RestPropose(_Body):
+    type: Literal["short", "long", "flee", "surrender", "negotiate"]
+    approach: Literal[
+        "", "persuasion", "intimidation", "deception", "animal_handling"
+    ] = ""
+
+
+class RestRespond(_Body):
+    activity: Literal["sleep", "watch_1", "watch_2", "watch_3"] = "sleep"
+    hit_dice: int = Field(default=0, ge=0, le=5)
+
+
+class LevelUp(_Body):
+    spells: list[_text(40)] = Field(default_factory=list, max_length=10)
+
+
+class TakeLoot(_Body):
+    what: _text(40)  # an item id, "gold" or "split-gold"
+
+
+class SkipTurn(_Body):
+    character_id: UUID  # whose turn the host means to skip
+
+
+class DiceRoll(_Body):
+    notation: Annotated[str, StringConstraints(min_length=1, max_length=60)]
+
+
+class SubmitTurn(_Body):
+    session_id: UUID
+    character_id: UUID
+    client_action_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
+    action_text: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]+$"
+    )]
+    intent: Intent = Field(default_factory=Intent)

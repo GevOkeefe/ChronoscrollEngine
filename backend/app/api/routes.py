@@ -1,0 +1,234 @@
+"""REST endpoints. They validate and authorize; GameTurnManager does the work."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app import schemas
+from app.game.turn_manager import AuthPlayer, GameError, GameTurnManager
+from app.rules.catalog import rules_catalog
+from app.rules.creation import MAX_ROLL_SETS, Choices
+from app.rules.dice import roll_dice
+from app.rules.reference import reference_entry, reference_index
+
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+router = APIRouter(prefix="/api")
+_bearer = HTTPBearer(auto_error=False)
+
+
+def get_manager(request: Request) -> GameTurnManager:
+    return request.app.state.manager
+
+
+Manager = Annotated[GameTurnManager, Depends(get_manager)]
+
+
+async def get_player(
+    request: Request,
+    manager: Manager,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AuthPlayer:
+    player = await manager.authenticate(credentials.credentials) if credentials else None
+    if player is None:
+        raise GameError("Missing or invalid player token", 401)
+    request.state.player_id = player.id  # picked up by the request log
+    return player
+
+
+Player = Annotated[AuthPlayer, Depends(get_player)]
+
+
+def _same_session(player: AuthPlayer, session_id: UUID) -> None:
+    if str(session_id) != player.session_id:
+        raise GameError("You are not part of that game", 403)
+
+
+def require_local_host(request: Request) -> None:
+    """Only the machine running the server may start games, unless configured otherwise.
+
+    New games spend the configured model's quota, so guests on the network may join
+    but not create. The Host header check also stops DNS-rebinding pages.
+    nginx overwrites X-Real-IP; the API itself listens on loopback only.
+    """
+    if request.app.state.settings.allow_remote_hosting:
+        return
+    peer = request.client.host if request.client else ""
+    client_ip = request.headers.get("x-real-ip", peer)
+    if client_ip not in LOOPBACK or request.url.hostname not in LOOPBACK:
+        raise GameError(
+            "New games can only be started from the host computer via localhost. "
+            "Join with a code instead.", 403,
+        )
+
+
+@router.get("/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@router.get("/rules")
+async def rules() -> dict:
+    return rules_catalog()
+
+
+@router.get("/reference")
+async def reference() -> list[dict]:
+    """The rulebook's table of contents. Public, like /rules: it is the same for all."""
+    return reference_index()
+
+
+@router.get("/reference/{section}/{key}")
+async def reference_page(section: str, key: str) -> dict:
+    entry = reference_entry(section, key)
+    if entry is None:
+        raise GameError("No such rulebook entry", 404)
+    return entry
+
+
+# --- sessions ---------------------------------------------------------------
+
+@router.post("/session/new", status_code=201, dependencies=[Depends(require_local_host)])
+async def new_session(body: schemas.NewSession, manager: Manager) -> dict:
+    return await manager.create_session(body.title, body.player_name)
+
+
+@router.post("/session/join", status_code=201)
+async def join_session(body: schemas.JoinSession, manager: Manager) -> dict:
+    return await manager.join_session(body.join_code, body.player_name)
+
+
+@router.get("/session/{session_id}")
+async def get_session(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    state = await manager.snapshot(player.session_id, player.id)
+    return {"player_id": player.id, "state": state}
+
+
+@router.patch("/session/{session_id}/model")
+async def set_model(
+    session_id: UUID, body: schemas.ModelSelection, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_model(player, body.provider_id, body.model_id)
+
+
+@router.delete("/session/{session_id}/players/{player_id}")
+async def remove_player(
+    session_id: UUID, player_id: UUID, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.remove_player(player, str(player_id))
+
+
+@router.post("/session/{session_id}/combat/skip")
+async def skip_turn(
+    session_id: UUID, body: schemas.SkipTurn, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.skip_turn(player, str(body.character_id))
+
+
+@router.post("/session/{session_id}/loot/search")
+async def search_loot(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.search_loot(player)
+
+
+@router.post("/session/{session_id}/loot/take")
+async def take_loot(
+    session_id: UUID, body: schemas.TakeLoot, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.take_loot(player, body.what)
+
+
+@router.post("/character/level-up")
+async def level_up(body: schemas.LevelUp, player: Player, manager: Manager) -> dict:
+    return await manager.level_up(player, body.spells)
+
+
+@router.post("/character/retire")
+async def retire_character(player: Player, manager: Manager) -> dict:
+    return await manager.retire_character(player)
+
+
+@router.get("/models")
+async def list_models(player: Player, request: Request) -> dict:
+    return {"providers": await request.app.state.registry.catalog()}
+
+
+@router.post("/dice/roll")
+async def dice_roll(body: schemas.DiceRoll, player: Player) -> dict:
+    return roll_dice(body.notation).to_dict()
+
+
+# --- characters -------------------------------------------------------------
+
+@router.get("/character/rolls")
+async def ability_rolls(player: Player, manager: Manager) -> dict:
+    return {"sets": await manager.ability_rolls(player), "max": MAX_ROLL_SETS}
+
+
+@router.post("/character/rolls", status_code=201)
+async def roll_abilities(player: Player, manager: Manager) -> dict:
+    return {"sets": await manager.roll_abilities(player), "max": MAX_ROLL_SETS}
+
+
+@router.post("/character", status_code=201)
+async def create_character(
+    body: schemas.CharacterCreate, player: Player, manager: Manager
+) -> dict:
+    choices = Choices(**body.model_dump(exclude={"name"}))
+    return await manager.create_character(player, body.name, choices)
+
+
+@router.get("/character/{character_id}")
+async def get_character(character_id: UUID, player: Player, manager: Manager) -> dict:
+    snapshot = await manager.snapshot(player.session_id, player.id)
+    for character in snapshot["characters"]:
+        if character["id"] == str(character_id):
+            return character
+    raise GameError("Character not found", 404)
+
+
+# --- resting ----------------------------------------------------------------
+
+@router.post("/session/{session_id}/rest", status_code=201)
+async def propose_rest(
+    session_id: UUID, body: schemas.RestPropose, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.propose_rest(player, body.type, body.approach)
+
+
+@router.put("/session/{session_id}/rest/plan")
+async def ready_for_rest(
+    session_id: UUID, body: schemas.RestRespond, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.ready_for_rest(player, body.activity, body.hit_dice)
+
+
+@router.post("/session/{session_id}/rest/start")
+async def start_rest(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.start_rest(player)
+
+
+@router.delete("/session/{session_id}/rest")
+async def cancel_rest(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.cancel_rest(player)
+
+
+# --- turns ------------------------------------------------------------------
+
+@router.post("/action/submit_turn")
+async def submit_turn(body: schemas.SubmitTurn, player: Player, manager: Manager) -> dict:
+    _same_session(player, body.session_id)
+    return await manager.submit_turn(
+        player, str(body.character_id), body.client_action_id, body.action_text, body.intent
+    )

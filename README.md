@@ -1,0 +1,363 @@
+# Chronoscroll Engine
+
+A D&D companion with an AI Dungeon Master, playable alone or with up to six people.
+React + TypeScript, FastAPI, PostgreSQL. Design: [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+
+## Run it
+
+Needs Docker with Compose on **Linux** (the services use host networking).
+
+```bash
+cp .env.example .env      # optional
+docker compose up -d --build
+```
+
+Open <http://localhost:8080>, create a game, then create your character.
+
+```bash
+docker compose logs -f api   # follow the server
+docker compose down          # stop (saved games are kept)
+docker compose down -v       # stop and DELETE all saved games
+```
+
+## Playing
+
+- **Describe freely**, or declare a check, attack, spell or item. Declared actions are
+  rolled by the server before the model narrates, so they behave the same with every model.
+- Others join with the **join code**.
+- **Group checks:** when the party does something together (crossing dangerous ground,
+  sneaking past guards), everyone rolls, and the group succeeds if at least half pass
+  ([rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores)).
+  The DM can call for one, or you can pick **Skill or ability check** and **Whole
+  party** (against DC 12, this game's own choice). Saving throws made together have no
+  group result: each character gets their own. In a fight only saving throws can be
+  shared, and characters who are down or incapacitated don't roll checks.
+- The character sheet is read-only. HP, items and money change only through the story,
+  spells, potions and rests.
+
+## Searching for loot
+
+The **Loot** panel has a **Search for loot** button, usable outside combat. The server
+rolls, the DM narrates the result, and finds go into a pile shared by the party.
+
+- **Fallen monsters** can always be searched, without a roll to find the body's things.
+- **The area** needs a Wisdom (Perception) check against DC 12. After a search, it is
+  ready again once the party has played five more actions.
+- **Take** puts an item in your inventory. Coins can be taken or split among the living.
+- Fleeing or surrendering leaves unclaimed loot and bodies behind.
+
+### What can turn up
+
+Everything is drawn from the reference data, and **each candidate must pass its own
+chance**, set by its rarity.
+
+| Ordinary item, by price | Chance | Magic item, by rarity | Chance |
+|---|---|---|---|
+| Cheap (up to 2 gp) | 50% | Common | 15% |
+| Standard (up to 20 gp) | 30% | Uncommon | 8% |
+| Costly (up to 100 gp) | 10% | Rare | 3% |
+| Precious (over 100 gp) | 3% | Very rare | 1% |
+| | | Legendary | 0.2% |
+| | | Artifact | never |
+
+| Source | Candidates |
+|---|---|
+| A body | Each weapon and piece of armor the creature's entry lists |
+| A humanoid's body | Also a healing potion |
+| A humanoid, giant, dragon or fiend | One random magic item per rarity its challenge allows: common and uncommon from 1, rare from 3, very rare from 5, legendary from 10 |
+| The area, Perception 12+ | Three random pieces of gear worth up to 25 gp, and one common magic item |
+| The area, Perception 17+ | The same gear, and one magic item of each rarity up to legendary |
+
+Coins are certain: humanoids, giants, dragons, fiends and undead carry more the higher
+their challenge (1d6 gp below 1, 4d6 below 3, 6d10 below 5, then 10d10; dragons carry
+three times the dice), and a successful area search finds 2d6 gp. Beasts carry nothing.
+
+### The story and the loot pile
+
+- If the DM hands over something that is in the pile, it moves out of the pile instead of
+  being copied, and coins are limited to what lies there.
+- Something just collected is not handed out again for the next three actions.
+- If you describe looting or searching in your own words, the story cannot invent finds:
+  use **Search for loot**. Purchases, sales and rewards work as usual.
+
+The game recognises these cases from item names and from words such as "loot", "search",
+"buy" or "reward", so unusual wording can still slip through.
+
+The check follows the rules' Search action. The data has no treasure tables, so the
+chances, coins, DC and waiting time are this game's own.
+
+## Monsters, spells and items
+
+Reference data from the rules' System Reference Document is stored in
+`backend/app/var/srd` (its [README](backend/app/var/srd/README.md) records the source
+and licence).
+
+- **Monsters:** the DM can bring in any of 329 creatures, up to challenge rating 2 or the
+  highest character level plus 1, whichever is more. The limit is this game's own.
+- **How they fight:** their Armor Class, hit points, saves, XP and attacks are used,
+  including Multiattack (at most four attacks). A damaging breath weapon is used first;
+  every conscious character saves against it, since positions are not tracked, and it
+  returns on the recharge roll. Damage resistance, immunity and
+  vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
+  their damage here, because no magic or silvered weapon has an effect. Spellcasting,
+  legendary actions, reactions and special traits are not played out by the engine.
+- **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
+  roll or saving throw are resolved by the engine; the rest are story effects.
+- **Items:** equipment granted or found has its real statistics. Healing potions work;
+  other magic items are described, and their effects play out in the story.
+- **Descriptions:** open "About" under an item, spell or condition; hover over a skill,
+  ability score or your languages.
+- **Race and class text:** the character sheet and creation form show the rulebook's
+  race traits and class features. It is reading material: the engine plays out only the
+  app's own traits and features. Custom races, subraces and subclasses have no entry.
+- **Rulebook:** the button at the top opens a searchable copy of everything: rules,
+  monsters, spells, items, classes, races and more. **Stat block** beside an enemy opens
+  its entry.
+
+## Money and items from the story
+
+When a reply hands over or takes away money or an item without using a game tool (common
+with small local models), the model is asked a second question: which exact sentences
+moved something? The game then applies only entries that
+
+- are marked as having happened, not offered, priced or merely seen;
+- quote a sentence that is really in the reply, with a word such as "hands", "find" or
+  "pay", and not repeated from a recent reply;
+- for money, state the amount in gold (silver and copper are ignored).
+
+The usual limits apply (100 gp per character per turn, three grants). Applied changes
+appear in the turn's log as "from the story". This is a model's reading of the story, so
+it can miss a change or misread one. It costs one extra request (about 600 tokens plus
+the reply) on turns whose reply mentions something changing hands.
+
+## Creating a character
+
+Pick race and subrace, class and subclass (12 classes), level 1-5, background,
+alignment, skills, languages, weapon masteries and spells.
+
+- **Ability scores** are rolled by the server (4d6, drop the lowest). You may roll up to
+  three sets, keep one, and choose which number goes to which ability.
+- **Starting wealth** is 50 gp. Buy equipment with it; the change stays as money.
+  A potion of healing costs the whole 50 gp, and the costliest armor is above the budget.
+
+## Removing a player
+
+The host has a **Remove** button beside each other player in the Party panel. The player
+is disconnected at once, their character leaves the party, any pending rest or escape
+decision is cancelled, and **the join code changes** so they cannot walk back in. Past
+turns stay in the story. Removal cannot be undone. It takes effect even while the DM is
+replying; a turn that player had in progress is discarded.
+
+Without accounts, someone who is given the new code can join again as a new player.
+
+## Combat turns
+
+When enemies appear, everyone rolls initiative (a Dexterity check; identical monsters
+share one roll; surprised characters roll with disadvantage; Alert adds proficiency).
+Ties go to the party. These follow the
+[D&D Beyond free rules](https://www.dndbeyond.com/sources/dnd/free-rules/playing-the-game),
+except the tie rule, which they leave to the DM, and monsters joining mid-fight, which
+they do not cover: here they roll and slot into the order. Monsters' initiative bonus is
+this game's Dexterity value for them.
+
+- Only the player whose turn it is can act or suggest leaving the fight. Others can
+  still agree to a suggestion, look at their sheet and roll free dice.
+- The server plays the monsters' turns, attacking a random conscious character.
+- A dying character makes a death saving throw on their turn. Stable and dead
+  characters are skipped.
+- **Hold back** ends your turn without acting. The host can **skip** an absent player.
+- Players cannot choose advantage. Attacks gain it from vex or a prone target and lose
+  it to blinded, frightened, poisoned, prone or restrained; frightened and poisoned also
+  hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
+  needs advantage, or a conscious ally and no disadvantage.
+- A fight the DM starts rolls initiative before anyone attacks.
+- A character created or removed mid-fight never leaves the turn stuck.
+
+## What rests restore
+
+| Rest | Restores |
+|---|---|
+| Short | HP, only through the hit dice you spend (the box is pre-filled when you are hurt). Warlock spell slots. |
+| Long | All HP, all hit dice, all spell slots and Magic Initiate's free casting. |
+| Long, interrupted after the first watch | The same as a short rest. |
+| Short, or long interrupted on the first watch | Nothing. |
+
+Other classes' spell slots return only on a long rest. The 16-hour wait between long
+rests and resuming an interrupted rest are not modelled.
+
+## Experience and levels
+
+Defeating a monster, or talking your way past it, shares its XP equally among the living
+party. Fleeing and surrender earn nothing.
+
+| Level | Total XP |
+|---|---|
+| 2 | 300 |
+| 3 | 900 |
+| 4 | 2,700 |
+| 5 (highest) | 6,500 |
+
+Each monster's XP comes from the reference data. Some examples:
+
+| Monster | Goblin | Skeleton | Wolf | Bandit | Orc | Ogre |
+|---|---|---|---|---|---|---|
+| XP | 50 | 50 | 50 | 25 | 100 | 450 |
+
+When you have enough, a **Level up** panel appears (outside combat): pick any new spells.
+You gain the class's fixed hit points plus Constitution, a hit die, and that level's spell
+slots and features. Thresholds, rests and hit points follow the
+[D&D Beyond free rules](https://www.dndbeyond.com/sources/dnd/free-rules/rules-glossary).
+Splitting XP equally is this game's choice.
+
+## Death
+
+**Spare the Dying** stabilises a dying ally and **Revivify** restores a dead one with
+1 HP. A player whose character has died can lay them to rest and create a new one, with
+fresh dice rolls; the old character's turns stay in the story.
+- Reactions, opportunity attacks, bonus actions and movement are not modelled.
+
+## Notifications and suggestion limits
+
+A banner (and a mark in the browser tab title) tells you when a rest or escape has been
+suggested and needs your answer, and when it is your turn. A player can make one
+suggestion every 30 seconds and at most five in ten minutes, and a game at most twelve
+(`PROPOSAL_COOLDOWN_SECONDS` in `.env`; 0 turns the limits off). Only the proposer or
+the host can call a suggestion off.
+
+## Leaving a fight
+
+A fight ends when the last enemy falls, or when the party gets out of it. One player
+proposes, everyone conscious agrees (the host can go ahead without waiting), the dice
+decide and the DM narrates.
+
+| Choice | How it is resolved |
+|---|---|
+| Flee | Each member rolls Athletics or Acrobatics against DC 12. If half get clear, all escape; otherwise the fight continues and the proposer's turn is spent. |
+| Surrender | Accepted by creatures that can speak and reason (goblins, orcs, bandits, ogres and so on), who take all the party's money. Beasts and mindless creatures will not accept it. |
+| Negotiate | The proposer rolls Persuasion, Intimidation or Deception (Animal Handling for beasts) against DC 11 plus the number of enemies, at most 18. Agreeing allies give advantage. Failure spends the proposer's turn. Mindless creatures, such as skeletons, cannot be reasoned with. |
+
+If nobody is conscious, the party can always surrender.
+
+## Logs
+
+Every request that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) and the token
+use of every model turn are written to a rotating log (the current file and 5 backups
+of 5 MB each):
+
+```bash
+docker compose exec api tail -f /var/log/chronoscroll/server.log
+docker compose logs -f api          # the same lines, until the container is recreated
+```
+
+Join codes in request bodies are redacted, and tokens (sent in headers) are never
+logged. Request bodies include what players typed; set `LOG_REQUEST_BODIES=false` in
+`.env` to leave bodies out.
+
+## Prompt size
+
+To save tokens and fit small local models, the DM is sent: the last three replies
+(shortened) and one line for each of up to five older turns; full detail only for the
+acting character; and only the tools that could work this turn. Rests and escapes are
+sent with a short narrator prompt and no tools. If a reply repeats an earlier one, or
+leaves out attackers during an event, the model is asked once more; if that fails, the
+engine's own account is shown.
+
+## Background feats
+
+| Background | Feat |
+|---|---|
+| Acolyte | Magic Initiate (Cleric) |
+| Criminal, Sailor | Alert |
+| Sage | Magic Initiate (Wizard) |
+| Soldier, Folk Hero | Savage Attacker |
+| Outlander | Magic Initiate (Druid) |
+| Merchant, Entertainer, Noble | Skilled |
+
+Acolyte, Criminal, Sage and Soldier follow the
+[D&D Beyond free rules](https://www.dndbeyond.com/sources/dnd/free-rules/character-origins).
+The other six backgrounds are not in those rules, so their feats are this game's choice.
+
+- **Magic Initiate:** pick two cantrips, one level 1 spell and the casting ability. The
+  level 1 spell can be cast once per long rest without a slot, even by non-casters.
+- **Savage Attacker:** once per turn, weapon damage dice are rolled twice; the better counts.
+- **Skilled:** three more skill proficiencies (tools are not modelled).
+- **Alert:** adds the proficiency bonus to initiative, and (a house rule) to Perception
+  when listening for attackers during a rest. The initiative swap is not modelled.
+
+## Resting
+
+Any player proposes a short or long rest. Everyone chooses to sleep (elves meditate) or
+take a watch, then confirms; the host can start without waiting. Each watch may bring
+attackers. A guard who hears them wakes the party; otherwise sleepers are ambushed. An
+interrupted rest restores nothing. Surprised sleepers roll initiative with disadvantage.
+
+## Choosing the Dungeon Master model
+
+The host picks a model from the **DM model** menu at any time; it applies from the next turn.
+
+| Provider | Setup |
+|---|---|
+| LM Studio | Start its local server. Models appear automatically. |
+| Claude | Put `ANTHROPIC_API_KEY` in `.env`, then `docker compose up -d`. |
+| Ollama, OpenRouter, OpenAI, ... | Set the `OPENAI_COMPAT_*` variables in `.env`. |
+| Offline scripted DM | Always available; no AI. |
+
+Small local models do not always use the game tools. They may describe a monster without
+adding it to the encounter, or skip enemy attacks. Declare your action again, or switch
+to a stronger model. A model needs tool-calling support to change the game state itself.
+
+## Multiplayer on your network
+
+Set `BIND_ADDRESS=0.0.0.0` in `.env`, run `docker compose up -d`, and give friends
+`http://<your-ip>:8080` plus the join code. Create the game from `http://localhost:8080`.
+You may need to allow the port in your firewall.
+
+Traffic is unencrypted and there are no user accounts. Anyone on that network who has a
+join code can join. Do not expose this to the internet without TLS, rate limiting and
+real authentication.
+
+## Development
+
+```bash
+docker compose --profile test run --rm --build tests   # backend tests (separate database)
+
+cd frontend
+npm ci
+npm test
+npm run typecheck
+npm run dev      # hot reload; needs the API running
+```
+
+New database change: edit `backend/app/models.py`, then run from the project root
+
+```bash
+docker compose build api
+docker compose run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/backend/alembic/versions:/app/alembic/versions" api \
+  sh -c 'alembic upgrade head && alembic revision --autogenerate -m "describe change"'
+```
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| "Failed to load model" | LM Studio could not load it (check memory and context settings). Load it in LM Studio first, or pick another. |
+| LM Studio shows as unavailable | Its local server is not running on port 1234. |
+| A port is already in use | Change `WEB_PORT`, `API_PORT` or `DB_PORT` in `.env`. |
+| "New games can only be started from the host computer" | Open the app as `http://localhost:8080`. |
+| You lost your seat | The lobby's Resume button restores the last seat used in that browser. Clearing site data loses it. |
+
+## Limits
+
+Levels 1-5, spell levels up to 3. Class and subclass features are
+simplified (for example, rage is a permanent +2 to Strength attacks). Combat has
+initiative but no movement. Spells marked
+"story effect" spend a slot and are left to the DM's narration. The push and slow
+masteries are narrated only. Movement, concentration, reactions, bonus actions,
+multiclassing and ability score improvements are not modelled. A player has one active character per game; rejoining as a
+new player would give fresh dice rolls. One API instance only.
+
+Rules content mixes 2014-style races with 2024-style weapon mastery. It is loosely based
+on SRD concepts (published by Wizards of the Coast under CC BY 4.0) with simplified
+numbers, plus original subclasses, subraces and backgrounds. It is not an exact
+reproduction of any edition.

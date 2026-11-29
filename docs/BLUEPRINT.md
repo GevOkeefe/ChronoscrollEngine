@@ -1,0 +1,517 @@
+# Chronoscroll Engine: Architectural Blueprint
+
+Audience: a technical manager assessing feasibility. The system described here is
+implemented in this repository; code excerpts name their source file.
+
+**Assessment:** feasible and built on mainstream components. The main risk is not the
+web stack but model behaviour (see [Risks](#risks-and-scaling)). The design contains it
+by letting the server, not the model, own all dice, arithmetic and state.
+
+---
+
+## Phase I: Architecture and data model
+
+### System
+
+```
+Browser (React) ── REST (commands) ──┐
+        ▲                            ▼
+        └──── WebSocket (state) ── nginx ── FastAPI ── PostgreSQL
+                                               └── LLM: Claude | OpenAI-compatible | scripted
+```
+
+### Stack justification
+
+| Choice | Why it fits this application |
+|---|---|
+| **FastAPI** | Async I/O suits turns that wait seconds or minutes on a model while other sessions continue. LLM vendors publish first-party Python SDKs. Pydantic validates both browser input and model tool arguments. WebSockets are built in. |
+| **React + TypeScript** | A character sheet is many small derived views of one state object; components re-render from server snapshots. Types mirror the API payloads. |
+| **PostgreSQL** | Character, inventory and turn data are relational and must change together. Transactions, row locks and CHECK constraints guard against partial or impossible states. JSONB holds the few free-form structures. |
+
+### Schema
+
+Source of truth: `backend/app/models.py`; migration: `backend/alembic/versions/`.
+`Session`, `Character` and `InventoryItem` from the brief map to the first, third and
+fourth tables.
+
+```sql
+CREATE TABLE sessions (                         -- "Session"
+  id           uuid PRIMARY KEY,
+  title        varchar(80)  NOT NULL,
+  join_code    varchar(12)  NOT NULL UNIQUE,
+  provider_id  varchar(40)  NOT NULL,           -- current DM model, switchable
+  model_id     varchar(200) NOT NULL,
+  encounter    jsonb        NOT NULL,
+  version      integer      NOT NULL,           -- bumps on every change
+  created_at   timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE players (
+  id           uuid PRIMARY KEY,
+  session_id   uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  display_name varchar(40) NOT NULL,
+  token_hash   varchar(64) NOT NULL UNIQUE,     -- only the SHA-256 is stored
+  is_host      boolean     NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE characters (                       -- "Character"
+  id                 uuid PRIMARY KEY,
+  session_id         uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  player_id          uuid NOT NULL UNIQUE REFERENCES players ON DELETE CASCADE,
+  name               varchar(40) NOT NULL,
+  class_name         varchar(20) NOT NULL,
+  level              integer NOT NULL CHECK (level BETWEEN 1 AND 5),
+  abilities          jsonb   NOT NULL,
+  max_hp             integer NOT NULL CHECK (max_hp >= 1),
+  hp                 integer NOT NULL CHECK (hp BETWEEN 0 AND max_hp),
+  temp_hp            integer NOT NULL CHECK (temp_hp >= 0),
+  armor_class        integer NOT NULL,
+  hit_dice_remaining integer NOT NULL CHECK (hit_dice_remaining BETWEEN 0 AND level),
+  spell_slots        jsonb   NOT NULL,          -- {"1": {"max": 2, "used": 0}}
+  conditions         jsonb   NOT NULL,
+  death_successes    integer NOT NULL CHECK (death_successes BETWEEN 0 AND 3),
+  death_failures     integer NOT NULL CHECK (death_failures BETWEEN 0 AND 3),
+  race               varchar(30) NOT NULL,
+  subrace            varchar(30) NOT NULL,
+  subclass           varchar(30) NOT NULL,
+  background         varchar(30) NOT NULL,
+  alignment          varchar(30) NOT NULL,
+  skills             jsonb   NOT NULL,
+  languages          jsonb   NOT NULL,
+  masteries          jsonb   NOT NULL,
+  spells             jsonb   NOT NULL,
+  gold_cp            integer NOT NULL CHECK (gold_cp >= 0),
+  -- migration 0002 also adds sessions.rest and players.ability_rolls (both jsonb)
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE inventory_items (                  -- "InventoryItem"
+  id           uuid PRIMARY KEY,
+  character_id uuid NOT NULL REFERENCES characters ON DELETE CASCADE,
+  name         varchar(80) NOT NULL,
+  quantity     integer NOT NULL CHECK (quantity >= 1),
+  item_type    varchar(20) NOT NULL,
+  properties   jsonb   NOT NULL,
+  position     integer NOT NULL
+);
+
+CREATE TABLE turns (
+  id               uuid PRIMARY KEY,
+  session_id       uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  character_id     uuid NOT NULL REFERENCES characters ON DELETE CASCADE,
+  sequence         integer NOT NULL,
+  client_action_id varchar(64) NOT NULL,        -- idempotency key
+  action_text      text  NOT NULL,
+  intent           jsonb NOT NULL,
+  log              jsonb NOT NULL,              -- dice and state changes
+  narrative        text  NOT NULL,
+  notices          jsonb NOT NULL,
+  provider_id      varchar(40)  NOT NULL,
+  model_id         varchar(200) NOT NULL,
+  created_at       timestamptz  NOT NULL DEFAULT now(),
+  UNIQUE (session_id, client_action_id),
+  UNIQUE (session_id, sequence)
+);
+```
+
+### API contract
+
+All routes except health, rules, new and join require `Authorization: Bearer <token>`.
+Interactive reference: `/api/docs`.
+
+| Method and path | Purpose |
+|---|---|
+| **`POST /api/session/new`** | Create a game (host computer only by default) |
+| `POST /api/session/join` | Join by code |
+| `GET /api/session/{id}` | Full snapshot |
+| `PATCH /api/session/{id}/model` | Host switches the DM model |
+| `DELETE /api/session/{id}/players/{player}` | Host removes a player: token revoked, socket closed with 4403, join code replaced (`players.removed_at`) |
+| `GET /api/models` | Providers and their live model lists |
+| `GET /api/rules` | Classes, skills, spells, monsters |
+| `POST /api/dice/roll` | Free roll |
+| `POST /api/character` | Create your character |
+| **`GET /api/character/{id}`** | Current character state |
+| `GET`, `POST /api/character/rolls` | See or roll ability score sets (at most three) |
+| `POST /api/session/{id}/rest`, `DELETE` | Propose or call off a party rest |
+| `PUT /api/session/{id}/rest/plan` | Choose sleep or a watch; the night plays when all are ready |
+| `POST /api/session/{id}/rest/start` | Host starts without waiting |
+
+There is deliberately no endpoint that edits a character. Abilities come from server
+rolls at creation, and everything afterwards changes through turns and rests.
+`POST /api/character` accepts only choices (race, subrace, class, subclass, level,
+background, alignment, skills, languages, masteries, spells, purchases) plus
+`roll_set` and `assignment`, which maps each ability to one rolled number.
+| **`POST /api/action/submit_turn`** | Submit an action to the DM |
+| `WS /api/ws/session/{id}` | Server push |
+
+**`POST /api/session/new`** returns `201` (the player list is abbreviated):
+
+```json
+// request
+{ "title": "The Sunken Crypt", "player_name": "Mira" }
+// response
+{ "token": "…", "player_id": "uuid",
+  "state": { "version": 1,
+             "session": { "id": "uuid", "title": "The Sunken Crypt", "join_code": "A4RR8LNY",
+                          "provider_id": "lmstudio", "model_id": "google/gemma-4-e4b" },
+             "players": ["…"], "characters": [],
+             "encounter": { "enemies": [], "spawned": 0 }, "turns": [] } }
+```
+
+**`GET /api/character/{id}`** (abbreviated):
+
+```json
+{ "id": "uuid", "name": "Elowen", "class_name": "wizard", "level": 1,
+  "abilities": { "str": 8, "dex": 14, "con": 13, "int": 16, "wis": 12, "cha": 10 },
+  "modifiers": { "str": -1, "dex": 2, "con": 1, "int": 3, "wis": 1, "cha": 0 },
+  "hp": 7, "max_hp": 7, "temp_hp": 0, "armor_class": 12, "status": "ok",
+  "spell_slots": { "1": { "max": 2, "used": 0 } },
+  "items": [ { "id": "uuid", "name": "Quarterstaff", "quantity": 1, "item_type": "weapon",
+               "properties": { "damage": "1d6", "ability": "str" } } ] }
+```
+
+**`POST /api/action/submit_turn`** (abbreviated):
+
+```json
+// request
+{ "session_id": "uuid", "character_id": "uuid", "client_action_id": "9f2c4e1ab07d",
+  "action_text": "I loose a bolt of fire at the goblin.",
+  "intent": { "type": "cast", "spell": "fire_bolt", "slot_level": 0, "target_id": "goblin-1" } }
+// response
+{ "narrative": "Flame leaps from your fingers…",
+  "turn": { "sequence": 4,
+            "log": ["Elowen casts Fire Bolt", "d20 [14] +5 = 19 vs AC 15, hits. …"],
+            "provider_id": "mock", "model_id": "scripted", "notices": [] },
+  "character": { "…": "full sheet" },
+  "encounter": { "enemies": ["…"] },
+  "version": 9, "duplicate": false }
+```
+
+Intent types: `free`, `check`, `attack`, `cast`, `use_item`, `death_save`.
+
+| Status | Meaning |
+|---|---|
+| 401 / 403 / 404 | Bad token, not yours, not found |
+| 409 | Conflict (full game, resting in combat, reused action id) |
+| 422 | Invalid input or against the rules; the model is not called |
+| 429 | Too many queued actions in this game |
+| 502 | Model failure; nothing changed; body has `retryable` |
+
+---
+
+## Phase II: Single-player core
+
+### Rules utilities
+
+```python
+# backend/app/rules/character.py
+def calculate_modifier(stat_name: str, score: int) -> int:
+    """Ability modifier for a score: floor((score - 10) / 2)."""
+    if stat_name not in ABILITIES:
+        raise RuleError(f"Unknown ability: {stat_name}")
+    if not MIN_SCORE <= score <= MAX_SCORE:
+        raise RuleError(f"{stat_name} must be between {MIN_SCORE} and {MAX_SCORE}")
+    return (score - 10) // 2
+```
+
+The brief's signature `calculateModifier(statValue, score)` is ambiguous. It is read as
+*which statistic* plus *its score*.
+
+`roll_dice(notation)` (`backend/app/rules/dice.py`) accepts expressions such as `2d6+3`
+or `1d20-1+1d4`, and returns the integer `total`, every die per term, the flat modifier
+and a readable `breakdown` (`2d6 [4, 5] + 3 = 12`). Dice count, sides and length are
+bounded, and the random source is injectable for tests.
+
+### Character Sheet view
+
+`frontend/src/components/CharacterSheet.tsx` is a functional component that renders the
+server's sheet. It departs from the brief's "input fields for manual stat adjustments":
+the product owner ruled that players must not edit stats, so it has no controls.
+
+```javascript
+export function CharacterSheet({ character: c, rules }) {
+  return ABILITIES.map((ability) => (
+    <div key={ability}>
+      <strong>{signed(c.modifiers[ability])}</strong>
+      <span>{c.abilities[ability]}</span>
+    </div>
+  ));  // condensed
+}
+```
+
+### Character creation
+
+`rules/creation.py` validates every choice. Content: 12 classes with two subclasses each,
+10 races each with at least two subraces, 10 backgrounds, weapon mastery, spells to
+level 3, and a 50 gp starting shop. Each background grants an origin feat
+(`rules/origins.py`); choices the feat needs are validated with the rest. Migration 0003
+adds `characters.feat_spells`, `feat_ability` and `feat_cast_used`.
+
+---
+
+## Phase III: State management and AI integration
+
+### GameTurnManager
+
+`backend/app/game/turn_manager.py` is the only writer of game state.
+
+```text
+submit_turn(player, character_id, client_action_id, action_text, intent):
+  WAIT for this session's queue slot
+  load session, characters, encounter, recent history
+  require character belongs to player
+  IF client_action_id already committed: return the stored result
+  scratch := deep copy of state
+  scratch.resolve_intent(intent)          # server rolls dice, spends slots/items
+  broadcast turn_started
+  outcome := send_prompt_to_dm(context, action_text)
+                                          # model may call validated tools on scratch
+  ON FAILURE: broadcast turn_failed; discard scratch   # nothing was saved
+  BEGIN
+     lock session row FOR UPDATE; require version unchanged
+     write characters, inventory, encounter; append turn; version += 1
+  COMMIT
+  broadcast new snapshot, then turn_finished
+  RETURN narrative + character sheet + encounter
+```
+
+The database holds no lock while the model is thinking. Exclusivity comes from the
+session queue; the version check is the backstop.
+
+### LLM integration
+
+```python
+# backend/app/game/dm.py (condensed)
+async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
+    conversation = context.provider.start(
+        context.model, SYSTEM_PROMPT, build_prompt(context, action), TOOL_SPECS)
+    for round_number in range(MAX_ROUNDS):
+        allow_tools = round_number < MAX_ROUNDS - 1
+        step = await conversation.step(allow_tools)
+        ...  # collect narration and notices
+        if not step.tool_calls or not allow_tools:
+            break
+        conversation.add_tool_results(
+            [execute_tool(context.turn, call) for call in step.tool_calls])
+```
+
+**System prompts state the rules**, for example:
+
+> If the player uses magic, the spell must be one their class knows and must spend a
+> slot of a sufficient level; cast_spell calculates damage from class, level and slot.
+
+A prompt is guidance, not enforcement. Enforcement is in code (`game/engine.py`):
+
+| Rule | Enforced by |
+|---|---|
+| Spell known to the class, slot available | `cast` |
+| One player action per turn | `_use_action` |
+| Each enemy attacks at most once per turn | `enemy_attack` |
+| Bounded hazard and healing rolls; one DM heal per character | `_bounded_roll`, `dm_heal` |
+| Limited item grants | `grant_item` |
+| A rejected call changes nothing | `atomically` |
+
+Player text is fenced in its own prompt section with angle brackets neutralised. A player
+can still try to persuade the model; the damage is limited to what the tools allow.
+
+**Tools:** `ability_check`, `player_attack`, `cast_spell`, `use_item`, `spawn_enemy`,
+`enemy_attack`, `damage_character`, `heal_character`, `damage_enemy`, `grant_item`,
+`remove_item`, `set_condition`.
+
+### Dynamic model switching
+
+`llm/base.py` defines `Provider` and `Conversation`. Three adapters implement them:
+
+| Adapter | Notes |
+|---|---|
+| `anthropic_provider.py` | Official SDK, strict tool schemas, stop-reason checks, typed errors, server-side refusal fallback on supporting models |
+| `openai_compat.py` | LM Studio, Ollama, OpenRouter, OpenAI; strips inline reasoning; degrades to narration if tools are unsupported |
+| `mock.py` | Deterministic, offline |
+
+Model lists are fetched live. The choice is stored on the session and read at the start of
+each turn. History is kept as provider-neutral text, so a switch needs no migration.
+Keys stay on the server.
+
+### State change logic
+
+```python
+# backend/app/rules/character.py
+def heal_character(self, hp_amount: int) -> int:
+    if hp_amount < 0:
+        raise RuleError("Healing amount cannot be negative")
+    if self.status == "dead":
+        raise RuleError(f"{self.name} is dead; ordinary healing has no effect")
+    before = self.hp
+    self.hp = min(self.max_hp, self.hp + hp_amount)     # never above maximum
+    if before == 0 and self.hp > 0:                      # waking up
+        self.death_successes = self.death_failures = 0
+        self.set_condition("unconscious", False)
+    return self.hp - before
+```
+
+| Operation | Effect |
+|---|---|
+| `spend_hit_die` | Rolls the class die + Constitution modifier, consumes one die, heals through `heal_character` |
+| `short_rest(n)` | Spends up to `n` hit dice, stopping at full HP |
+| `long_rest` | Full HP, all spell slots, regains `max(1, level // 2)` hit dice, clears death saves |
+
+### Rests as story events
+
+`game/rest.py` plays a rest as a turn. The party plans it (sleep or a watch for each
+member); then, on a scratch copy:
+
+```text
+require no living enemies and nobody dying
+FOR each watch shift (3 for a long rest, 1 for a short one):
+   IF d20 <= threshold: monsters arrive
+       watchers roll Perception (trancing elves roll with disadvantage)
+       IF nobody hears them: attackers strike sleepers with advantage
+       the rest is interrupted; no benefits; STOP
+apply short_rest / long_rest to everyone; stable characters wake with 1 HP
+```
+
+The DM then narrates the result. If the model fails, nothing is saved. Any ordinary turn
+cancels a decision still being made.
+
+### Leaving a fight, prompt economy and logging
+
+Flee, surrender and negotiate (`game/encounter.py`) are party proposals made through the
+same `/rest` routes and resolved by the engine before the DM speaks.
+
+Such events are sent with `NARRATOR_PROMPT`, no tools and no earlier replies. A reply
+that repeats history or omits attackers is retried once, then replaced by the engine's
+account. Measured on an eight-turn-history sample with a local Llama 3 8B: an event
+turn fell from 8,682 to 672 prompt tokens and an ordinary turn from 8,767 to 4,374.
+
+`request_log.py` records changing requests as JSON lines with secrets redacted.
+
+### Initiative
+
+`game/combat.py` keeps `{order, current, round}` inside the encounter. A turn is refused
+(409) unless it belongs to the acting character. Declared actions end the turn before the
+DM speaks, so one narration covers the monsters' replies; described actions are played
+out by the DM first and the monsters' results are appended. A failed model call leaves
+the turn where it was. `POST /api/session/{id}/combat/skip` lets the host move on.
+Suggestions are rate limited per player and per game in memory (`ProposalLimiter`).
+
+Joining, rolling, creating a character, switching model and removing a player change no
+state a running turn owns, so they bypass the session queue and are applied at once.
+Loading a session drops departed characters and moves the turn to someone able to take
+it; a commit does the same for players removed while the model was thinking. Each player
+may have at most three requests waiting. Migration 0005 lets a dead character be retired
+(`characters.retired_at`) and replaced.
+
+`game/ledger.py` reconciles narration with state: after a played action, the provider's
+`read_json` asks which sentences moved money or items, and verified entries go through
+the same limited engine operations as the DM's tools.
+
+`game/loot.py` resolves searches (a narrated event) and moves loot from the shared pile
+(`sessions.loot`, migration 0007) into inventories: `POST /api/session/{id}/loot/search`
+and `/loot/take`. Candidates come from the reference data (a creature's listed armor and
+weapons, gear, magic items) and each passes a per-rarity chance. The engine's
+`grant_item` and `change_gold` move story hand-outs out of the pile, so narration cannot
+duplicate loot.
+
+Reference data (`app/var/srd`, read through `rules/srd.py`) supplies monsters
+(`rules/monsters.py`), extra spells, equipment and item descriptions (`rules/items.py`).
+It is loaded into memory, not the database, so no migration is involved. The DM prompt
+names only a few creatures suited to the party's level (plus a few words about those
+present), and descriptions go to the browser but never to the model.
+`rules/reference.py` renders every data file for the in-game rulebook
+(`GET /api/reference`, `GET /api/reference/{section}/{key}`), and a test fails if a
+file goes unread.
+
+`rules/progression.py` holds XP thresholds and level advancement; the engine awards XP the
+moment a monster falls. `POST /api/character/level-up` takes the new spell choices
+(migration 0006 adds `characters.xp`).
+
+---
+
+## Phase IV: Multiplayer
+
+### Why REST alone is insufficient
+
+With request/response only, a player learns of another's damage or of the DM's reply only
+by polling: slow, wasteful, and prone to showing different players different states. A
+**WebSocket** per player lets the server push each change as it commits, show that a turn
+is in progress, and track presence.
+
+Commands remain REST (`submit_turn` and friends) so there is one validated, authenticated,
+idempotent write path with ordinary status codes. WebSockets carry state outward.
+
+### Synchronisation
+
+```python
+# backend/app/game/session_actor.py (condensed)
+class SessionCoordinator:
+    @asynccontextmanager
+    async def slot(self, session_id):
+        lane = self._lanes.setdefault(session_id, _Lane())
+        if lane.pending >= MAX_PENDING_PER_SESSION:
+            raise QueueFull
+        lane.pending += 1
+        try:
+            async with lane.lock:      # FIFO: this is the per-session queue
+                yield
+        finally:
+            ...                        # release the lane when idle
+```
+
+| Concern | Mechanism |
+|---|---|
+| Ordering | Turns **and** manual edits share the session's FIFO queue; sessions run independently |
+| Atomicity | One transaction per change; a failed turn writes nothing |
+| Lost updates | Row lock, plus a `version` check when a turn commits |
+| Retries | `client_action_id` is unique per session |
+| Missed or late messages | State messages carry a **full snapshot** with its `version`; clients ignore older ones, and a reconnect receives a fresh one |
+| Slow consumers | Bounded per-socket buffer; overflow closes the socket and the client resynchronises |
+| Authorization | Token sent as the first socket message (never in the URL); players change only their own character |
+
+Event types: `snapshot`, `presence`, `turn_started`, `turn_finished`, `turn_failed`, `pong`.
+
+### Client event handling
+
+```javascript
+// frontend/src/useGameSocket.ts (condensed)
+useEffect(() => {
+  const connect = () => {
+    socket = new WebSocket(url);
+    socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token }));
+    socket.onmessage = (e) => dispatch(JSON.parse(e.data));   // server data only
+    socket.onclose = (e) => {
+      if (e.code !== 4401) retry = setTimeout(connect, backoff);  // exponential backoff
+    };
+  };
+  connect();
+  return () => { disposed = true; socket.close(); };
+}, [sessionId, token]);
+
+// reducer: apply a snapshot only if it is not older than the current one
+if (state.snapshot && action.state.version < state.snapshot.version) return state;
+```
+
+There are no optimistic updates: the screen shows only what the server has committed.
+
+---
+
+## Risks and scaling
+
+| Risk or limit | Current handling | Next step |
+|---|---|---|
+| Small local models skip tools (observed: describing an enemy without spawning it) | Declared actions resolve without the model; the prompt orders tools first; invalid calls are rejected | Use a stronger model; add a host control to spawn enemies |
+| Model latency (about 8-15 s per turn observed on a small local model) | Turn-in-progress indicator; other sessions unaffected | Stream narration |
+| One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
+| Trusted-network security model | Hashed bearer tokens, local-only game creation, input validation | Accounts, TLS and rate limiting before any public exposure |
+| Snapshot size grows with party and history | Capped at 50 turns and 6 players | Send deltas |
+| Rules coverage | 12 classes, levels 1-5, simplified features, narrated utility spells | Movement, reactions, concentration, levelling, fuller class features |
+| Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
+
+## Verification
+
+Backend tests cover rules, provider adapters, the DM loop, and API and WebSocket behaviour
+against real PostgreSQL (rollback on model failure, ownership, idempotency, concurrent
+turns, migration/model parity). Frontend tests cover the socket hook, the character sheet
+and action retries. The Claude adapter is tested with a stubbed client, and its request
+shape was checked against the SDK through a mocked transport; it has **not** been
+exercised against the live API.

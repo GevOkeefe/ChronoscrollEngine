@@ -1,0 +1,123 @@
+"""Resting is an event in the story: time passes, someone may keep watch, and
+something may come out of the dark. The engine decides what happens; the DM tells it.
+"""
+
+from app.game import combat
+from app.game.engine import RestProposal, TurnContext
+from app.rules.character import Character, RuleError
+
+WATCH_DC = 12
+# Per watch shift, a d20 roll at or below this brings an encounter.
+ENCOUNTER_ON = {"long": 3, "short": 2}
+SHIFTS = {"long": 3, "short": 1}
+SHIFT_NAMES = ("first watch", "second watch", "third watch")
+NIGHT_PROWLERS = ("wolf", "goblin", "bandit", "skeleton", "orc")
+MAX_ATTACKERS = 4
+
+
+def activities(kind: str) -> list[str]:
+    return ["sleep", *(f"watch_{n}" for n in range(1, SHIFTS[kind] + 1))]
+
+
+def participants(turn: TurnContext) -> list[Character]:
+    return [c for c in turn.state.characters.values() if c.status != "dead"]
+
+
+def check_can_rest(turn: TurnContext) -> None:
+    if turn.living_enemies():
+        raise RuleError("You cannot rest while enemies are present")
+    dying = [c.name for c in turn.state.characters.values() if c.status == "dying"]
+    if dying:
+        raise RuleError(f"{', '.join(dying)} must be stabilised or healed first")
+
+
+def _spawn_attackers(turn: TurnContext, resting: list[Character]) -> None:
+    level = max(c.level for c in resting)
+    pool = NIGHT_PROWLERS if level >= 3 else NIGHT_PROWLERS[:4]
+    monster = pool[turn.die(len(pool)) - 1]
+    count = min(MAX_ATTACKERS, (len(resting) + 1) // 2 + (1 if level >= 3 else 0))
+    for _ in range(count):
+        turn.spawn_enemy(monster)
+
+
+def _raise_alarm(turn: TurnContext, watchers: list[Character], trancers: list[Character]) -> bool:
+    """Watchers listen normally; a trancing elf is only half aware."""
+    alerted = False
+    for character, advantage in (
+        *((c, "none") for c in watchers), *((c, "disadvantage") for c in trancers)
+    ):
+        bonus = character.proficiency_bonus if character.feat == "alert" else 0
+        roll = character.check("perception", advantage, turn.rng, bonus=bonus)
+        heard = roll.total >= WATCH_DC
+        turn.record(
+            f"{character.name} perception vs DC {WATCH_DC}: {roll.breakdown}, "
+            f"{'hears them coming' if heard else 'notices nothing'}"
+        )
+        alerted = alerted or heard
+    return alerted
+
+
+def _hit_dice(proposal: RestProposal, character: Character) -> int:
+    plan = proposal.plans.get(character.id)
+    return min(plan.hit_dice if plan else 0, character.hit_dice_remaining)
+
+
+def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
+    """Play the rest out on the scratch state. Returns False if it was interrupted."""
+    check_can_rest(turn)
+    kind = proposal.kind
+    resting = participants(turn)
+    if not resting:
+        raise RuleError("There is nobody left to rest")
+
+    def activity(character: Character) -> str:
+        plan = proposal.plans.get(character.id)
+        chosen = plan.activity if plan else "sleep"
+        # Someone at 0 HP is unconscious and cannot stand guard.
+        return chosen if character.hp > 0 and chosen in activities(kind) else "sleep"
+
+    turn.record(f"The party begins a {kind} rest")
+    for shift in range(1, SHIFTS[kind] + 1):
+        watchers = [c for c in resting if activity(c) == f"watch_{shift}"]
+        names = ", ".join(c.name for c in watchers) or "nobody"
+        label = SHIFT_NAMES[shift - 1] if kind == "long" else "watch"
+        turn.record(f"{label.capitalize()}: {names} on guard")
+        if turn.die(20) > ENCOUNTER_ON[kind]:
+            continue
+
+        _spawn_attackers(turn, resting)
+        sleepers = [c for c in resting if c not in watchers]
+        trancers = [c for c in sleepers if c.race == "elf" and c.hp > 0]
+        surprised: set[str] = set()
+        if _raise_alarm(turn, watchers, trancers):
+            turn.record("The alarm is raised and the party is on its feet before the attack")
+        else:
+            turn.record("The attackers take the party by surprise")
+            surprised = {c.id for c in sleepers or resting}
+        if kind == "long" and shift > 1:
+            # Rules: an interrupted long rest of an hour or more still counts as short.
+            turn.record(
+                "The long rest is interrupted; the hours already slept count as a short rest"
+            )
+            for character in resting:
+                if character.hp > 0:
+                    for line in character.short_rest(_hit_dice(proposal, character), turn.rng):
+                        turn.record(line)
+        else:
+            turn.record(f"The {kind} rest is interrupted; no one gains its benefits")
+        # Surprise means disadvantage on initiative; faster monsters strike first.
+        combat.sync(turn, surprised)
+        return False
+
+    for character in resting:
+        if character.hp == 0:
+            character.heal_character(1)
+            turn.record(f"{character.name} comes round with 1 HP")
+        if kind == "long":
+            lines = character.long_rest()
+        else:
+            lines = character.short_rest(_hit_dice(proposal, character), turn.rng)
+        for line in lines:
+            turn.record(line)
+    turn.record("The rest passes without further trouble")
+    return True
