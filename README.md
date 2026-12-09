@@ -56,6 +56,13 @@ are blocked for ten minutes. The app is served over plain HTTP, so on a local ne
 password can be read by someone watching the traffic: use one you use nowhere else, and
 do not expose the app to the internet without HTTPS.
 
+**Network trust:** the API believes the `X-Real-IP` header, which the bundled nginx
+always overwrites, and listens only on `127.0.0.1`. That header decides who may start games
+and who is rate-limited. If you run the API without nginx or behind another proxy, make that
+proxy set it and never let clients reach port 8000 directly. The database also ships with a
+well-known default password (`chronoscroll-local`) and listens on loopback only; set
+`POSTGRES_PASSWORD` before the first start if other people use the computer.
+
 **An account does not protect against losing the database** (for example
 `docker compose down -v`). To copy it:
 `docker compose exec -T db pg_dump -U chronoscroll -d chronoscroll > backup.sql`

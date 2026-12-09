@@ -10,29 +10,28 @@ row FOR UPDATE and refuses to write if its version moved.
 """
 
 import asyncio
-import hashlib
-import math
 import secrets
-import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.game import abilities, combat, companions, prose, repository
+from app.game.common import (  # noqa: F401 (re-exported for callers)
+    AuthPlayer, GameError, ProposalLimiter, hash_token,
+)
 from app.game.dm import (
-    HISTORY_TURNS, DMContext, DMOutcome, HistoryEntry, execute_tool, send_prompt_to_dm,
+    HISTORY_TURNS, DMContext, DMOutcome, HistoryEntry, send_prompt_to_dm,
 )
-from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import (
-    Encounter, GameState, Intent, RestPlan, RestProposal, TurnContext,
+    Encounter, GameState, Intent, TurnContext,
 )
+from app.game.human_dm import HumanDmMixin
 from app.game.loot import SEARCH_EVERY, search, take
-from app.game.rest import activities, check_can_rest, participants, resolve_night
+from app.game.party_events import PartyEventsMixin
 from app.game.session_actor import Hub, SessionCoordinator
-from app.llm.base import LLMError, ProviderRegistry, ToolCall
+from app.llm.base import LLMError, ProviderRegistry
 from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character, RuleError
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
@@ -42,30 +41,9 @@ from app.rules.progression import level_up
 MAX_PLAYERS = 6
 JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 JOIN_CODE_LENGTH = 8
-MAX_PER_WINDOW = 5  # suggestions per player in ten minutes
 TABLE_SUGGESTIONS = 12  # and per game
-WINDOW_SECONDS = 600
 CHAT_PER_WINDOW = 15  # messages per player
 CHAT_WINDOW_SECONDS = 20
-
-
-class GameError(Exception):
-    def __init__(self, message: str, status: int = 422):
-        super().__init__(message)
-        self.status = status
-
-
-@dataclass(frozen=True)
-class AuthPlayer:
-    id: str
-    session_id: str
-    display_name: str
-    is_host: bool
-
-
-def hash_token(token: str) -> str:
-    # surrogatepass: a malformed token must simply fail to match, not raise.
-    return hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _new_join_code() -> str:
@@ -75,40 +53,7 @@ def _new_join_code() -> str:
 Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 
-class ProposalLimiter:
-    """Stops a player spamming the table with suggestions (single process, in memory)."""
-
-    def __init__(
-        self, cooldown: float, clock: Callable[[], float] = time.monotonic,
-        max_per_window: int = MAX_PER_WINDOW, window: float = WINDOW_SECONDS,
-        complaint: str = "You are suggesting things too often",
-    ):
-        self.window = window
-        self.complaint = complaint
-        self.max_per_window = max_per_window
-        self.cooldown = cooldown
-        self._clock = clock
-        self._made: dict[str, list[float]] = {}
-
-    def check(self, player_id: str) -> None:
-        now = self._clock()
-        recent = [t for t in self._made.get(player_id, []) if now - t < self.window]
-        self._made[player_id] = recent
-        if not self.cooldown:  # limits switched off
-            return
-        wait = 0.0
-        if recent:
-            wait = recent[-1] + self.cooldown - now
-        if len(recent) >= self.max_per_window:
-            wait = max(wait, recent[0] + self.window - now)
-        if wait > 0:
-            raise GameError(f"{self.complaint}. Try again in {math.ceil(wait)} s.", 429)
-
-    def record(self, player_id: str) -> None:
-        self._made.setdefault(player_id, []).append(self._clock())
-
-
-class GameTurnManager:
+class GameTurnManager(PartyEventsMixin, HumanDmMixin):
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -516,162 +461,6 @@ class GameTurnManager:
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
-    # --- resting ----------------------------------------------------------
-
-    async def propose_rest(self, player: AuthPlayer, kind: str, approach: str = "") -> dict:
-        """Propose a party decision: a rest, or a way out of the current fight."""
-
-        async def change(db, session, state: GameState) -> None:
-            character = self._own_character(player, state)
-            if state.rest:
-                raise GameError("The party is already deciding something", 409)
-            turn = TurnContext(state, character.id)
-            if kind in ENCOUNTER_KINDS:
-                if conscious(turn):
-                    if character.hp == 0:
-                        raise GameError("Someone who is conscious must decide that", 409)
-                    self._require_turn(turn, character.id)
-                check_can_leave(turn, kind, approach)
-            else:
-                check_can_rest(turn)
-            self._suggestions.check(player.id)
-            self._table_suggestions.check(player.session_id)
-            state.rest = RestProposal(kind=kind, proposed_by=character.id, approach=approach)
-
-        snapshot = await self._mutate(player.session_id, change, owner=player.id)
-        self._suggestions.record(player.id)
-        self._table_suggestions.record(player.session_id)
-        return snapshot
-
-    async def skip_turn(self, player: AuthPlayer, character_id: str) -> dict:
-        """The host moves combat past a player who is not answering."""
-        self._require_host(player)
-        async with self._coordinator.slot(player.session_id, player.id):
-            async with self._sessions() as db:
-                session = await db.get_one(SessionRow, player.session_id)
-                state = await repository.load_state(db, session)
-            active = state.encounter.active_id
-            if active not in state.characters:
-                raise GameError("There is no player's turn to skip", 409)
-            if active != character_id:
-                raise GameError("That turn is already over", 409)
-            turn = TurnContext(state, active, self._rng)
-            name = turn.actor.name
-            # The rules still require a death saving throw from the dying.
-            if turn.actor.status == "dying":
-                turn.record(turn.actor.death_save(self._rng))
-            else:
-                turn.record(f"{name}'s turn is skipped")
-            if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
-                combat.end_turn(turn)
-            turn.state.rest = None
-            turn.action_used = True
-            await self._narrate_and_commit(
-                session, turn, client_action_id=f"event-{new_id()}",
-                action_text=f"{name} hesitates.", intent={"type": "skip"},
-                scene=f"{name} hesitates and the fight moves on.",
-            )
-            return await self.snapshot(session.id)
-
-    async def cancel_rest(self, player: AuthPlayer) -> dict:
-        async def change(db, session, state: GameState) -> None:
-            if not state.rest:
-                raise GameError("The party is not deciding anything", 409)
-            if not player.is_host:
-                if self._own_character(player, state).id != state.rest.proposed_by:
-                    raise GameError("Only the proposer or the host can call it off", 403)
-            state.rest = None
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def ready_for_rest(
-        self, player: AuthPlayer, activity: str, hit_dice: int
-    ) -> dict:
-        """Agree to the proposal (for a rest, with your plan for the night).
-
-        It plays out once everyone who can take part is ready.
-        """
-        async with self._coordinator.slot(player.session_id, player.id):
-            session, state = await self._load_for_rest(player.session_id)
-            character = self._own_character(player, state)
-            turn = TurnContext(state, character.id)
-            if state.rest.kind in ENCOUNTER_KINDS:
-                needed = conscious(turn) or participants(turn)
-            else:
-                if activity not in activities(state.rest.kind):
-                    raise RuleError(f"A {state.rest.kind} rest has no such watch")
-                if hit_dice > character.hit_dice_remaining:
-                    raise RuleError(f"Only {character.hit_dice_remaining} hit dice remaining")
-                needed = participants(turn)
-            state.rest.plans[character.id] = RestPlan(
-                activity=activity, hit_dice=hit_dice, ready=True
-            )
-            waiting = [
-                c for c in needed
-                if not (c.id in state.rest.plans and state.rest.plans[c.id].ready)
-            ]
-            if waiting:
-                await self._commit(session, state)
-                return await self._publish_snapshot(player.session_id)
-            return await self._play_proposal(session, state, character.id)
-
-    async def start_rest(self, player: AuthPlayer) -> dict:
-        """The host goes ahead without waiting; absent players sleep or go along."""
-        self._require_host(player)
-        async with self._coordinator.slot(player.session_id, player.id):
-            session, state = await self._load_for_rest(player.session_id)
-            # A host whose character has died can still move the party on.
-            able = sorted(
-                (c for c in state.characters.values() if c.status != "dead"),
-                key=lambda c: c.player_id != player.id,
-            )
-            if not able:
-                raise GameError("Nobody in the party can act", 409)
-            return await self._play_proposal(session, state, able[0].id)
-
-    async def _load_for_rest(self, session_id: str) -> tuple[SessionRow, GameState]:
-        async with self._sessions() as db:
-            session = await db.get_one(SessionRow, session_id)
-            state = await repository.load_state(db, session)
-        if not state.rest:
-            raise GameError("The party is not deciding anything", 409)
-        return session, state
-
-    async def _play_proposal(
-        self, session: SessionRow, state: GameState, actor_id: str
-    ) -> dict:
-        """The engine resolves the event; the DM only narrates it."""
-        turn = TurnContext(state, actor_id, self._rng)
-        proposal = turn.state.rest
-        kind = proposal.kind
-        if kind in ENCOUNTER_KINDS:
-            ended = resolve_departure(turn, proposal)
-            # A failed attempt costs the proposer their turn.
-            if not ended and combat.active_id(turn) == proposal.proposed_by:
-                combat.end_turn(turn)
-            action = {
-                "flee": "The party tries to flee.",
-                "surrender": "The party surrenders.",
-                "negotiate": "The party tries to talk its way out of the fight.",
-            }[kind]
-            scene = f"{action} {'It works.' if ended else 'It fails and the fight goes on.'}"
-            intent = {"type": "encounter", "choice": kind}
-        else:
-            completed = resolve_night(turn, proposal)
-            action = f"The party settles down for a {kind} rest."
-            scene = (
-                f"The party completes a {kind} rest." if completed
-                else f"The {kind} rest is shattered by an attack."
-            )
-            intent = {"type": "rest", "rest": kind}
-        turn.state.rest = None
-        turn.action_used = True
-        await self._narrate_and_commit(
-            session, turn, client_action_id=f"event-{new_id()}", action_text=action,
-            intent=intent, scene=scene,
-        )
-        return await self.snapshot(session.id)
-
     async def set_model(self, player: AuthPlayer, provider_id: str, model_id: str) -> dict:
         """Switch the DM's model. Takes effect from the next turn."""
         self._require_host(player)
@@ -683,155 +472,6 @@ class GameTurnManager:
             session.provider_id = provider_id
             session.model_id = model_id
         return await self._publish_snapshot(player.session_id)
-
-    # --- a human Dungeon Master -------------------------------------------
-
-    async def set_dm(
-        self, player: AuthPlayer, dm_player_id: str | None, auto_monsters: bool
-    ) -> dict:
-        """Hand the game to a person, or back to the AI.
-
-        The host decides who; the Dungeon Master may also change how monsters attack.
-        """
-
-        async def change(db, session, state: GameState) -> None:
-            own_setting = session.dm_player_id == player.id == dm_player_id
-            if not own_setting:
-                self._require_host(player)
-            dm = None
-            if dm_player_id:
-                dm = await db.get(PlayerRow, dm_player_id)
-                if dm is None or dm.session_id != session.id or dm.removed_at:
-                    raise GameError("No such player in this game", 404)
-            session.dm_player_id = dm.id if dm else None
-            encounter = state.encounter
-            encounter.manual = bool(dm) and not auto_monsters
-            if not state.characters:
-                return
-            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
-            if not dm and scratch.state.encounter.awaiting:
-                combat.end_turn(scratch)  # nobody is left to answer that action
-            combat.resume(scratch)
-            await self._keep(db, session, state, scratch, dm)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def dm_narrate(
-        self, player: AuthPlayer, text: str, turn_id: str | None, end_turn: bool
-    ) -> dict:
-        """The Dungeon Master writes: in answer to an action, or on their own."""
-
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
-            row = None
-            if turn_id:
-                row = await db.get(TurnRow, turn_id)
-                if row is None or row.session_id != session.id:
-                    raise GameError("No such action", 404)
-                if row.narrative:
-                    raise GameError("That action has already been answered", 409)
-            log: list[str] = []
-            if end_turn and state.encounter.awaiting and state.characters:
-                scratch = TurnContext(state, state.encounter.awaiting, self._rng)
-                combat.end_turn(scratch)
-                scratch.end_if_won()
-                self._adopt(state, scratch.state)
-                log = scratch.log
-            told = "\n\n".join(filter(None, [text, prose.tell(log)]))
-            if row is None:
-                await self._add_dm_entry(db, session, dm, log, told)
-            else:
-                row.narrative, row.log = told, [*row.log, *log]
-                row.model_id = dm.display_name
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def dm_act(self, player: AuthPlayer, tool: str, args: dict) -> dict:
-        """The Dungeon Master uses the same tools as the AI, without its limits."""
-
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
-            if not state.characters:
-                raise GameError("Nobody has made a character yet", 409)
-            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
-            scratch.human_dm = True
-            result = execute_tool(scratch, ToolCall("dm", tool, args))
-            if result.is_error:
-                raise GameError(result.content)
-            combat.sync(scratch)  # a fight may have begun, grown or finished
-            scratch.end_if_won()
-            await self._keep(db, session, state, scratch, dm)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def dm_monster(
-        self, player: AuthPlayer, enemy_id: str, action: str, target_id: str
-    ) -> dict:
-        """Play the turn of the monster that is up."""
-
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
-            enemy = next(
-                (e for e in state.encounter.enemies if e.id == enemy_id and e.hp > 0), None
-            )
-            if enemy is None or not state.characters or state.encounter.active_id != enemy_id:
-                raise GameError("It is not that creature's turn", 409)
-            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
-            scratch.human_dm = True
-            targets = [c.id for c in state.characters.values() if c.hp > 0]
-            targets += [c.id for c in state.companions]
-            if action == "hold" or action == "auto" and not targets:
-                scratch.record(f"{enemy.name} holds back")
-            else:
-                chosen = target_id
-                if action == "auto":
-                    chosen = targets[scratch.die(len(targets)) - 1]
-                if chosen not in targets:
-                    raise GameError("Choose someone who is still standing")
-                scratch.enemy_turn(enemy_id, chosen)
-            combat.end_turn(scratch)
-            scratch.end_if_won()
-            await self._keep(db, session, state, scratch, dm)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    @staticmethod
-    async def _require_dm(
-        db: AsyncSession, session: SessionRow, player: AuthPlayer
-    ) -> PlayerRow:
-        if session.dm_player_id != player.id:
-            raise GameError("Only the Dungeon Master can do that", 403)
-        return await db.get_one(PlayerRow, player.id)
-
-    @staticmethod
-    def _adopt(state: GameState, scratch: GameState) -> None:
-        """Take over the results worked out on a scratch copy."""
-        for name in GameState.model_fields:
-            setattr(state, name, getattr(scratch, name))
-
-    async def _keep(
-        self, db: AsyncSession, session: SessionRow, state: GameState,
-        scratch: TurnContext, dm: PlayerRow | None,
-    ) -> None:
-        """Save what happened on the scratch copy and tell it in the story."""
-        self._adopt(state, scratch.state)
-        if scratch.log:
-            await self._add_dm_entry(db, session, dm, scratch.log, prose.tell(scratch.log))
-
-    @staticmethod
-    async def _add_dm_entry(
-        db: AsyncSession, session: SessionRow, dm: PlayerRow | None,
-        log: list[str], narrative: str,
-    ) -> None:
-        last = await db.scalar(
-            select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id)
-        )
-        db.add(TurnRow(
-            id=new_id(), session_id=session.id, character_id=None,
-            client_action_id=f"dm-{new_id()}", action_text="", intent={"type": "dm"},
-            log=list(log), narrative=narrative, notices=[], provider_id="human",
-            model_id=dm.display_name if dm else "the game", sequence=(last or 0) + 1,
-        ))
 
     # --- the turn ---------------------------------------------------------
 

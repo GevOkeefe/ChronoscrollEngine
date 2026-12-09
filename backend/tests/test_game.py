@@ -421,6 +421,17 @@ def test_suggestions_are_rate_limited(database_url, fake):
         assert propose(guest).status_code == 201  # limits are per player
 
 
+def test_a_limiter_forgets_keys_whose_attempts_have_expired():
+    now = [0.0]
+    limiter = ProposalLimiter(10, clock=lambda: now[0], window=600)
+    for key in ("a", "b", "c"):
+        limiter.record(key)
+    now[0] = 601
+    for key in ("a", "b", "c"):
+        limiter.check(key)
+    assert limiter._made == {}
+
+
 def test_the_limit_also_caps_a_burst_of_suggestions():
     now = [0.0]
     limiter = ProposalLimiter(10, clock=lambda: now[0])

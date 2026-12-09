@@ -1,0 +1,167 @@
+"""Party decisions played as story events: rests, fleeing, surrendering, skipping a turn."""
+
+from app.game import combat, repository
+from app.game.common import AuthPlayer, GameError
+from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
+from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
+from app.game.rest import activities, check_can_rest, participants, resolve_night
+from app.models import SessionRow, new_id
+from app.rules.character import RuleError
+
+
+class PartyEventsMixin:
+    """Methods of GameTurnManager. They rely on its helpers (_mutate, _commit, ...)."""
+
+    async def propose_rest(self, player: AuthPlayer, kind: str, approach: str = "") -> dict:
+        """Propose a party decision: a rest, or a way out of the current fight."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if state.rest:
+                raise GameError("The party is already deciding something", 409)
+            turn = TurnContext(state, character.id)
+            if kind in ENCOUNTER_KINDS:
+                if conscious(turn):
+                    if character.hp == 0:
+                        raise GameError("Someone who is conscious must decide that", 409)
+                    self._require_turn(turn, character.id)
+                check_can_leave(turn, kind, approach)
+            else:
+                check_can_rest(turn)
+            self._suggestions.check(player.id)
+            self._table_suggestions.check(player.session_id)
+            state.rest = RestProposal(kind=kind, proposed_by=character.id, approach=approach)
+
+        snapshot = await self._mutate(player.session_id, change, owner=player.id)
+        self._suggestions.record(player.id)
+        self._table_suggestions.record(player.session_id)
+        return snapshot
+
+    async def skip_turn(self, player: AuthPlayer, character_id: str) -> dict:
+        """The host moves combat past a player who is not answering."""
+        self._require_host(player)
+        async with self._coordinator.slot(player.session_id, player.id):
+            async with self._sessions() as db:
+                session = await db.get_one(SessionRow, player.session_id)
+                state = await repository.load_state(db, session)
+            active = state.encounter.active_id
+            if active not in state.characters:
+                raise GameError("There is no player's turn to skip", 409)
+            if active != character_id:
+                raise GameError("That turn is already over", 409)
+            turn = TurnContext(state, active, self._rng)
+            name = turn.actor.name
+            # The rules still require a death saving throw from the dying.
+            if turn.actor.status == "dying":
+                turn.record(turn.actor.death_save(self._rng))
+            else:
+                turn.record(f"{name}'s turn is skipped")
+            if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
+                combat.end_turn(turn)
+            turn.state.rest = None
+            turn.action_used = True
+            await self._narrate_and_commit(
+                session, turn, client_action_id=f"event-{new_id()}",
+                action_text=f"{name} hesitates.", intent={"type": "skip"},
+                scene=f"{name} hesitates and the fight moves on.",
+            )
+            return await self.snapshot(session.id)
+
+    async def cancel_rest(self, player: AuthPlayer) -> dict:
+        async def change(db, session, state: GameState) -> None:
+            if not state.rest:
+                raise GameError("The party is not deciding anything", 409)
+            if not player.is_host:
+                if self._own_character(player, state).id != state.rest.proposed_by:
+                    raise GameError("Only the proposer or the host can call it off", 403)
+            state.rest = None
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def ready_for_rest(
+        self, player: AuthPlayer, activity: str, hit_dice: int
+    ) -> dict:
+        """Agree to the proposal (for a rest, with your plan for the night).
+
+        It plays out once everyone who can take part is ready.
+        """
+        async with self._coordinator.slot(player.session_id, player.id):
+            session, state = await self._load_for_rest(player.session_id)
+            character = self._own_character(player, state)
+            turn = TurnContext(state, character.id)
+            if state.rest.kind in ENCOUNTER_KINDS:
+                needed = conscious(turn) or participants(turn)
+            else:
+                if activity not in activities(state.rest.kind):
+                    raise RuleError(f"A {state.rest.kind} rest has no such watch")
+                if hit_dice > character.hit_dice_remaining:
+                    raise RuleError(f"Only {character.hit_dice_remaining} hit dice remaining")
+                needed = participants(turn)
+            state.rest.plans[character.id] = RestPlan(
+                activity=activity, hit_dice=hit_dice, ready=True
+            )
+            waiting = [
+                c for c in needed
+                if not (c.id in state.rest.plans and state.rest.plans[c.id].ready)
+            ]
+            if waiting:
+                await self._commit(session, state)
+                return await self._publish_snapshot(player.session_id)
+            return await self._play_proposal(session, state, character.id)
+
+    async def start_rest(self, player: AuthPlayer) -> dict:
+        """The host goes ahead without waiting; absent players sleep or go along."""
+        self._require_host(player)
+        async with self._coordinator.slot(player.session_id, player.id):
+            session, state = await self._load_for_rest(player.session_id)
+            # A host whose character has died can still move the party on.
+            able = sorted(
+                (c for c in state.characters.values() if c.status != "dead"),
+                key=lambda c: c.player_id != player.id,
+            )
+            if not able:
+                raise GameError("Nobody in the party can act", 409)
+            return await self._play_proposal(session, state, able[0].id)
+
+    async def _load_for_rest(self, session_id: str) -> tuple[SessionRow, GameState]:
+        async with self._sessions() as db:
+            session = await db.get_one(SessionRow, session_id)
+            state = await repository.load_state(db, session)
+        if not state.rest:
+            raise GameError("The party is not deciding anything", 409)
+        return session, state
+
+    async def _play_proposal(
+        self, session: SessionRow, state: GameState, actor_id: str
+    ) -> dict:
+        """The engine resolves the event; the DM only narrates it."""
+        turn = TurnContext(state, actor_id, self._rng)
+        proposal = turn.state.rest
+        kind = proposal.kind
+        if kind in ENCOUNTER_KINDS:
+            ended = resolve_departure(turn, proposal)
+            # A failed attempt costs the proposer their turn.
+            if not ended and combat.active_id(turn) == proposal.proposed_by:
+                combat.end_turn(turn)
+            action = {
+                "flee": "The party tries to flee.",
+                "surrender": "The party surrenders.",
+                "negotiate": "The party tries to talk its way out of the fight.",
+            }[kind]
+            scene = f"{action} {'It works.' if ended else 'It fails and the fight goes on.'}"
+            intent = {"type": "encounter", "choice": kind}
+        else:
+            completed = resolve_night(turn, proposal)
+            action = f"The party settles down for a {kind} rest."
+            scene = (
+                f"The party completes a {kind} rest." if completed
+                else f"The {kind} rest is shattered by an attack."
+            )
+            intent = {"type": "rest", "rest": kind}
+        turn.state.rest = None
+        turn.action_used = True
+        await self._narrate_and_commit(
+            session, turn, client_action_id=f"event-{new_id()}", action_text=action,
+            intent=intent, scene=scene,
+        )
+        return await self.snapshot(session.id)

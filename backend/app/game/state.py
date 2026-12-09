@@ -1,0 +1,195 @@
+"""The data a game turn works on: limits, the encounter, companions and the game state."""
+
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.rules import items
+from app.rules.character import Character, RuleError
+from app.rules.dice import Advantage
+from app.rules.monsters import ALL_MONSTERS
+
+MAX_GOLD_CHANGE = 100
+MAX_DM_GOLD_CHANGE = 100_000
+UNARMED = "unarmed"
+MAX_LIVING_ENEMIES = 8
+MAX_LISTED_ENEMIES = 16
+MAX_EFFECT_ROLL = 120
+MAX_GRANTS_PER_TURN = 3
+MAX_GRANT_QUANTITY = 10
+INCAPACITATING = {"incapacitated", "stunned"}
+# Conditions that give disadvantage on attack rolls and on ability checks.
+HINDERS_ATTACKS = {"blinded", "frightened", "poisoned", "prone", "restrained"}
+HINDERS_CHECKS = {"frightened", "poisoned"}
+MAX_ITEM_REMOVALS = 3
+# How much enemy experience value each character of a level adds to what a fight may hold.
+ENEMY_XP_PER_LEVEL = {1: 100, 2: 200, 3: 400, 4: 500, 5: 750}
+# These bring a creature into play, so they are cast from the Companions panel.
+SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
+GROUP_DC = 12  # for a group check a player declares; the DM sets its own
+CLAIM_MEMORY = 4  # counts down as each action starts: covers the next three
+ONLY_FROM_SEARCH = "Loot is found only with Search for loot"
+NOT_THERE = "Nothing like that has been established, so nothing changes hands"
+LOOTING = re.compile(r"\b(loot|search|scaveng|rummag|ransack|pillag|plunder)\w*", re.I)
+SHOPPING = re.compile(r"\b(buy|bought|pay|paid|purchas|sell|sold|trad|barter|reward)\w*", re.I)
+MAX_CONDITION_CHANGES = 3
+_PRINTABLE = r"^[^\x00-\x1f\x7f]*$"
+
+
+class Enemy(BaseModel):
+    id: str
+    monster: str
+    name: str
+    armor_class: int
+    hp: int
+    max_hp: int
+    breath_spent: bool = False  # its breath weapon has been used
+    turned: bool = False  # loses its next turn
+    sapped: bool = False  # disadvantage on its next attack
+    prone: bool = False  # attacks against it have advantage
+    vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
+
+
+def _combine(*modes: Advantage) -> Advantage:
+    """Advantage and disadvantage cancel each other out."""
+    up, down = "advantage" in modes, "disadvantage" in modes
+    if up == down:
+        return "none"
+    return "advantage" if up else "disadvantage"
+
+
+class Combatant(BaseModel):
+    id: str
+    side: Literal["party", "enemy"]
+    initiative: int
+
+
+class Encounter(BaseModel):
+    enemies: list[Enemy] = Field(default_factory=list)
+    spawned: int = 0
+    order: list[Combatant] = Field(default_factory=list)  # empty outside combat
+    current: int = 0
+    round: int = 0
+    manual: bool = False  # a human DM plays the monsters' turns
+    # Whose described action in a fight the human DM has yet to answer.
+    awaiting: str | None = None
+    bonus_used: bool = False  # by whoever's turn it is
+    extra_actions: int = 0  # from Action Surge
+
+    @property
+    def active_id(self) -> str | None:
+        if 0 <= self.current < len(self.order):
+            return self.order[self.current].id
+        return None
+
+
+class RestPlan(BaseModel):
+    activity: str = "sleep"  # sleep | watch_1 | watch_2 | watch_3
+    hit_dice: int = 0
+    ready: bool = False
+
+
+class RestProposal(BaseModel):
+    """A decision the whole party agrees on: a rest, or a way out of a fight."""
+
+    kind: Literal["short", "long", "flee", "surrender", "negotiate"]
+    proposed_by: str  # character id
+    plans: dict[str, RestPlan] = Field(default_factory=dict)
+    approach: str = ""  # the skill used to negotiate
+
+
+class Remains(BaseModel):
+    """A fallen monster nobody has searched yet."""
+
+    monster: str
+    name: str
+
+
+class LootItem(BaseModel):
+    id: str
+    name: str
+    quantity: int
+    item_type: str
+    properties: dict = Field(default_factory=dict)
+
+
+class Loot(BaseModel):
+    """What the party has found but not taken, and what is still to be searched."""
+
+    remains: list[Remains] = Field(default_factory=list)
+    items: list[LootItem] = Field(default_factory=list)
+    gold_cp: int = 0
+    # Story actions since the area was last searched; starts ready.
+    since_search: int = 5
+    # Loot just collected (item names, or "gold"), with the actions left during which
+    # the story may not hand the same thing out again.
+    claimed: dict[str, int] = Field(default_factory=dict)
+
+    def claim(self, what: str) -> None:
+        self.claimed = {**self.claimed, what.lower(): CLAIM_MEMORY}
+
+    def age_claims(self) -> None:
+        self.claimed = {k: v - 1 for k, v in self.claimed.items() if v > 1}
+
+
+class Command(BaseModel):
+    """What an owner told a companion to do when their turn ends."""
+
+    action: Literal["attack", "help", "hold"]
+    target_id: str = ""
+
+
+class Companion(BaseModel):
+    """A familiar, steed, summoned creature or ally that belongs to a character."""
+
+    id: str
+    owner_id: str
+    monster: str
+    name: str
+    kind: Literal["familiar", "steed", "undead", "conjured", "ally"]
+    hp: int
+    max_hp: int
+    command: Command | None = None  # None: it acts as it sees fit
+
+    @property
+    def can_attack(self) -> bool:
+        # A familiar cannot attack; some creatures have nothing to attack with.
+        return self.kind != "familiar" and bool(ALL_MONSTERS[self.monster].attacks)
+
+    @property
+    def armor_class(self) -> int:
+        return ALL_MONSTERS[self.monster].armor_class
+
+
+class GameState(BaseModel):
+    companions: list[Companion] = Field(default_factory=list)
+    characters: dict[str, Character] = Field(default_factory=dict)
+    encounter: Encounter = Field(default_factory=Encounter)
+    rest: RestProposal | None = None
+    loot: Loot = Field(default_factory=Loot)
+
+
+class Intent(BaseModel):
+    """What the player declared. Everything except "free" is resolved before the DM speaks."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal[
+        "free", "check", "attack", "cast", "use_item", "death_save", "pass"
+    ] = "free"
+    skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
+    save: bool = False
+    group: bool = False  # the whole party attempts the check together
+    # Players do not choose advantage: the rules and the DM decide it.
+    target_id: str | None = Field(default=None, max_length=60, pattern=_PRINTABLE)
+    item: str | None = Field(default=None, max_length=80, pattern=_PRINTABLE)
+    spell: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
+    slot_level: int = Field(default=0, ge=0, le=9)
+    smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
+
+
+def _required(value: str | None, label: str) -> str:
+    if not value:
+        raise RuleError(f"This action needs a {label}")
+    return value
