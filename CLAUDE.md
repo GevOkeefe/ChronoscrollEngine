@@ -1,80 +1,94 @@
 # CLAUDE.md
 
-## 🎯 Role Definition & Goal Setting
-**Act as an Elite Full-Stack Software Architect specializing in scalable game development.** Your task is to generate a comprehensive, multi-phase system design and initial code scaffold for a complex interactive TTRPG Companion App. You must deliver the output in the format of a professional **`CLAUDE.md`** blueprint.
+Guidance for working in this repository.
 
-**Technology Stack Mandate:**
-*   **Frontend (Client):** React (JavaScript/TypeScript)
-*   **Backend (API & Game Logic):** Python (Framework: FastAPI)
-*   **Database:** PostgreSQL (Recommended for structured character data and reliable transactions).
+## Project
 
-## 📜 Project Overview: The Chronoscroll Engine
-The application will be a robust, single-player D&D companion that features dynamic state management, an integrated AI Dungeon Master, and is architected to scale into multiplayer mode.
+**Chronoscroll Engine**: a D&D companion with an AI Dungeon Master, playable alone or by up to six
+players. Stack: React 19 + TypeScript (Vite) / FastAPI + SQLAlchemy async / PostgreSQL 16.
+Docs: `README.md` (player-facing behaviour, accounts, class abilities, companions, loot) and
+`docs/BLUEPRINT.md` (architecture write-up for a technical manager; the original brief was
+phases I-IV: data model and API, single-player core, state/AI engine, multiplayer). When code and
+BLUEPRINT disagree, the code is right; update the doc if you change what it describes.
 
----
+## Core principles
 
-## 📚 Phase I: Architecture & Data Modeling (Mandatory Blueprint)
-***(This section must be the first deliverable and set the entire technical foundation.)***
+1. **The server owns all dice, arithmetic and state.** The model only narrates and calls tools.
+   Dice are rolled only in `rules/dice.py`. Declared actions (checks, attacks, spells, items) are
+   resolved by the engine before the model is asked, so behaviour is the same with every model.
+2. **`GameTurnManager` (`game/turn_manager.py`) is the single point of truth** for every change to
+   game state. Routes validate and authorize, then delegate to it; they do not mutate state.
+3. **No endpoint edits a character.** Abilities come from server rolls at creation; afterwards HP,
+   items and gold change only through turns, rests, the ledger and the human DM's toolbox.
+4. **Validate model output.** Tool arguments are checked and rejected when invalid; `referee.py`
+   and `ledger.py` guard against invented items, creatures and money. Never trust model text.
+5. **Game rules are 2014 SRD data in `backend/app/var/srd`** (plus a little 2024 equipment), levels
+   1-5. For any mechanics question, check https://www.dndbeyond.com (the user's instruction) and keep
+   simplifications documented in the README.
 
-**Task:** Propose the complete technical stack implementation plan and data structure mapping.
+## Layout
 
-**Deliverables for Phase I:**
+```
+backend/app/
+  main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
+  models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-0011 migrations
+  game/                 turn_manager (orchestration), engine (deterministic resolution), dm (AI prompt,
+                        tools, model loop), combat, abilities, companions, encounter, rest, loot,
+                        ledger, referee, prose, repository (rows <-> state), session_actor (per-session
+                        ordering + event fan-out)
+  rules/                pure rules: dice, character, creation, data, origins, spells, equipment, items,
+                        monsters, progression, resources, sheet, reference, catalog, srd
+  llm/                  base (provider interface + registry), anthropic_provider, openai_compat
+                        (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
+  accounts.py, accounts_cli.py, request_log.py
+backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
+frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
+                        CharacterSheet, Adventure, Chat, Companions, LootPanel, DmPanel, LevelUp,
+                        Reference, Account, Sidebar, Notifications); vitest + Testing Library
+```
 
-1.  **Tech Stack Justification:** Detail why FastAPI, React, and PostgreSQL are the optimal choices for this specific application (e.g., Python's strong library support for LLM integration; React's component-based UI for complex sheets).
-2.  **Database Schema (`PostgreSQL`):** Create a detailed SQL schema definition or a comprehensive JSON model outlining three key tables/models: `Character`, `Session`, and `InventoryItem`. This must show relationships (Foreign Keys) to ensure data integrity when saving progress.
-3.  **API Contract Definition:** Define the primary RESTful endpoints for the backend. Provide examples of request bodies and expected responses.
+## Commands
 
-    *   `POST /api/session/new`: Creates a new game session.
-    *   `GET /api/character/{id}`: Retrieves current character state.
-    *   `POST /api/action/submit_turn`: The core endpoint for submitting player actions to the DM. (Crucial)
+```bash
+cp .env.example .env                        # optional; every value is optional
+docker compose up -d --build                # app at http://localhost:8080 (Linux only: host networking)
+docker compose logs -f api
+docker compose down                         # keep saved games;  down -v  DELETES them
 
----
+docker compose run --rm --build tests       # backend tests (profile "test", uses db service)
+cd frontend && npm test                     # vitest
+cd frontend && npm run typecheck            # tsc --noEmit
+cd frontend && npm run build                # typecheck + vite build
+cd frontend && npm run dev                  # proxies /api (and ws) to 127.0.0.1:8000
 
-## ✨ Phase II: Minimum Viable Product (MVP) - Single Player Core
-***(Focus on Character Sheet creation and basic utility functions.)***
+docker compose exec api python -m app.accounts_cli USERNAME   # reset a password
+```
 
-**Task:** Scaffold the initial code components for character setup and foundational logic using the mandated stack.
+The API container runs `alembic upgrade head` on start. Schema change = new migration in
+`backend/alembic/versions/` **and** matching `models.py`; a test checks migration/model parity.
 
-**Deliverables for Phase II:**
+## Architecture constraints
 
-1.  **Python Backend Logic (`fastapi`):**
-    *   Write a function/class method: `calculate_modifier(statValue, score)`.
-    *   Write the core utility function: `roll_dice(notation: str)` (e.g., "2d6+3"). This must return an integer result and a detailed breakdown of the roll calculation.
-2.  **React Frontend Component (`JSX`):**
-    *   Provide the functional component structure for the **Character Sheet View**. This component must display the core stats retrieved from the API and include input fields for manual stat adjustments (though these are saved via backend calls).
+- **One API worker only.** Turn ordering locks and WebSocket rooms live in process memory
+  (`session_actor.py`). Scaling out needs Redis or Postgres advisory locks + `LISTEN/NOTIFY` first.
+- **REST carries commands, the WebSocket carries state.** The socket is push-only (clients just
+  authenticate and ping). The client updates its UI only from server snapshots, which carry a
+  per-session `version`. Turns are idempotent via `client_action_id`.
+- **Auth:** per-seat bearer token (`Authorization: Bearer`, only its SHA-256 is stored); optional
+  account token in `X-Account-Token` (scrypt hashes, 90-day logins). Game creation is limited to the
+  host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP: trusted networks only.
+- **The DM can be switched live** between AI (any provider/model) and a human (host or a player);
+  while a human is DM the AI is never called and the server still rolls declared actions.
+- **Party chat never reaches the DM** and its text stays out of the logs.
+- **Prompt economy:** narration carries no dice or hit points; numbers live in the dice log.
 
----
+## Conventions
 
-## 🧠 Phase III: State Management & AI Integration Engine
-***(This is the core complexity. The game state, rules, and narrative interact here.)***
-
-**Task:** Design the central logic that handles all character actions, resource consumption, and communication with the DM LLM.
-
-**Deliverables for Phase III:**
-
-1.  **The `GameTurnManager` (Python Class):** This module must be the single point of truth for state changes. Provide pseudocode demonstrating its workflow:
-    *   Input: Player Action Text + Current Character State.
-    *   Process: Call utility checks $\rightarrow$ Update Temp State $\rightarrow$ Send Prompt to DM $\rightarrow$ Receive Response/Outcome.
-    *   Output: Final updated Character Sheet JSON payload and Narrative text.
-2.  **LLM Integration Strategy:** Write the Python code stub for a function `send_prompt_to_dm(context, action)` that handles the API call. Crucially, this must show how **System Prompts** are used to enforce D&D rules (e.g., "You are an unbiased Dungeon Master. If the player uses magic, you must calculate the damage based on their class and slot count.").
-3.  **State Change Logic:** Provide a detailed method stub for `heal_character(hpAmount)` that handles both simple HP adjustments *and* complex logic like tracking remaining hit dice or resource regeneration after a long rest (e.g., "Healing must not exceed maximum potential HP").
-
----
-
-## 🌐 Phase IV: Scaling to Multiplayer Architecture
-***(How the system evolves from single-user state machine to real-time multi-user experience.)***
-
-**Task:** Redesign the communication layer for concurrency and shared state.
-
-**Deliverables for Phase IV:**
-
-1.  **Architecture Shift:** Explain why simple REST API calls are insufficient and mandate the use of **WebSockets**.
-2.  **State Synchronization Logic (Python/FastAPI):** Outline the server-side logic required to handle incoming player actions from multiple clients simultaneously, ensuring that state changes (HP loss, item usage) are atomic and ordered correctly before calling the DM engine.
-3.  **Client Event Handling (React Hooks/JavaScript):** Show the React implementation concept (`useEffect` hook or similar mechanism) on the client side responsible for listening to WebSocket events and updating the local UI state *only* when validated by the server.
-
----
-
-## ✅ Final Instructions & Quality Control
-1.  Use clear, professional markdown formatting (headers, lists).
-2.  Every code segment must be placed within the appropriate language block (`python`, `javascript`).
-3.  Maintain a consistently "Architectural Blueprint" tone—assume I am a technical manager reading this for feasibility assessment.
+- Python: type hints, async SQLAlchemy, Pydantic for all inbound data; rules code stays pure and
+  testable with an injected RNG (`ScriptedRng` in `tests/conftest.py`).
+- Frontend: TypeScript types mirror API payloads; the character sheet is read-only.
+- Add or adjust tests with every behaviour change (`tests/test_*.py`, `*.test.ts(x)`).
+- Anthropic adapter is tested with a stubbed client only; it has not been run against the live API.
+- Markdown docs: clear headers and lists; code in fenced blocks with a language tag.
+- Commits: one short line naming the features or fixes included (see `git log`).
+- Never commit `.env` (ignored); `.env.example` documents every setting.
