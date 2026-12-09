@@ -70,6 +70,7 @@ export interface Character {
   subrace?: string;
   subclass?: string;
   alignment?: string;
+  gender?: string;
   languages?: string[];
   background_label: string;
   alignment_label: string;

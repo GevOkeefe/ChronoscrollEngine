@@ -145,6 +145,7 @@ class CharacterRow(Base):
     subclass: Mapped[str] = mapped_column(String(30))
     background: Mapped[str] = mapped_column(String(30))
     alignment: Mapped[str] = mapped_column(String(30))
+    gender: Mapped[str] = mapped_column(String(20), default="", server_default="")
     skills: Mapped[list] = mapped_column(JSONB)
     languages: Mapped[list] = mapped_column(JSONB)
     masteries: Mapped[list] = mapped_column(JSONB)

@@ -27,7 +27,7 @@ SNAPSHOT_MESSAGES = 100
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "armor_class",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
-    "subrace", "subclass", "background", "alignment", "skills", "languages", "masteries",
+    "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
     "resources_used", "effects",
 )
@@ -47,17 +47,23 @@ def to_character(row: CharacterRow) -> Character:
     )
 
 
-async def _character_rows(db: AsyncSession, session_id: str) -> list[CharacterRow]:
-    """Characters still in the party; those of removed players are left untouched."""
+async def _character_rows(db: AsyncSession, session: SessionRow) -> list[CharacterRow]:
+    """Characters still in the party; those of removed players are left untouched.
+
+    A person running the game sits out of the party: their character is kept, but
+    takes no part in turns, loot or rests until the AI is Dungeon Master again.
+    """
     query = (
         select(CharacterRow)
         .join(PlayerRow, PlayerRow.id == CharacterRow.player_id)
         .where(
-            CharacterRow.session_id == session_id, PlayerRow.removed_at.is_(None),
+            CharacterRow.session_id == session.id, PlayerRow.removed_at.is_(None),
             CharacterRow.retired_at.is_(None),
         )
         .order_by(CharacterRow.created_at, CharacterRow.id)
     )
+    if session.dm_player_id:
+        query = query.where(CharacterRow.player_id != session.dm_player_id)
     return list((await db.scalars(query)).all())
 
 
@@ -71,7 +77,7 @@ async def character_names(db: AsyncSession, session_id: str) -> dict[str, str]:
 
 
 async def load_state(db: AsyncSession, session: SessionRow) -> GameState:
-    rows = await _character_rows(db, session.id)
+    rows = await _character_rows(db, session)
     state = GameState(
         characters={row.id: to_character(row) for row in rows},
         encounter=Encounter.model_validate(session.encounter),
@@ -97,6 +103,15 @@ def tidy(state: GameState) -> None:
             state.rest.plans = {
                 k: v for k, v in state.rest.plans.items() if k in state.characters
             }
+
+
+async def reseat_party(db: AsyncSession, session: SessionRow, state: GameState) -> None:
+    """After the Dungeon Master changes: seat or remove that person's character."""
+    rows = await _character_rows(db, session)
+    state.characters = {
+        row.id: state.characters.get(row.id) or to_character(row) for row in rows
+    }
+    tidy(state)
 
 
 def _apply(row: CharacterRow, character: Character) -> None:
@@ -127,7 +142,7 @@ def insert_character(db: AsyncSession, session_id: str, character: Character) ->
 
 
 async def save_state(db: AsyncSession, session: SessionRow, state: GameState) -> None:
-    rows = {row.id: row for row in await _character_rows(db, session.id)}
+    rows = {row.id: row for row in await _character_rows(db, session)}
     for character in state.characters.values():
         if character.id in rows:  # departed characters are left as they were
             _apply(rows[character.id], character)

@@ -534,8 +534,13 @@ class TurnContext(DmActionsMixin):
         actor = self.actor
         item = actor.find_item(item_ref)
         healing = item.properties.get("healing")
-        if item.item_type != "potion" or not healing:
+        if item.item_type != "potion":
             raise RuleError(f"{item.name} has no automatic effect; describe how you use it")
+        if not healing:
+            # No tracked effect: the potion is used up and the story says what it does.
+            actor.remove_item(item.id)
+            self.action_used = True
+            return self.record(f"{actor.name} uses {item.name}; its effect plays out in the story")
         target = self.character(target_id) if target_id else actor
         healed = target.heal_character(max(0, self._bounded_roll(healing).total))
         actor.remove_item(item.id)

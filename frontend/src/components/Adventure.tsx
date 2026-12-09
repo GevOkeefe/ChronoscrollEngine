@@ -96,7 +96,7 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
 
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
   const weapons = character.items.filter((i) => i.item_type === "weapon");
-  const potions = character.items.filter((i) => i.item_type === "potion" && i.properties.healing);
+  const potions = character.items.filter((i) => i.item_type === "potion");
   const spells = [...character.spells, ...character.feat_spells];
   const skills = [...Object.keys(rules.skills), ...ABILITIES];
 

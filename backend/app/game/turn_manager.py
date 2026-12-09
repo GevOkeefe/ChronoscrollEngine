@@ -236,6 +236,8 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
             row = await db.get_one(PlayerRow, player.id)
             self._require_present(row)
+            if session.dm_player_id == player.id:
+                raise GameError("The Dungeon Master sits out the party", 409)
             if await db.scalar(self._active_character(player.id)):
                 raise GameError("You already have a character in this game", 409)
             state = await repository.load_state(db, session)

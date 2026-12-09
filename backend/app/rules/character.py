@@ -4,6 +4,7 @@ These models are pure: no database, network or model calls. The turn manager
 mutates copies of them and persists the result.
 """
 
+import re
 from dataclasses import replace
 from uuid import uuid4
 
@@ -71,6 +72,7 @@ class Character(BaseModel):
     subclass: str = ""
     background: str = "soldier"
     alignment: str = "neutral"
+    gender: str = ""  # "", "female", "male" or "nonbinary"; the DM uses it for pronouns
     skills: list[str] = Field(default_factory=list)  # proficiencies
     languages: list[str] = Field(default_factory=lambda: ["common"])
     masteries: list[str] = Field(default_factory=list)  # weapon keys
@@ -309,6 +311,14 @@ class Character(BaseModel):
         for item in self.items:
             if item.id == ref or item.name.lower() == wanted:
                 return item
+        # "healing potion" for "Potion of Healing": the one item with all those words.
+        words = set(re.findall(r"[a-z0-9]+", wanted)) - {"of", "the", "a", "my"}
+        close = [
+            i for i in self.items
+            if words and words <= set(re.findall(r"[a-z0-9]+", i.name.lower()))
+        ]
+        if len(close) == 1:
+            return close[0]
         raise RuleError(f"{self.name} has no item called {ref!r}")
 
     def add_item(

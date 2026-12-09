@@ -97,7 +97,8 @@ acts next; never attack on a monster's behalf, and never act for a character who
 turn it is not.
 
 Telling the story
-- Present tense. Call characters by name, and "they" unless their gender has been stated.
+- Present tense. Call characters by name, and "they" unless their gender has been stated (a "gender" \
+field: use matching pronouns; "nonbinary" means "they").
 - Be concrete: one or two things seen, heard or smelled, not a list of moods.
 - Give people names, wants and voices. When someone speaks, quote their words.
 - Keep what is established: places, people, injuries, promises and consequences.
@@ -357,6 +358,7 @@ def _character_state(c: Character, acting: bool) -> dict:
         "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
         "race": f"{RACES[c.race].label} ({RACES[c.race].subraces[c.subrace].label})",
         "alignment": ALIGNMENTS[c.alignment],
+        **({"gender": c.gender} if c.gender else {}),
         "languages": [LANGUAGES[key] for key in c.languages],
         "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
         "conditions": c.conditions,
@@ -477,7 +479,7 @@ def tools_for(context: DMContext) -> list[ToolSpec]:
         unusable |= {"player_attack", "cast_spell", "use_item"}
     if not (actor.spells or actor.feat_spells):
         unusable.add("cast_spell")
-    if not any(i.properties.get("healing") for i in actor.items):
+    if not any(i.item_type == "potion" for i in actor.items):
         unusable.add("use_item")
     return [t for t in TOOL_SPECS if t.name not in unusable]
 

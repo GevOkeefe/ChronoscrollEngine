@@ -13,9 +13,7 @@ def _url(seat, path=""):
 
 
 def _player_id(seat):
-    return next(
-        c["player_id"] for c in seat.state()["characters"] if c["id"] == seat.character_id
-    )
+    return seat.player_id
 
 
 def _hand_over(host, to, auto=False):
@@ -221,3 +219,13 @@ def test_events_are_told_by_the_game_without_the_ai(table, fake):
     turn = found.json()["turns"][-1]
     assert turn["narrative"].startswith("Ada fighter searches for loot")
     assert "vs DC" not in turn["narrative"] and fake.prompts == []
+
+
+def test_the_dm_sits_out_the_party_and_returns_with_the_ai(client, fake):
+    host = host_game(client)
+    guest = join(client, host)
+    guest_id = _player_id(guest)
+    _hand_over(host, guest)
+    assert guest_id not in [c["player_id"] for c in host.state()["characters"]]
+    back = host.call("POST", _url(host), json={"player_id": None})
+    assert guest_id in [c["player_id"] for c in back.json()["characters"]]

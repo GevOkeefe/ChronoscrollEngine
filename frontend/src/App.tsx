@@ -202,9 +202,6 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               playerId={seat.playerId}
               disabled={offline}
             />
-            <button className="quiet" onClick={() => setMakingCharacter(true)}>
-              Also create a character
-            </button>
           </aside>
         </div>
       ) : !mine ? (

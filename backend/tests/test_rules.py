@@ -236,6 +236,30 @@ def test_potion_heals_and_is_consumed():
     assert character.find_item("Potion of Healing").quantity == 2  # original untouched
 
 
+def test_unnamed_effect_potion_is_used_up_without_healing():
+    character = hero()
+    character.take_damage(5)
+    character.add_item("Potion of Climbing", 1, "potion")
+    turn = context(character, 4)
+    turn.resolve_intent(Intent(type="use_item", item="potion of climbing"))
+    assert turn.actor.hp == character.hp
+    with pytest.raises(RuleError):
+        turn.actor.find_item("Potion of Climbing")
+
+
+def test_items_are_found_by_their_distinctive_words():
+    character = hero()
+    assert character.find_item("healing potion").name == "Potion of Healing"
+
+
+def test_staffs_are_weapons():
+    assert items.stock("Staff").item_type == "weapon"
+    staffs = [f for r in ("uncommon", "rare", "very rare", "legendary")
+              for f in items.magic_finds(r) if f.name.startswith("Staff of")]
+    assert staffs
+    assert all(f.item_type == "weapon" and f.properties.get("damage") == "1d6" for f in staffs)
+
+
 def test_dying_characters_may_only_make_death_saves():
     character = hero()
     character.take_damage(character.max_hp)

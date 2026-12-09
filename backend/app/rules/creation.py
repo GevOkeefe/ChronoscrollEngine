@@ -1,5 +1,7 @@
 """Character creation. Every choice a player makes is validated here."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.rules.character import (
@@ -41,6 +43,7 @@ class Choices(BaseModel):
     subrace: str = Field(max_length=30)
     background: str = Field(max_length=30)
     alignment: str = Field(max_length=30)
+    gender: Literal["", "female", "male", "nonbinary"] = ""
     roll_set: int = Field(ge=0, lt=MAX_ROLL_SETS)
     assignment: dict[str, int] = Field(max_length=6)  # ability -> index in the set
     skills: list[str] = Field(max_length=10)
@@ -221,6 +224,7 @@ def create_character(
         subrace=subrace.key,
         background=background.key,
         alignment=choices.alignment,
+        gender=choices.gender,
         abilities=abilities,
         skills=sorted({*granted, *class_picks, *feat_skills}),
         feat_spells=feat_spells,

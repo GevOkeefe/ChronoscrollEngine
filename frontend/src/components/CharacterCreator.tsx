@@ -77,6 +77,7 @@ export function CharacterCreator({ rules, token }: { rules: Rules; token: string
   const [level, setLevel] = useState(1);
   const [backgroundKey, setBackground] = useState("soldier");
   const [alignment, setAlignment] = useState("neutral_good");
+  const [gender, setGender] = useState("");
   const [featAbility, setFeatAbility] = useState("");
   const [rolls, setRolls] = useState<number[][]>([]);
   const [rollSet, setRollSet] = useState(0);
@@ -216,7 +217,7 @@ export function CharacterCreator({ rules, token }: { rules: Rules; token: string
       api("/character", {
         token,
         body: {
-          name, level, alignment, assignment, purchases,
+          name, level, alignment, gender, assignment, purchases,
           race: raceKey, subrace: subrace.key, class_name: classKey, subclass: subclass.key,
           background: backgroundKey, roll_set: rollSet,
           skills: chosen("skills"), languages: chosen("languages"),
@@ -253,6 +254,13 @@ export function CharacterCreator({ rules, token }: { rules: Rules; token: string
         <Select
           name="Alignment" value={alignment} onChange={setAlignment}
           options={Object.entries(rules.alignments).map(([key, text]) => ({ key, label: text }))}
+        />
+        <Select
+          name="Gender" value={gender} onChange={setGender}
+          options={[
+            { key: "", label: "Not specified" }, { key: "female", label: "Female" },
+            { key: "male", label: "Male" }, { key: "nonbinary", label: "Non-binary" },
+          ]}
         />
         <label>
           Level

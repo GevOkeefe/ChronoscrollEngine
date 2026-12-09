@@ -3,7 +3,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.game import combat, prose
+from app.game import combat, prose, repository
 from app.game.common import AuthPlayer, GameError
 from app.game.dm import execute_tool
 from app.game.engine import GameState, TurnContext
@@ -32,6 +32,7 @@ class HumanDmMixin:
                 if dm is None or dm.session_id != session.id or dm.removed_at:
                     raise GameError("No such player in this game", 404)
             session.dm_player_id = dm.id if dm else None
+            await repository.reseat_party(db, session, state)
             encounter = state.encounter
             encounter.manual = bool(dm) and not auto_monsters
             if not state.characters:

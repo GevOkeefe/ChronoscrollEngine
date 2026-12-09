@@ -25,6 +25,8 @@ _ALIASES = {
     "lantern": "Lantern, hooded",
     "studded leather": "Studded Leather Armor",
 }
+# Staffs are fought with as quarterstaffs.
+STAFF = "Quarterstaff"
 
 
 def _magic() -> dict[str, dict]:
@@ -159,6 +161,8 @@ def _explained(record: dict) -> list[str]:
 def stock(name: str) -> ShopItem | None:
     """Real statistics for ordinary equipment and healing potions, or None."""
     wanted = name.strip().lower()
+    if wanted == "staff":
+        wanted = STAFF.lower()
     for item in SHOP.values():
         listed = item.name.lower()
         other = _ALIASES.get(listed, listed).lower()  # the data's name for it
@@ -224,10 +228,19 @@ def magic_finds(rarity: str) -> tuple[ShopItem, ...]:
         if record["rarity"]["name"].lower() != rarity:
             continue
         name = record["name"]
-        potion = record["equipment_category"]["index"] == "potion"
-        found.append(stock(name) if name in HEALING_POTIONS else ShopItem(
-            key_for(name), name[:MAX_NAME], "potion" if potion else "gear", 0,
-        ))
+        category = record["equipment_category"]["index"]
+        if name in HEALING_POTIONS:
+            found.append(stock(name))
+        elif category == "staff":
+            # A magic staff is still a staff: it can be swung as a quarterstaff.
+            base = stock(STAFF)
+            found.append(ShopItem(
+                key_for(name), name[:MAX_NAME], "weapon", 0, dict(base.properties),
+            ))
+        else:
+            found.append(ShopItem(
+                key_for(name), name[:MAX_NAME], "potion" if category == "potion" else "gear", 0,
+            ))
     return tuple(found)
 
 
