@@ -5,7 +5,8 @@ import json
 import anthropic
 
 from app.llm.base import (
-    JsonReply, LLMError, ModelInfo, Step, ToolCall, ToolResult, ToolSpec,
+    CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, JsonReply, LLMError, ModelInfo, Step, ToolCall,
+    ToolResult, ToolSpec,
 )
 
 PREFERRED_MODEL = "claude-opus-5-5"
@@ -39,9 +40,11 @@ def _translate(exc: anthropic.APIError) -> LLMError:
 
 
 class AnthropicConversation:
-    def __init__(self, client, model: str, system: str, user: str, tools: list[ToolSpec]):
+    def __init__(self, client, model: str, system: str, user: str, tools: list[ToolSpec],
+                 max_tokens: int = DEFAULT_REPLY_TOKENS):
         self._client = client
         self._model = model
+        self._max_tokens = max_tokens
         self._system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
         self._tools = [
             {"name": t.name, "description": t.description, "input_schema": t.schema, "strict": True}
@@ -52,7 +55,7 @@ class AnthropicConversation:
     async def step(self, allow_tools: bool = True) -> Step:
         params = {
             "model": self._model,
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": self._max_tokens,
             "system": self._system,
             "messages": self.messages,
         }
@@ -87,7 +90,7 @@ class AnthropicConversation:
         if response.stop_reason == "max_tokens":
             if calls:
                 raise LLMError("The model ran out of output tokens mid-action")
-            notice = "The narration was cut short."
+            notice = CUT_SHORT_NOTICE
         # Content goes back unchanged so thinking blocks stay valid within the turn.
         self.messages = [*self.messages, {"role": "assistant", "content": response.content}]
         usage = getattr(response, "usage", None)
@@ -108,10 +111,12 @@ class AnthropicProvider:
     id = "anthropic"
     label = "Claude (Anthropic API)"
 
-    def __init__(self, api_key: str = "", client=None):
+    def __init__(self, api_key: str = "", client=None,
+                 max_reply_tokens: int = DEFAULT_REPLY_TOKENS):
         if client is None and api_key:
             client = anthropic.AsyncAnthropic(api_key=api_key, timeout=180.0, max_retries=2)
         self._client = client
+        self._max_reply_tokens = max_reply_tokens
 
     async def list_models(self) -> list[ModelInfo]:
         if self._client is None:
@@ -128,7 +133,9 @@ class AnthropicProvider:
     def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
         if self._client is None:
             raise LLMError("Claude is not configured", retryable=False)
-        return AnthropicConversation(self._client, model, system, user, tools)
+        return AnthropicConversation(
+            self._client, model, system, user, tools, self._max_reply_tokens
+        )
 
     async def read_json(
         self, model: str, system: str, turns: list[tuple[str, str]], schema: dict

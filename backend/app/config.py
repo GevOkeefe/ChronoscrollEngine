@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -14,5 +15,8 @@ class Settings(BaseSettings):
     default_model: str = ""
     allow_remote_hosting: bool = False
     proposal_cooldown_seconds: float = 30  # between one player's suggestions
+    # Hard cap on one model step. Replies are meant to be three short paragraphs; models
+    # that "think" at length may need more (up to 16000).
+    max_reply_tokens: int = Field(default=1200, ge=200, le=16000)
     log_dir: str = ""
     log_request_bodies: bool = True

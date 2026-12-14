@@ -340,3 +340,66 @@ def test_mock_dm_plays_a_turn_offline():
     outcome = run(send_prompt_to_dm(context, "I explore the crypt"))
     assert context.turn.living_enemies() and "What do you do?" in outcome.narrative
     assert "none" not in outcome.narrative
+
+
+# --- reply length -----------------------------------------------------------
+
+def test_the_configured_reply_cap_reaches_both_providers():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return reply({"content": "The door opens."})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    capped = OpenAICompatProvider(
+        "lmstudio", "LM Studio", "http://model/v1", client=client, max_reply_tokens=640
+    )
+    run(capped.start("m", "s", "u", []).step())
+    assert seen[0]["max_tokens"] == 640
+
+    provider, calls = claude(message("end_turn", TEXT))
+    provider._max_reply_tokens = 700
+    run(provider.start("claude-haiku-5-5", "s", "u", []).step())
+    assert calls[0][1]["max_tokens"] == 700
+
+
+def test_default_reply_cap_is_far_below_the_old_one():
+    from app.llm.base import DEFAULT_REPLY_TOKENS
+    assert DEFAULT_REPLY_TOKENS <= 1500  # was 4096 / 16000
+
+
+def test_the_reply_cap_setting_is_bounded():
+    from pydantic import ValidationError
+    from app.config import Settings
+    assert Settings(database_url="x").max_reply_tokens == 1200
+    for bad in (0, 50, 100_000):
+        with pytest.raises(ValidationError):
+            Settings(database_url="x", max_reply_tokens=bad)
+
+
+def test_a_reply_cut_by_the_cap_ends_on_a_full_sentence():
+    from app.llm.base import CUT_SHORT_NOTICE
+    provider = FakeProvider()
+    provider.script = [Step(
+        text="The door groans open. A cold draught carries the smell of rot. Something mov",
+        notice=CUT_SHORT_NOTICE,
+    )]
+    outcome = run(send_prompt_to_dm(dm_context(provider), "I push the door"))
+    assert outcome.narrative == "The door groans open. A cold draught carries the smell of rot."
+
+
+def test_a_reply_that_was_not_cut_is_left_alone():
+    provider = FakeProvider()
+    provider.script = [Step(text="The door groans open. What do you do")]
+    outcome = run(send_prompt_to_dm(dm_context(provider), "I push the door"))
+    assert outcome.narrative == "The door groans open. What do you do"
+
+
+def test_trimming_keeps_closing_quotes_and_never_empties_a_reply():
+    from app.game.dm import _end_cleanly
+    quoted = 'She whispers, "Run." Then the lamp goes ou'
+    assert _end_cleanly(quoted, True) == 'She whispers, "Run."'
+    one_long_sentence = "x" * 300 + " and then it stops mid"
+    assert _end_cleanly(one_long_sentence, True) == one_long_sentence  # no sentence to fall back on
+    assert _end_cleanly("Fine.", True) == "Fine."

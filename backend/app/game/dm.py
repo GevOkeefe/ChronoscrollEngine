@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from app.game import companions, prose, referee
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.ledger import apply_story_changes
-from app.llm.base import LLMError, Provider, Step, ToolCall, ToolResult, ToolSpec
+from app.llm.base import (
+    CUT_SHORT_NOTICE, LLMError, Provider, Step, ToolCall, ToolResult, ToolSpec,
+)
 from app.rules.character import Character, RuleError
 from app.rules.data import CONDITIONS, MONSTERS, SKILLS
 from app.rules.dice import Advantage
@@ -36,7 +38,9 @@ _UNSTORABLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
 logger = logging.getLogger("chronoscroll.llm")
 # Small models sometimes continue with an invented copy of a prompt section.
 _INTERNAL = re.compile(r"^\s*(?:\*\*)?(?:DM|Dungeon Master)(?:\*\*)?:\s*| \(id [\w-]+\)")
-_LEAKED_SECTION = re.compile(r"</?(?:story_so_far|game_state|player_action|engine_results)>")
+# A sentence ends at . ! ? or an ellipsis, plus any closing quote or bracket after it.
+_SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]*]*(?=\s|$)")
+_LEAKED_SECTION =re.compile(r"</?(?:story_so_far|game_state|player_action|engine_results)>")
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
 adventure: an impartial referee and a vivid storyteller. You serve the truth of the \
@@ -523,6 +527,24 @@ def _polish(narrative: str) -> str:
     return _INTERNAL.sub("", narrative).strip()
 
 
+def _end_cleanly(text: str, cut_short: bool) -> str:
+    """Never show a reply that stops mid-sentence.
+
+    A reply is cut short when the model hit its output cap or ran past MAX_NARRATIVE;
+    it is then trimmed back to its last full sentence. A reply that was not cut is
+    left exactly as written, even if it ends without punctuation.
+    """
+    if len(text) > MAX_NARRATIVE:
+        text, cut_short = text[:MAX_NARRATIVE], True
+    if not cut_short:
+        return text
+    ends = [m.end() for m in _SENTENCE_END.finditer(text)]
+    # Keep most of the text: a very long first sentence must not shrink to nothing.
+    if ends and len(text) * 0.4 <= ends[-1] < len(text):
+        return text[:ends[-1]].rstrip()
+    return text
+
+
 def _engine_account(context: DMContext) -> str:
     return f"{context.scene} {prose.tell(context.turn.log)}\n\nWhat do you do?".strip()
 
@@ -632,7 +654,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         narrative = _engine_account(context)
         reason = f"The model {problem}" if problem else "The model gave no narration"
         notices.append(f"{reason}, so the engine's account is shown.")
-    narrative = _polish(narrative)[:MAX_NARRATIVE]
+    narrative = _end_cleanly(_polish(narrative), CUT_SHORT_NOTICE in notices)
     # Events are already fully resolved by the engine; only played actions can hand
     # things over in the telling.
     if from_model and not context.scene:

@@ -241,6 +241,11 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .notices { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.45rem 1rem 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; border: 1px solid var(--accent); border-radius: 9px; padding: 0.4rem 0.9rem; font-weight: 600; background: linear-gradient(90deg, #3a2a12, #231a10); box-shadow: 0 0 14px #e0ac4a33; }
 
+/* --- confirm dialog ---------------------------------------------------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.7); display: grid; place-items: center; padding: 1rem; }
+.modal { max-width: 26rem; border-color: var(--accent); }
+.modal .row { justify-content: flex-end; }
+
 /* --- rulebook ---------------------------------------------------------- */
 .reference { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.75); display: flex; justify-content: center; padding: 2vh 1rem; }
 .reference-box { background: var(--panel); border: 2px solid var(--accent-deep); border-radius: 12px; padding: 0.9rem; width: min(70rem, 100%); display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(12rem, 1fr) 3fr; gap: 0.5rem 1rem; box-shadow: 0 12px 40px #000c; }

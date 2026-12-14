@@ -22,15 +22,18 @@ from app.rules.dice import DiceError, RandomSource
 
 
 def build_registry(settings: Settings) -> ProviderRegistry:
-    providers = [AnthropicProvider(settings.anthropic_api_key)]
+    cap = settings.max_reply_tokens
+    providers = [AnthropicProvider(settings.anthropic_api_key, max_reply_tokens=cap)]
     if settings.lmstudio_base_url:
         providers.append(OpenAICompatProvider(
-            "lmstudio", "LM Studio (local)", settings.lmstudio_base_url
+            "lmstudio", "LM Studio (local)", settings.lmstudio_base_url,
+            max_reply_tokens=cap,
         ))
     if settings.openai_compat_base_url:
         providers.append(OpenAICompatProvider(
             "custom", settings.openai_compat_name or "OpenAI-compatible",
             settings.openai_compat_base_url, settings.openai_compat_api_key,
+            max_reply_tokens=cap,
         ))
     providers.append(MockProvider())
     return ProviderRegistry(providers)

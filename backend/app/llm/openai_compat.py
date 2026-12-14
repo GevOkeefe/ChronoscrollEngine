@@ -7,7 +7,8 @@ from uuid import uuid4
 import httpx
 
 from app.llm.base import (
-    JsonReply, LLMError, ModelInfo, Step, ToolCall, ToolResult, ToolSpec,
+    CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, JsonReply, LLMError, ModelInfo, Step, ToolCall,
+    ToolResult, ToolSpec,
 )
 
 MAX_TOKENS = 4096
@@ -61,7 +62,7 @@ class OpenAICompatConversation:
     async def _post(self, allow_tools: bool) -> dict:
         for _ in range(3):  # at most one retry per unsupported feature
             payload = {"model": self._model, "messages": self.messages,
-                       self._token_field: MAX_TOKENS, "stream": False}
+                       self._token_field: self._provider.max_reply_tokens, "stream": False}
             if self._tools:
                 payload["tools"] = self._tools
                 payload["tool_choice"] = "auto" if allow_tools else "none"
@@ -130,7 +131,7 @@ class OpenAICompatConversation:
             assistant["tool_calls"] = raw_calls
         self.messages = [*self.messages, assistant]
         cut_short = choice.get("finish_reason") == "length"
-        notice = self._notice or ("The narration was cut short." if cut_short else None)
+        notice = self._notice or (CUT_SHORT_NOTICE if cut_short else None)
         usage = data.get("usage") or {}
         return Step(text, calls, notice, int(usage.get("prompt_tokens") or 0),
                     int(usage.get("completion_tokens") or 0))
@@ -145,7 +146,9 @@ class OpenAICompatConversation:
 
 class OpenAICompatProvider:
     def __init__(self, provider_id: str, label: str, base_url: str, api_key: str = "",
-                 client: httpx.AsyncClient | None = None):
+                 client: httpx.AsyncClient | None = None,
+                 max_reply_tokens: int = DEFAULT_REPLY_TOKENS):
+        self.max_reply_tokens = max_reply_tokens
         self.id = provider_id
         self.label = label
         self._base_url = base_url.rstrip("/")

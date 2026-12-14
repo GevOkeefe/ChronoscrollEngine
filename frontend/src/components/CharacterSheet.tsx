@@ -4,6 +4,7 @@ import {
   type AbilityUse, type Character, type ClassAbility, type Note, type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
+import { useConfirm } from "./Confirm";
 
 /** A description from the rules reference, folded away until asked for. */
 export function About({ name, text }: { name: string; text?: string }) {
@@ -172,8 +173,9 @@ export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }
   onShortcut?: (shortcut: Omit<Shortcut, "n">) => void;
 }) {
   const [tab, setTab] = useState<Tab>("Stats");
-  const drop = (id: string, name: string, quantity: number) => {
-    if (window.confirm(`Throw away ${quantity} × ${name}? It is gone for good.`)) {
+  const { confirm, dialog } = useConfirm();
+  const drop = async (id: string, name: string, quantity: number) => {
+    if (await confirm(`Throw away ${quantity} × ${name}? It is gone for good.`, "Throw away")) {
       onDrop?.(id, quantity);
     }
   };
@@ -500,6 +502,7 @@ export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }
           </ul>
         </>
       ))}
+      {dialog}
     </section>
   );
 }

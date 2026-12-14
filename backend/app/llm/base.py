@@ -9,6 +9,14 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 
+# Output cap for one model step. A reply is at most three short paragraphs (about 250
+# tokens) and a tool call is smaller still, so this leaves room without letting a
+# rambling model run for thousands of tokens.
+DEFAULT_REPLY_TOKENS = 1200
+# Shown when a model stopped at its cap; the DM loop then trims the dangling fragment.
+CUT_SHORT_NOTICE = "The narration was cut short."
+
+
 class LLMError(Exception):
     def __init__(self, message: str, *, retryable: bool = True):
         super().__init__(message)

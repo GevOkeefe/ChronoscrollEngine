@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   api, label, useRequest, type Character, type Companion, type Rules, type Snapshot,
 } from "../api";
+import { useConfirm } from "./Confirm";
 
 /** The party's familiars, steeds and allies: commands, summoning and (host) new ones. */
 export function Companions({ snapshot, rules, token, character, isHost, disabled, onLookUp }: {
@@ -14,6 +15,7 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
   onLookUp?: (monster: string) => void;
 }) {
   const { busy, error, run } = useRequest();
+  const { confirm, dialog } = useConfirm();
   const [pick, setPick] = useState<Record<string, string>>({});
   const base = `/session/${snapshot.session.id}/companions`;
   const off = disabled || busy;
@@ -94,8 +96,8 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
                 )}
                 {(mine || isHost) && (
                   <button className="quiet" aria-label={`Dismiss ${c.name}`} disabled={off}
-                    onClick={() => {
-                      if (!window.confirm(`Dismiss ${c.name}?`)) return;
+                    onClick={async () => {
+                      if (!(await confirm(`Dismiss ${c.name}?`, "Dismiss"))) return;
                       run(() => api(`${base}/${c.id}`, { token, method: "DELETE" }));
                     }}>
                     Dismiss
@@ -143,6 +145,7 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
         </details>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {dialog}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { api, useRequest } from "../api";
 
 export interface Lookup {
@@ -72,6 +72,29 @@ export function Reference({ start, onClose }: { start: Lookup; onClose: () => vo
   const [search, setSearch] = useState("");
   const [page, setPage] = useState<{ name: string; text: string } | null>(null);
   const { error, run } = useRequest();
+  const dialog = useRef<HTMLDivElement>(null);
+
+  // Focus moves into the rulebook while it is open and returns to what opened it.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    dialog.current?.querySelector<HTMLElement>("input[type=search]")?.focus();
+    return () => before?.focus?.();
+  }, []);
+  const keepFocusInside = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), input, select, [tabindex]:not([tabindex='-1'])",
+    ) ?? []);
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
 
   useEffect(() => setAt(start), [start]);
   useEffect(() => {
@@ -104,7 +127,8 @@ export function Reference({ start, onClose }: { start: Lookup; onClose: () => vo
   );
 
   return (
-    <div className="reference" role="dialog" aria-modal="true" aria-label="Rulebook">
+    <div className="reference" role="dialog" aria-modal="true" aria-label="Rulebook"
+      ref={dialog} onKeyDown={keepFocusInside}>
       <div className="reference-box">
         <div className="reference-bar">
           <select

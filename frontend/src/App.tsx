@@ -6,6 +6,7 @@ import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
 import { Chat } from "./components/Chat";
+import { useConfirm } from "./components/Confirm";
 import { Companions } from "./components/Companions";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
@@ -67,6 +68,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   // "Cast", "Attack" and "Use" on the sheet fill in the action bar.
   const [shortcut, setShortcut] = useState<Shortcut | null>(null);
   const [copied, setCopied] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
     run(async () => setRules(await api<Rules>("/rules")));
@@ -130,10 +132,11 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           <button
             className="quiet"
             disabled={busy || offline}
-            onClick={() => {
-              if (!window.confirm(
+            onClick={async () => {
+              if (!(await confirm(
                 "Make a new join code? The old one stops working. Players already in stay.",
-              )) return;
+                "New code",
+              ))) return;
               run(() => api(`/session/${snapshot.session.id}/join-code`, {
                 token: seat.token, method: "POST",
               }));
@@ -163,16 +166,16 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
         )}
         <button
           className="quiet"
-          onClick={() => {
-            if (window.confirm("Leave this game screen? Your seat is kept; use Resume to return.")) {
-              onLeave();
-            }
+          onClick={async () => {
+            const question = "Leave this game screen? Your seat is kept; use Resume to return.";
+            if (await confirm(question, "Leave")) onLeave();
           }}
         >
           Leave
         </button>
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}
+      {dialog}
       {error && <p className="error" role="alert">{error}</p>}
       {(mine || isDm) && (
         <Notifications
@@ -199,8 +202,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           <button
             className="quiet"
             disabled={busy || offline}
-            onClick={() => {
-              if (!window.confirm(`Lay ${mine.name} to rest and create a new character?`)) return;
+            onClick={async () => {
+              const question = `Lay ${mine.name} to rest and create a new character?`;
+              if (!(await confirm(question, "Lay to rest"))) return;
               run(() => api("/character/retire", { token: seat.token, method: "POST" }));
             }}
           >

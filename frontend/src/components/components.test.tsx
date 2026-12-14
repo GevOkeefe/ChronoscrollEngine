@@ -57,16 +57,16 @@ test("a companion takes orders from its owner during a fight", async () => {
 
 test("items are thrown away only after confirming", async () => {
   const dropped = vi.fn();
-  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-  vi.stubGlobal("confirm", confirm);
   const carrying = {
     ...hero, items: [{ id: "i1", name: "Torch", quantity: 3, item_type: "gear", properties: {} }],
   };
   const rules = { spells: {}, masteries: {} } as unknown as Rules;
   render(<CharacterSheet character={carrying} rules={rules} onDrop={dropped} />);
   await userEvent.click(screen.getByLabelText("Throw away one Torch"));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(dropped).not.toHaveBeenCalled();
   await userEvent.click(screen.getByLabelText("Throw away all Torch"));
+  await userEvent.click(screen.getByRole("button", { name: "Throw away" }));
   expect(dropped).toHaveBeenCalledWith("i1", 3);
 });
 
@@ -320,8 +320,6 @@ test("only the host sees Remove, and it asks before removing", async () => {
     calls.push([url, init.method!]);
     return { ok: true, status: 200, json: async () => ({}) };
   }));
-  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-  vi.stubGlobal("confirm", confirm);
   const snapshot = {
     session: { id: "s1" }, characters: [],
     players: [
@@ -337,9 +335,11 @@ test("only the host sees Remove, and it asks before removing", async () => {
   view.rerender(party(true));
   expect(screen.getAllByRole("button")).toHaveLength(1);
   await userEvent.click(screen.getByLabelText("Remove Tomas"));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(calls).toEqual([]);
   await userEvent.click(screen.getByLabelText("Remove Tomas"));
-  expect(calls).toEqual([["/api/session/s1/players/g", "DELETE"]]);
+  await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(calls).toEqual([["/api/session/s1/players/g", "DELETE"]]));
 });
 
 const friend = { ...hero, id: "c2", name: "Bo", player_id: "p2" };
@@ -536,4 +536,32 @@ test("arrow keys move between the sheet tabs", async () => {
   expect(combat.getAttribute("aria-controls")).toBe("sheet-panel-Combat");
   await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
   expect(screen.getByRole("tab", { name: "Bag" }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("the confirm dialog defaults to the safe answer, and Escape means no", async () => {
+  const dropped = vi.fn();
+  const carrying = {
+    ...hero, items: [{ id: "i1", name: "Torch", quantity: 1, item_type: "gear", properties: {} }],
+  };
+  render(<CharacterSheet character={carrying} rules={rules} onDrop={dropped} />);
+  const opener = screen.getByLabelText("Throw away one Torch");
+  await userEvent.click(opener);
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(dropped).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(opener); // focus returns to where the player was
+});
+
+test("Tab stays inside the confirm dialog", async () => {
+  const carrying = {
+    ...hero, items: [{ id: "i1", name: "Torch", quantity: 1, item_type: "gear", properties: {} }],
+  };
+  render(<CharacterSheet character={carrying} rules={rules} onDrop={vi.fn()} />);
+  await userEvent.click(screen.getByLabelText("Throw away one Torch"));
+  await userEvent.tab(); // Cancel -> Throw away
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Throw away" }));
+  await userEvent.tab(); // wraps round to Cancel
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
 });

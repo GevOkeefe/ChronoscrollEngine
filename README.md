@@ -402,6 +402,11 @@ sent with a short narrator prompt and no tools. If a reply repeats an earlier on
 leaves out attackers during an event, the model is asked once more; if that fails, the
 engine's own account is shown.
 
+**Reply length:** one model step may produce at most `MAX_REPLY_TOKENS` tokens (1200 by
+default; the prompt asks for three short paragraphs, about 250). A reply stopped by that cap, or
+longer than 6000 characters, is trimmed back to its last full sentence and flagged "The narration
+was cut short". Models that think at length before answering may need a higher value (up to 16000).
+
 ## Background feats
 
 | Background | Feat |

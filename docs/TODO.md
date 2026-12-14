@@ -16,13 +16,45 @@ Per step: add tests with the change, run `docker compose run --rm --build tests`
 - [x] **Cast / Attack shortcuts** on the spell list and attack rows, pre-selecting the
       action bar.
 - [x] **Header:** copy button on the join code; confirm on **Leave**. `App.tsx`.
-- [ ] **One in-app confirm dialog** replacing `window.confirm` (drop item, remove player,
+- [x] **One in-app confirm dialog** replacing `window.confirm` (drop item, remove player,
       new code, retire character, dismiss companion).
 - [x] **Story log scrolling:** auto-scroll only when already at the bottom; "Jump to
       latest" chip. `Adventure.tsx` (`NarrativeLog`).
 - [x] **Accessibility (part 1):** arrow keys and `aria-controls` on sheet tabs; names on
       `<meter>` elements.
-- [ ] **Accessibility (part 2):** focus trap and focus return in the Rulebook modal.
+- [x] **Accessibility (part 2):** focus trap and focus return in the Rulebook modal.
+
+## Step 1b: DM answer length and token economy (cheap, do early)
+
+Findings from `game/dm.py` and `llm/*`: the "at most three short paragraphs" rule lives only
+in the prompt. Output caps are very high (`MAX_TOKENS` 4096 for OpenAI-compatible providers,
+16 000 for Anthropic) and the only hard limit is a blind `[:MAX_NARRATIVE]` slice (6000
+characters; now replaced by a 1200-token cap and sentence trimming). Per turn the model also gets the full system prompt, up to 8 history lines (3
+with 600-character reply excerpts), the whole game state, and the monster-spawn hint.
+
+- [x] **Cap the reply length for real.** Lower the output cap (about 500 tokens for normal
+      turns, a little more for events) in both providers, configurable in `.env`; trim an
+      over-long reply back to the last full sentence instead of cutting mid-word.
+- [ ] **Host "reply length" setting:** Short / Normal / Long, stored on the session, changing
+      the prompt wording and the cap. Shown in the header next to the model picker. New
+      migration plus `models.py`.
+- [ ] **Shorter history.** Replace the 600-character reply excerpts with a stored one-line
+      summary per turn (built from the engine log plus the first sentence of the reply), and
+      keep the full text only for the latest turn.
+- [ ] **Send the monster-spawn hint only when it can matter** (no fight running and the action
+      suggests one), not on every turn.
+- [ ] **Fewer extra model calls:** run the "story ledger" second question only when the reply
+      matches the handover words *and* no game tool already changed items or gold; when the
+      repeat check fires, retry with a shorter token cap and no history (already no history).
+- [ ] **Prompt caching:** keep the system prompt and tool list byte-identical turn to turn and
+      mark both as cacheable for Anthropic (`anthropic_provider.py` caches the system prompt
+      only); move the volatile parts (state, action) after them.
+- [ ] **Trim the game state:** omit languages, alignment and race of the non-acting characters
+      (already partly done) and send enemies' ids and HP only; measure before and after.
+- [ ] **Token meter for the host:** add the per-turn input/output tokens already logged to the
+      snapshot and show a running total per game, so the cost of a setting is visible.
+- [ ] **Measure first:** write a small script or test that builds a typical prompt (fight with 3
+      enemies, 4 players) and prints its size, so each change above can be checked against it.
 
 ## Step 2: Combat and party UI
 

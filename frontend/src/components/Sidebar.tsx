@@ -3,6 +3,7 @@ import {
   activeTurnId, api, useRequest,
   type Character, type ProviderInfo, type RestProposal, type Snapshot,
 } from "../api";
+import { useConfirm } from "./Confirm";
 
 export function Party({ snapshot, online, token, isHost, disabled }: {
   snapshot: Snapshot;
@@ -12,11 +13,12 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
   disabled: boolean;
 }) {
   const { busy, error, run } = useRequest();
-  const remove = (playerId: string, name: string) => {
+  const { confirm, dialog } = useConfirm();
+  const remove = async (playerId: string, name: string) => {
     const question =
       `Remove ${name} from the game? Their character leaves the party ` +
       "and the join code changes.";
-    if (!window.confirm(question)) return;
+    if (!(await confirm(question, "Remove"))) return;
     run(() =>
       api(`/session/${snapshot.session.id}/players/${playerId}`, { token, method: "DELETE" }),
     );
@@ -55,6 +57,7 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
         })}
       </ul>
       {error && <p className="error" role="alert">{error}</p>}
+      {dialog}
     </section>
   );
 }
