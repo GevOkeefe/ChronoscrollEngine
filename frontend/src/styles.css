@@ -129,6 +129,7 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .dice-log li::before { content: "\2684  "; color: var(--accent-deep); }
 .dice-log li.passed { color: var(--good); }
 .dice-log li.failed { color: var(--danger); }
+.jump-latest { position: sticky; bottom: 0.4rem; display: block; margin: 0 auto; box-shadow: 0 2px 10px #000a; }
 .pending { opacity: 0.75; animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.4; } }
 .action-bar { border-color: var(--accent-deep); }

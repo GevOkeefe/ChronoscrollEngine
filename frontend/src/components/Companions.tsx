@@ -70,7 +70,7 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
               </small>
               <br />
               AC {c.armor_class} &middot; {c.hp} / {c.max_hp} HP
-              <meter min={0} max={c.max_hp} value={c.hp} />
+              <meter min={0} max={c.max_hp} value={c.hp} aria-label={`${c.name} hit points`} />
               <small>{c.attacks.length ? c.attacks.join("; ") : "Cannot attack; can help."}</small>
               {mine && enemies.length > 0 && (
                 <select aria-label={`Order for ${c.name}`} value={current(c)} disabled={off}

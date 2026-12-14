@@ -15,17 +15,35 @@ export function NarrativeLog({ snapshot, activeTurn }: {
   snapshot: Snapshot;
   activeTurn: ActiveTurn | null;
 }) {
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  // Follow new text only while the reader is at the bottom; otherwise leave them be.
+  const following = useRef(true);
+  const [behind, setBehind] = useState(false);
   const nameOf = (id: string) =>
     [...snapshot.characters, ...(snapshot.former_characters ?? [])].find((c) => c.id === id)
       ?.name ?? "Someone";
 
+  const toLatest = () => {
+    const el = log.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    following.current = true;
+    setBehind(false);
+  };
+  const onScroll = () => {
+    const el = log.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    following.current = atBottom;
+    if (atBottom) setBehind(false);
+  };
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "nearest" });
+    if (following.current) toLatest();
+    else setBehind(true);
   }, [snapshot.turns.length, activeTurn]);
 
   return (
-    <div className="log panel" aria-live="polite">
+    <div className="log panel" ref={log} onScroll={onScroll} aria-live="polite">
       {snapshot.turns.length === 0 && !activeTurn && (
         <p className="subtitle">Your story begins with your first action.</p>
       )}
@@ -63,7 +81,11 @@ export function NarrativeLog({ snapshot, activeTurn }: {
           <p>The Dungeon Master is thinking&hellip;</p>
         </article>
       )}
-      <div ref={end} />
+      {behind && (
+        <button type="button" className="jump-latest" onClick={toLatest}>
+          New text below &darr;
+        </button>
+      )}
     </div>
   );
 }
@@ -76,6 +98,14 @@ const KINDS: [Intent["type"], string][] = [
   ["use_item", "Use an item"],
 ];
 
+/** A request from elsewhere on the page to fill in the action bar. `n` makes each one new. */
+export interface Shortcut {
+  n: number;
+  kind: Intent["type"];
+  choice?: Record<string, string>;
+  text?: string;
+}
+
 interface ActionProps {
   seat: Seat;
   rules: Rules;
@@ -83,12 +113,26 @@ interface ActionProps {
   character: Character;
   dmBusy: boolean;
   offline: boolean;
+  shortcut?: Shortcut | null;
 }
 
-export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }: ActionProps) {
+export function ActionBar(
+  { seat, rules, snapshot, character, dmBusy, offline, shortcut }: ActionProps,
+) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Intent["type"]>("free");
   const [choice, setChoice] = useState<Record<string, string>>({});
+  const form = useRef<HTMLFormElement>(null);
+
+  // The sheet can pre-fill the bar ("Cast this", "Use this"); the player still confirms.
+  useEffect(() => {
+    if (!shortcut) return;
+    setKind(shortcut.kind);
+    setChoice((previous) => ({ ...previous, ...shortcut.choice }));
+    if (shortcut.text !== undefined) setText(shortcut.text);
+    form.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    form.current?.querySelector("textarea")?.focus();
+  }, [shortcut]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Resending the same action reuses its id, so the server applies it only once.
@@ -217,16 +261,24 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
 
   const cannotAct = character.status === "dead" || character.status === "stable";
   const needsTarget = active === "attack" || (active === "cast" && !untargeted);
+  // Why the button is off, in words, for the cases a player cannot see for themselves.
   const missing =
-    (needsTarget && !target) ||
-    (active === "cast" && spellInfo?.level > 0 && slots.length === 0) ||
-    (active === "cast" && spellInfo?.area && spellInfo.kind !== "heal" && enemies.length === 0) ||
-    (active === "use_item" && potions.length === 0);
+    (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
+    || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
+      && "No spell slot left for this spell.")
+    || (active === "cast" && spellInfo?.area && spellInfo.kind !== "heal" && enemies.length === 0
+      && "There are no enemies to hit.")
+    || (active === "use_item" && potions.length === 0 && "You have no potions to use.")
+    || "";
+  const blockedReason = cannotAct
+    ? `${character.name} cannot act (${character.status}).`
+    : offline ? "Reconnecting to the server…"
+      : waitingFor ? `Waiting for ${waitingFor}’s turn.`
+        : unanswered ? "Waiting for the Dungeon Master to answer."
+          : missing;
 
   return (
-    <form className="panel action-bar" onSubmit={submit} aria-label="Your action">
-      {waitingFor && <p className="notice">Waiting for {waitingFor}&rsquo;s turn.</p>}
-      {unanswered && <p className="notice">Waiting for the Dungeon Master to answer.</p>}
+    <form ref={form} className="panel action-bar" onSubmit={submit} aria-label="Your action">
       <div className="row">
         {dying ? (
           <strong>You are dying: make a death saving throw.</strong>
@@ -289,7 +341,8 @@ export function ActionBar({ seat, rules, snapshot, character, dmBusy, offline }:
         }}
       />
       {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={sending || offline || cannotAct || Boolean(waitingFor) || unanswered || missing || (active === "free" && !text.trim())}>
+      {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
+      <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…") : "Take action"}
       </button>
     </form>

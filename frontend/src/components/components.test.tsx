@@ -475,3 +475,65 @@ test("a planned rest sends the chosen watch and lets elves meditate", async () =
     ["/api/session/s1/rest/plan", "PUT", { activity: "watch_2", hit_dice: 1 }],
   ]);
 });
+
+const seatOf = { token: "t", playerId: "p1", sessionId: "s1", title: "x" };
+const calm = { session: { id: "s1" }, characters: [hero], encounter: { enemies: [] } } as unknown as Snapshot;
+
+test("the action bar says why it cannot be used", async () => {
+  render(<ActionBar seat={seatOf} rules={rules} snapshot={calm} character={hero}
+    dmBusy={false} offline={false} />);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
+  expect(screen.getByText("You have no potions to use.")).toBeTruthy();
+  expect((screen.getByText("Take action") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("a sheet shortcut fills in the action bar without sending anything", () => {
+  const calls = stubCalls();
+  const potion = { id: "i1", name: "Potion of Healing", quantity: 1, item_type: "potion", properties: {} };
+  const carrying = { ...hero, items: [potion] };
+  const { rerender } = render(<ActionBar seat={seatOf} rules={rules} snapshot={calm}
+    character={carrying} dmBusy={false} offline={false} shortcut={null} />);
+  rerender(<ActionBar seat={seatOf} rules={rules} snapshot={calm} character={carrying}
+    dmBusy={false} offline={false}
+    shortcut={{ n: 1, kind: "use_item", choice: { potion: "Potion of Healing" } }} />);
+  expect((screen.getByLabelText("Action type") as HTMLSelectElement).value).toBe("use_item");
+  expect((screen.getByLabelText("Item") as HTMLSelectElement).value).toBe("Potion of Healing");
+  expect(calls).toEqual([]);
+});
+
+test("the sheet offers Use, Cast and Attack as shortcuts", async () => {
+  const onShortcut = vi.fn();
+  const character = {
+    ...hero, spells: ["fire_bolt"],
+    attacks: [{ name: "Longsword", to_hit: 5, damage: "1d8+3", mastery: "" }],
+    items: [
+      { id: "i1", name: "Potion of Healing", quantity: 1, item_type: "potion", properties: {} },
+      { id: "i2", name: "Torch", quantity: 1, item_type: "gear", properties: {} },
+      { id: "i3", name: "Longsword", quantity: 1, item_type: "weapon", properties: {} },
+    ],
+  };
+  const withSpells = { ...rules, spells: { fire_bolt: { key: "fire_bolt", name: "Fire Bolt", level: 0 } } } as unknown as Rules;
+  render(<CharacterSheet character={character} rules={withSpells} onShortcut={onShortcut} />);
+  await userEvent.click(screen.getByLabelText("Use Potion of Healing"));
+  expect(onShortcut).toHaveBeenLastCalledWith({ kind: "use_item", choice: { potion: "Potion of Healing" } });
+  await userEvent.click(screen.getByLabelText("Use Torch"));
+  expect(onShortcut).toHaveBeenLastCalledWith({ kind: "free", text: "I use my Torch." });
+  expect(screen.queryByLabelText("Use Longsword")).toBeNull(); // weapons are for attacking
+  await userEvent.click(screen.getByLabelText("Cast Fire Bolt"));
+  expect(onShortcut).toHaveBeenLastCalledWith({ kind: "cast", choice: { spell: "fire_bolt" } });
+  await userEvent.click(screen.getByLabelText("Attack with Longsword"));
+  expect(onShortcut).toHaveBeenLastCalledWith({ kind: "attack", choice: { weapon: "Longsword" } });
+});
+
+test("arrow keys move between the sheet tabs", async () => {
+  render(<CharacterSheet character={hero} rules={rules} />);
+  const stats = screen.getByRole("tab", { name: "Stats" });
+  stats.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  const combat = screen.getByRole("tab", { name: "Combat" });
+  expect(combat.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(combat);
+  expect(combat.getAttribute("aria-controls")).toBe("sheet-panel-Combat");
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+  expect(screen.getByRole("tab", { name: "Bag" }).getAttribute("aria-selected")).toBe("true");
+});

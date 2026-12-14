@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ABILITIES, coins, label, signed,
   type AbilityUse, type Character, type ClassAbility, type Note, type Rules,
 } from "../api";
+import type { Shortcut } from "./Adventure";
 
 /** A description from the rules reference, folded away until asked for. */
 export function About({ name, text }: { name: string; text?: string }) {
@@ -64,7 +65,7 @@ function Resources({ character: c }: { character: Character }) {
           <span>{r.name}</span>
           {r.points || r.max > 6 ? (
             <span className="pool">
-              <meter min={0} max={r.max} value={r.left} />
+              <meter min={0} max={r.max} value={r.left} aria-label={`${r.name} left`} />
               <strong>{r.left}/{r.max}</strong>
             </span>
           ) : (
@@ -160,13 +161,15 @@ type Tab = (typeof TABS)[number];
 
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
-export function CharacterSheet({ character: c, rules, onDrop, play }: {
+export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }: {
   character: Character;
   rules: Rules;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   /** Given, class abilities can be used. */
   play?: Play;
+  /** Given, attacks, spells and items offer to fill in the action bar. */
+  onShortcut?: (shortcut: Omit<Shortcut, "n">) => void;
 }) {
   const [tab, setTab] = useState<Tab>("Stats");
   const drop = (id: string, name: string, quantity: number) => {
@@ -183,10 +186,23 @@ export function CharacterSheet({ character: c, rules, onDrop, play }: {
   const hurt = c.hp <= c.max_hp / 4 ? "low" : c.hp <= c.max_hp / 2 ? "half" : "";
 
   const panel = (name: Tab, children: ReactNode) => (
-    <div role="tabpanel" aria-label={name} hidden={tab !== name} className="tab-panel">
+    <div role="tabpanel" id={`sheet-panel-${name}`} aria-labelledby={`sheet-tab-${name}`}
+      aria-label={name} hidden={tab !== name} className="tab-panel">
       {children}
     </div>
   );
+  // Arrow keys, Home and End move between tabs, as people expect of a tab list.
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = tabs.indexOf(tab);
+    const next = event.key === "ArrowRight" ? (at + 1) % tabs.length
+      : event.key === "ArrowLeft" ? (at - 1 + tabs.length) % tabs.length
+        : event.key === "Home" ? 0
+          : event.key === "End" ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    setTab(tabs[next]);
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
 
   return (
     <section className="panel sheet" aria-label="Character sheet">
@@ -253,15 +269,17 @@ export function CharacterSheet({ character: c, rules, onDrop, play }: {
           {c.next_level_xp ? ` / ${c.next_level_xp} XP for level ${c.level + 1}` : " XP (top level)"}
         </p>
         {c.next_level_xp && (
-          <meter min={0} max={c.next_level_xp} value={Math.min(c.xp, c.next_level_xp)} />
+          <meter min={0} max={c.next_level_xp} value={Math.min(c.xp, c.next_level_xp)}
+            aria-label="Experience towards the next level" />
         )}
       </div>
 
       <Resources character={c} />
 
-      <div className="tabs" role="tablist" aria-label="Sheet sections">
+      <div className="tabs" role="tablist" aria-label="Sheet sections" onKeyDown={onTabKey}>
         {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+          <button key={t} role="tab" id={`sheet-tab-${t}`} aria-controls={`sheet-panel-${t}`}
+            aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
@@ -344,6 +362,12 @@ export function CharacterSheet({ character: c, rules, onDrop, play }: {
                     {label(a.mastery)}
                   </small>
                 )}
+                {onShortcut && (
+                  <button className="quiet drop" aria-label={`Attack with ${a.name}`}
+                    onClick={() => onShortcut({ kind: "attack", choice: { weapon: a.name } })}>
+                    Attack
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -387,6 +411,12 @@ export function CharacterSheet({ character: c, rules, onDrop, play }: {
                 <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
                 {spell?.kind && spell.kind !== "utility" && (
                   <span className="tag">{spell.kind}</span>
+                )}
+                {onShortcut && (
+                  <button className="quiet drop" aria-label={`Cast ${spell?.name ?? key}`}
+                    onClick={() => onShortcut({ kind: "cast", choice: { spell: key } })}>
+                    Cast
+                  </button>
                 )}
                 <About name={spell?.name ?? key} text={spell?.description} />
               </li>
@@ -442,6 +472,14 @@ export function CharacterSheet({ character: c, rules, onDrop, play }: {
                     )}
                   </span>
                   <About name={item.name} text={item.description} />
+                  {onShortcut && item.item_type !== "weapon" && item.item_type !== "armor" && (
+                    <button className="quiet drop" aria-label={`Use ${item.name}`}
+                      onClick={() => onShortcut(item.item_type === "potion"
+                        ? { kind: "use_item", choice: { potion: item.name } }
+                        : { kind: "free", text: `I use my ${item.name}.` })}>
+                      Use
+                    </button>
+                  )}
                   {onDrop && (
                     <>
                       <button className="quiet drop" aria-label={`Throw away one ${item.name}`}

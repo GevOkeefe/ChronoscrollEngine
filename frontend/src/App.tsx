@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   accountStore, activeTurnId, api, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
-import { ActionBar, NarrativeLog } from "./components/Adventure";
+import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
 import { Chat } from "./components/Chat";
@@ -64,6 +64,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const [makingCharacter, setMakingCharacter] = useState(false);
   // Narrow screens show one column at a time.
   const [view, setView] = useState<"story" | "sheet" | "party">("story");
+  // "Cast", "Attack" and "Use" on the sheet fill in the action bar.
+  const [shortcut, setShortcut] = useState<Shortcut | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     run(async () => setRules(await api<Rules>("/rules")));
@@ -108,6 +111,21 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
         <span className="join-code" title="Share this code so others can join">
           Join code <strong>{snapshot.session.join_code}</strong>
         </span>
+        <button
+          className="quiet"
+          aria-label="Copy the join code"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(snapshot.session.join_code);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              // Plain-HTTP pages may not offer the clipboard; the code is on screen to read.
+            }
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
         {isHost && (
           <button
             className="quiet"
@@ -143,7 +161,16 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             Save to my account
           </button>
         )}
-        <button className="quiet" onClick={onLeave}>Leave</button>
+        <button
+          className="quiet"
+          onClick={() => {
+            if (window.confirm("Leave this game screen? Your seat is kept; use Resume to return.")) {
+              onLeave();
+            }
+          }}
+        >
+          Leave
+        </button>
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}
       {error && <p className="error" role="alert">{error}</p>}
@@ -236,6 +263,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
                 token: seat.token, body: use,
               })),
             }}
+            onShortcut={offline || mine.status === "dead" ? undefined : (next) => {
+              setShortcut({ ...next, n: (shortcut?.n ?? 0) + 1 });
+              setView("story"); // on a narrow screen, show the action bar
+            }}
             onDrop={offline || mine.status !== "ok" ? undefined : (item_id, quantity) => {
               run(() => api("/character/items/drop", {
                 token: seat.token, body: { item_id, quantity },
@@ -254,6 +285,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               character={mine}
               dmBusy={Boolean(game.activeTurn)}
               offline={offline}
+              shortcut={shortcut}
             />
           </main>
           <aside>

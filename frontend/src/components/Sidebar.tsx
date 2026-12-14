@@ -109,7 +109,8 @@ export function Encounter({ snapshot, token, character, isHost, disabled, onLook
           {enemies.map((enemy) => (
             <li key={enemy.id} className={enemy.hp === 0 ? "defeated" : ""}>
               {enemy.name} (AC {enemy.armor_class}) {enemy.hp}/{enemy.max_hp}
-              <meter min={0} max={enemy.max_hp} value={enemy.hp} />
+              <meter min={0} max={enemy.max_hp} value={enemy.hp}
+                aria-label={`${enemy.name} hit points`} />
               {onLookUp && (
                 <button
                   className="quiet"

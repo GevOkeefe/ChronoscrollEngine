@@ -9,19 +9,20 @@ Per step: add tests with the change, run `docker compose run --rm --build tests`
 
 ## Step 1: Quick wins
 
-- [ ] **Say why "Take action" is disabled.** Show a one-line reason (no potion, no spell
+- [x] **Say why "Take action" is disabled.** Show a one-line reason (no potion, no spell
       slot, waiting for turn). `frontend/src/components/Adventure.tsx` (`missing`, button).
-- [ ] **"Use" button in the Bag.** Potion calls `use_item`; any other item pre-fills a
+- [x] **"Use" button in the Bag.** Potion calls `use_item`; any other item pre-fills a
       free-text action. `CharacterSheet.tsx` (Bag tab), `Adventure.tsx`.
-- [ ] **Cast / Attack shortcuts** on the spell list and attack rows, pre-selecting the
+- [x] **Cast / Attack shortcuts** on the spell list and attack rows, pre-selecting the
       action bar.
-- [ ] **Header:** copy button on the join code; confirm on **Leave**. `App.tsx`.
+- [x] **Header:** copy button on the join code; confirm on **Leave**. `App.tsx`.
 - [ ] **One in-app confirm dialog** replacing `window.confirm` (drop item, remove player,
       new code, retire character, dismiss companion).
-- [ ] **Story log scrolling:** auto-scroll only when already at the bottom; "Jump to
+- [x] **Story log scrolling:** auto-scroll only when already at the bottom; "Jump to
       latest" chip. `Adventure.tsx` (`NarrativeLog`).
-- [ ] **Accessibility:** arrow keys and `aria-controls` on sheet tabs; focus trap and focus
-      return in the Rulebook modal; accessible names on `<meter>` elements.
+- [x] **Accessibility (part 1):** arrow keys and `aria-controls` on sheet tabs; names on
+      `<meter>` elements.
+- [ ] **Accessibility (part 2):** focus trap and focus return in the Rulebook modal.
 
 ## Step 2: Combat and party UI
 
