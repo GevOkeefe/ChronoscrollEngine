@@ -332,7 +332,7 @@ def test_long_histories_stay_small():
     context = dm_context(FakeProvider())
     context.history = [HistoryEntry("Ada", "I look " * 40, "Long reply. " * 400)] * 8
     prompt = build_prompt(context, "I wait")
-    assert prompt.count("\nDM: ") == 3 and len(prompt) < 5000
+    assert prompt.count("\nDM: ") == 2 and len(prompt) < 3500
 
 
 def test_mock_dm_plays_a_turn_offline():
@@ -403,3 +403,42 @@ def test_trimming_keeps_closing_quotes_and_never_empties_a_reply():
     one_long_sentence = "x" * 300 + " and then it stops mid"
     assert _end_cleanly(one_long_sentence, True) == one_long_sentence  # no sentence to fall back on
     assert _end_cleanly("Fine.", True) == "Fine."
+
+
+# --- history and hints ------------------------------------------------------
+
+def test_history_keeps_only_the_last_sentences_of_a_reply():
+    context = dm_context(FakeProvider())
+    reply = "First sentence here. Second one follows.\n\nThird is short. Fourth ends it."
+    context.history = [HistoryEntry("Ada", "I look", reply)]
+    story = build_prompt(context, "I wait").split("<story_so_far>")[1].split("</story_so_far>")[0]
+    assert "DM: Third is short. Fourth ends it." in story
+    assert "First sentence" not in story and "\n\n" not in story
+
+
+def test_a_long_final_sentence_is_cut_to_the_limit():
+    from app.game.dm import REPLY_EXCERPT, _tail
+    tail = _tail("Short. " + "word " * 200)
+    assert len(tail) <= REPLY_EXCERPT + 1 and tail.startswith("…")
+
+
+def test_the_repeat_check_still_looks_three_replies_back():
+    provider = FakeProvider()
+    context = dm_context(provider)
+    old = "The cavern glitters with wet crystal, and a cold wind carries the sound of distant chanting."
+    context.history = [HistoryEntry("Ada", "x", old), HistoryEntry("Ada", "x", "A"), HistoryEntry("Ada", "x", "B")]
+    replies = [[Step(text=old)], [Step(text="Something entirely new stirs beyond the pillars.")]]
+    provider.start = lambda model, system, user, tools: _FakeConversation(provider, replies.pop(0))
+    outcome = run(send_prompt_to_dm(context, "I wait"))
+    # Three replies back is beyond the two shown to the model, yet still compared.
+    assert outcome.narrative == "Something entirely new stirs beyond the pillars."
+    assert "asked again" in outcome.notices[0]
+
+
+def test_the_monster_hint_is_long_only_when_no_fight_is_running():
+    context = dm_context(FakeProvider())
+    calm = build_prompt(context, "I wait")
+    assert "for example" in calm
+    context.turn.spawn_group("goblin", None, 1)
+    fight = build_prompt(context, "I wait")
+    assert "spawn_enemy limits: challenge rating up to" in fight and "for example" not in fight

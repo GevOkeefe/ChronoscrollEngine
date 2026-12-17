@@ -38,10 +38,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] **Host "reply length" setting:** Short / Normal / Long, stored on the session, changing
       the prompt wording and the cap. Shown in the header next to the model picker. New
       migration plus `models.py`.
-- [ ] **Shorter history.** Replace the 600-character reply excerpts with a stored one-line
+- [x] **Shorter history.** Replace the 600-character reply excerpts with a stored one-line
       summary per turn (built from the engine log plus the first sentence of the reply), and
       keep the full text only for the latest turn.
-- [ ] **Send the monster-spawn hint only when it can matter** (no fight running and the action
+- [x] **Send the monster-spawn hint only when it can matter** (no fight running and the action
       suggests one), not on every turn.
 - [ ] **Fewer extra model calls:** run the "story ledger" second question only when the reply
       matches the handover words *and* no game tool already changed items or gold; when the
@@ -53,17 +53,22 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       (already partly done) and send enemies' ids and HP only; measure before and after.
 - [ ] **Token meter for the host:** add the per-turn input/output tokens already logged to the
       snapshot and show a running total per game, so the cost of a setting is visible.
-- [ ] **Measure first:** write a small script or test that builds a typical prompt (fight with 3
+- [x] **Measure first:** write a small script or test that builds a typical prompt (fight with 3
       enemies, 4 players) and prints its size, so each change above can be checked against it.
+      Done: `backend/tests/test_prompt_size.py`. Baseline 3223 tokens exploring / 3360 fighting;
+      after shorter history and hint: 2970 / 3050 (about 8 % less). About 2350 tokens of each
+      prompt are the fixed system prompt and tool schemas, so **prompt caching is now the
+      biggest remaining saving.**
 
 ## Step 2: Combat and party UI
 
-- [ ] **Combat strip** above the action bar: round, initiative chips, enemy HP bars, whose
-      turn. Collapse Rest, Loot and Companions while enemies are up.
-- [ ] **Party panel:** HP bars, condition chips, turn marker; unread badge on Party chat.
+- [x] **Combat strip** above the action bar: round, initiative chips, enemy HP bars, whose
+      turn. Rest and Loot fold away while enemies are up (Companions stays: it holds the
+      attack orders), and Encounter moves up the side column.
+- [x] **Party panel:** HP bars, condition chips, turn marker; unread badge on Party chat.
       `Sidebar.tsx`, `Chat.tsx`.
 - [ ] **Server-tagged dice lines** (passed/failed) instead of the regex in `outcome()`.
-- [ ] **Hide the per-turn model id** (or show on hover).
+- [x] **Hide the per-turn model id** (or show on hover).
 - [ ] **Load earlier turns** (only the last 50 are sent: `SNAPSHOT_TURNS`).
 
 ## Step 3: Lobby and character creation

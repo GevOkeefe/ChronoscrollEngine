@@ -26,8 +26,10 @@ MAX_ROUNDS = 6
 MAX_CALLS_PER_ROUND = 8
 MAX_NARRATIVE = 6000
 HISTORY_TURNS = 8  # how many past turns the model hears about
-FULL_HISTORY = 3  # of those, how many include the DM's reply
-REPLY_EXCERPT = 600
+FULL_HISTORY = 2  # of those, how many include the DM's reply
+REPLY_SENTENCES = 2  # the last sentences of a reply are what the story continues from
+REPLY_EXCERPT = 350  # characters, at most
+REPEAT_WINDOW = 3  # how many earlier replies a new one is compared with
 ACTION_EXCERPT = 100
 EVENT_HISTORY = 2  # an event turn only needs to know roughly where the party is
 REPEAT_RATIO = 0.7
@@ -405,6 +407,17 @@ def _state_json(turn: TurnContext) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e")
 
 
+def _tail(text: str) -> str:
+    """The end of a reply: its last sentences, which say where the story stands."""
+    text = " ".join(text.split())  # paragraph breaks cost tokens and mean nothing here
+    ends = [m.end() for m in _SENTENCE_END.finditer(text)]
+    start = ends[-(REPLY_SENTENCES + 1)] if len(ends) > REPLY_SENTENCES else 0
+    excerpt = text[start:].strip()
+    if len(excerpt) > REPLY_EXCERPT:
+        excerpt = "…" + excerpt[-REPLY_EXCERPT:].lstrip()
+    return excerpt
+
+
 def _story(history: list[HistoryEntry], event: bool) -> str:
     """Recent turns: the latest with an excerpt of the reply, older ones as one line."""
     recent = history[-(EVENT_HISTORY if event else HISTORY_TURNS):]
@@ -413,7 +426,7 @@ def _story(history: list[HistoryEntry], event: bool) -> str:
         line = f"{_fence(turn.actor)}: {_fence(turn.action[:ACTION_EXCERPT])}"
         # Events get no earlier replies: small models copy whatever they were shown.
         if not event and index >= len(recent) - FULL_HISTORY:
-            line += f"\nDM: {_fence(turn.narrative[-REPLY_EXCERPT:])}"
+            line += f"\nDM: {_fence(_tail(turn.narrative))}"
         entries.append(line)
     return "\n".join(entries) or "The adventure is just beginning. Set the scene."
 
@@ -427,12 +440,19 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
         sections.append(f"<story_so_far>\n{story}\n</story_so_far>")
     if not context.scene:  # events cannot add creatures
         level = max(c.level for c in turn.state.characters.values())
-        sections.append(
-            "Monsters for spawn_enemy: any fifth-edition SRD creature up to challenge "
-            f"rating {max_challenge(level)}, for example {', '.join(examples(level))}. "
-            f"All enemies standing together: up to {turn.encounter_budget()} XP "
-            "(goblin 50, orc 100, ogre 450)."
-        )
+        if turn.living_enemies():
+            # Reinforcements are rare and the server checks every one, so keep it short.
+            sections.append(
+                f"spawn_enemy limits: challenge rating up to {max_challenge(level)}; all "
+                f"enemies together at most {turn.encounter_budget()} XP."
+            )
+        else:
+            sections.append(
+                "Monsters for spawn_enemy: any fifth-edition SRD creature up to challenge "
+                f"rating {max_challenge(level)}, for example {', '.join(examples(level))}. "
+                f"All enemies standing together: up to {turn.encounter_budget()} XP "
+                "(goblin 50, orc 100, ogre 450)."
+            )
     loot = turn.state.loot
     if not context.scene and (loot.items or loot.gold_cp):
         waiting = [f"{i.name} x{i.quantity}" for i in loot.items]
@@ -498,7 +518,7 @@ def _problem_with(narrative: str, context: DMContext) -> str | None:
     # The offline scripted DM is built from the engine's log, so similar turns
     # legitimately read alike.
     if context.provider.id != "mock" and len(narrative) >= REPEAT_MIN_LENGTH:
-        for earlier in context.history[-FULL_HISTORY:]:
+        for earlier in context.history[-REPEAT_WINDOW:]:
             # Bounded: comparing long texts would stall every other game.
             matcher = SequenceMatcher(
                 None, narrative[:COMPARE_LIMIT], earlier.narrative[:COMPARE_LIMIT],

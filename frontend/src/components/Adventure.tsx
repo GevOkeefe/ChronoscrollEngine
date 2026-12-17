@@ -47,7 +47,7 @@ export function NarrativeLog({ snapshot, activeTurn }: {
       {snapshot.turns.length === 0 && !activeTurn && (
         <p className="subtitle">Your story begins with your first action.</p>
       )}
-      {snapshot.turns.map((turn) => (
+      {snapshot.turns.map((turn, index) => (
         <article key={turn.id}>
           {turn.character_id && (
             <p className="action">
@@ -70,7 +70,10 @@ export function NarrativeLog({ snapshot, activeTurn }: {
             <p className="subtitle">Waiting for the Dungeon Master&hellip;</p>
           )}
           {turn.notices.map((notice) => <p key={notice} className="notice">{notice}</p>)}
-          <small>DM: {turn.model_id}</small>
+          {/* Named once, and again only when the model changes. */}
+          {turn.model_id !== snapshot.turns[index - 1]?.model_id && (
+            <small>DM: {turn.model_id}</small>
+          )}
         </article>
       ))}
       {activeTurn && (

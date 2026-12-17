@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Character, Rules, Snapshot } from "../api";
-import { ActionBar } from "./Adventure";
+import { ActionBar, NarrativeLog } from "./Adventure";
 import { gameReducer, initialState } from "../useGameSocket";
 import { AccountPanel } from "./Account";
 import { CharacterSheet } from "./CharacterSheet";
@@ -13,6 +13,7 @@ import { LevelUp } from "./LevelUp";
 import { LootPanel } from "./LootPanel";
 import { Notifications, dmNoticesFor, noticesFor } from "./Notifications";
 import { Markdown, Reference } from "./Reference";
+import { CombatStrip } from "./CombatStrip";
 import { Encounter, Party, RestPanel } from "./Sidebar";
 
 const stubCalls = () => {
@@ -321,7 +322,7 @@ test("only the host sees Remove, and it asks before removing", async () => {
     return { ok: true, status: 200, json: async () => ({}) };
   }));
   const snapshot = {
-    session: { id: "s1" }, characters: [],
+    session: { id: "s1" }, characters: [], encounter: { enemies: [] },
     players: [
       { id: "h", display_name: "Mira", is_host: true },
       { id: "g", display_name: "Tomas", is_host: false },
@@ -564,4 +565,65 @@ test("Tab stays inside the confirm dialog", async () => {
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Throw away" }));
   await userEvent.tab(); // wraps round to Cancel
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+});
+
+const goblin = { id: "g1", monster: "goblin", name: "Goblin 1", armor_class: 15, hp: 4, max_hp: 7 };
+const fightOn = {
+  session: { id: "s1" }, characters: [hero, friend],
+  encounter: {
+    enemies: [goblin, { ...goblin, id: "g2", name: "Goblin 2", hp: 0 }],
+    order: [
+      { id: "c1", side: "party", initiative: 15 }, { id: "g1", side: "enemy", initiative: 12 },
+      { id: "g2", side: "enemy", initiative: 9 }, { id: "c2", side: "party", initiative: 8 },
+    ],
+    current: 1, round: 2,
+  },
+} as unknown as Snapshot;
+
+test("the combat strip shows the round, whose turn it is and the enemies still standing", () => {
+  render(<CombatStrip snapshot={fightOn} />);
+  expect(screen.getByText("Round 2")).toBeTruthy();
+  expect(screen.getByText(/Goblin 1.s turn/)).toBeTruthy();
+  const chips = screen.getByRole("list", { name: "Turn order" });
+  expect(chips.textContent).toBe("AdaGoblin 1Bo"); // the fallen goblin is not in the order
+  expect(chips.querySelector("[aria-current=step]")!.textContent).toBe("Goblin 1");
+  expect(screen.getByLabelText("Goblin 1 hit points")).toBeTruthy();
+  expect(screen.queryByLabelText("Goblin 2 hit points")).toBeNull();
+});
+
+test("the combat strip is absent outside a fight", () => {
+  const calm = { ...fightOn, encounter: { enemies: [] } } as unknown as Snapshot;
+  const { container } = render(<CombatStrip snapshot={calm} />);
+  expect(container.firstChild).toBeNull();
+});
+
+test("the party list shows health, conditions and whose turn it is", () => {
+  const hurt = { ...friend, hp: 3, conditions: ["poisoned"], status: "dying" as const };
+  const snapshot = {
+    ...fightOn, characters: [hero, hurt],
+    encounter: { ...fightOn.encounter, current: 3 }, // Bo's turn
+    players: [
+      { id: "p1", display_name: "Mira", is_host: true },
+      { id: "p2", display_name: "Tomas", is_host: false },
+    ],
+  } as unknown as Snapshot;
+  render(<Party snapshot={snapshot} online={[]} token="t" isHost={false} disabled={false} />);
+  expect(screen.getByLabelText("Ada hit points")).toBeTruthy();
+  expect(screen.getByText("Poisoned")).toBeTruthy();
+  expect(screen.getByText("Dying")).toBeTruthy();
+  expect(screen.getAllByText("turn")).toHaveLength(1); // only Bo
+});
+
+test("the story names the DM model once, and again only when it changes", () => {
+  const turn = (id: string, model: string) => ({
+    id, sequence: 1, client_action_id: id, character_id: "c1", action_text: "x", intent: { type: "free" },
+    log: [], narrative: "n", notices: [], provider_id: "p", model_id: model, created_at: "",
+  });
+  const snapshot = {
+    characters: [hero], former_characters: [],
+    turns: [turn("1", "model-a"), turn("2", "model-a"), turn("3", "model-b")],
+  } as unknown as Snapshot;
+  render(<NarrativeLog snapshot={snapshot} activeTurn={null} />);
+  expect(screen.getAllByText("DM: model-a")).toHaveLength(1);
+  expect(screen.getAllByText("DM: model-b")).toHaveLength(1);
 });

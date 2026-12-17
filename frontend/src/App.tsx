@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   accountStore, activeTurnId, api, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
@@ -7,6 +7,7 @@ import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
 import { Chat } from "./components/Chat";
 import { useConfirm } from "./components/Confirm";
+import { CombatStrip } from "./components/CombatStrip";
 import { Companions } from "./components/Companions";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
@@ -69,6 +70,16 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const [shortcut, setShortcut] = useState<Shortcut | null>(null);
   const [copied, setCopied] = useState(false);
   const { confirm, dialog } = useConfirm();
+  // On a narrow screen the chat is on the Party view; count what arrived while away.
+  const [chatSeen, setChatSeen] = useState<number | null>(null);
+  const chat = game.snapshot?.chat ?? [];
+  const latestChat = chat.length ? chat[chat.length - 1].id : 0;
+  useEffect(() => {
+    if (game.snapshot && (chatSeen === null || view === "party")) setChatSeen(latestChat);
+  }, [game.snapshot, chatSeen, view, latestChat]);
+  const unreadChat = chatSeen === null
+    ? 0
+    : chat.filter((m) => m.id > chatSeen && m.player_id !== seat.playerId).length;
 
   useEffect(() => {
     run(async () => setRules(await api<Rules>("/rules")));
@@ -96,6 +107,18 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const isHost = Boolean(me?.is_host);
   const offline = game.status !== "open";
   const dmId = snapshot.session.dm_player_id;
+  const fighting = snapshot.encounter.enemies.some((e) => e.hp > 0);
+  // The way out of a fight moves up the side column while one is on.
+  const encounterPanel = mine && (
+    <Encounter
+      snapshot={snapshot}
+      token={seat.token}
+      character={mine}
+      isHost={isHost}
+      disabled={offline || Boolean(game.activeTurn)}
+      onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
+    />
+  );
   const isDm = dmId === seat.playerId;
   const notices = [
     ...(mine ? noticesFor(snapshot, mine.id) : []),
@@ -251,6 +274,11 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             {(["story", "sheet", "party"] as const).map((v) => (
               <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
                 {v === "sheet" ? "Character" : v === "story" ? "Story" : "Party"}
+                {v === "party" && unreadChat > 0 && view !== "party" && (
+                  <span className="badge" aria-label={`${unreadChat} new chat messages`}>
+                    {unreadChat}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -282,6 +310,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             {game.failure && (
               <p className="error" role="alert">The turn failed: {game.failure}</p>
             )}
+            <CombatStrip snapshot={snapshot} />
             <ActionBar
               seat={seat}
               rules={rules}
@@ -301,6 +330,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               isHost={isHost}
               disabled={offline}
             />
+            {fighting && encounterPanel}
             <Chat
               snapshot={snapshot}
               token={seat.token}
@@ -316,31 +346,43 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               disabled={offline || Boolean(game.activeTurn)}
               onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
             />
-            <RestPanel
-              snapshot={snapshot}
-              token={seat.token}
-              character={mine}
-              isHost={isHost}
-              disabled={offline || Boolean(game.activeTurn)}
-            />
-            <Encounter
-              snapshot={snapshot}
-              token={seat.token}
-              character={mine}
-              isHost={isHost}
-              disabled={offline || Boolean(game.activeTurn)}
-              onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
-            />
-            <LootPanel
-              snapshot={snapshot}
-              token={seat.token}
-              character={mine}
-              disabled={offline || Boolean(game.activeTurn)}
-            />
+            {!fighting && encounterPanel}
+            <Fold title="Rest" folded={fighting}>
+              <RestPanel
+                snapshot={snapshot}
+                token={seat.token}
+                character={mine}
+                isHost={isHost}
+                disabled={offline || Boolean(game.activeTurn)}
+              />
+            </Fold>
+            <Fold title="Loot" folded={fighting}>
+              <LootPanel
+                snapshot={snapshot}
+                token={seat.token}
+                character={mine}
+                disabled={offline || Boolean(game.activeTurn)}
+              />
+            </Fold>
             <DiceRoller token={seat.token} />
           </aside>
         </div>
       )}
     </div>
+  );
+}
+
+/** During a fight the panels that cannot be used then fold away; outside one they show as usual. */
+function Fold({ title, folded, children }: {
+  title: string;
+  folded: boolean;
+  children: ReactNode;
+}) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="fold">
+      <summary>{title} (not during a fight)</summary>
+      {children}
+    </details>
   );
 }

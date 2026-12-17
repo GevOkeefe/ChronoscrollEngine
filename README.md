@@ -395,9 +395,13 @@ logged. Request bodies include what players typed; set `LOG_REQUEST_BODIES=false
 
 ## Prompt size
 
-To save tokens and fit small local models, the DM is sent: the last three replies
-(shortened) and one line for each of up to five older turns; full detail only for the
-acting character; and only the tools that could work this turn. Rests and escapes are
+To save tokens and fit small local models, the DM is sent: the last two sentences of each
+of the last two replies and one line for each of up to six older turns; full detail only for
+the acting character; the long list of monsters to choose from only when no fight is on (during
+a fight, just the limits); and only the tools that could work this turn. A reply is still
+compared with the last three for repetition. `backend/tests/test_prompt_size.py` measures
+a typical prompt (four players, three goblins, eight turns of history; about 3000 tokens, of
+which the fixed rules and tool list are roughly 2350). Rests and escapes are
 sent with a short narrator prompt and no tools. If a reply repeats an earlier one, or
 leaves out attackers during an event, the model is asked once more; if that fails, the
 engine's own account is shown.

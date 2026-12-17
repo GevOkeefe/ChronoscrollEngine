@@ -132,6 +132,19 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .jump-latest { position: sticky; bottom: 0.4rem; display: block; margin: 0 auto; box-shadow: 0 2px 10px #000a; }
 .pending { opacity: 0.75; animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.4; } }
+.combat-strip { border-color: #a63a2a; padding: 0.5rem 0.8rem; }
+.combat-strip p { margin: 0 0 0.3rem; }
+.turn-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0; padding: 0; }
+.turn-chips li { border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.65rem; font-size: 0.82rem; color: var(--muted); }
+.turn-chips li.enemy { border-color: #a63a2a88; }
+.turn-chips li.current { color: #24170a; background: linear-gradient(#efc266, #c8912f); border-color: #8a621d; font-weight: 600; }
+.enemy-bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.2rem 1rem; margin: 0.3rem 0 0; }
+.enemy-bars li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 0.5rem; font-size: 0.85rem; }
+.enemy-bars meter { grid-column: 1 / -1; height: 0.5rem; }
+.fold { border: 1px dashed var(--line); border-radius: 10px; padding: 0 0.7rem; flex-shrink: 0; }
+.fold[open] { padding-bottom: 0.7rem; }
+.badge { display: inline-block; margin-left: 0.4rem; min-width: 1.3rem; padding: 0 0.35rem; border-radius: 999px; background: var(--danger); color: #1a0b07; font-size: 0.75rem; line-height: 1.3rem; text-align: center; }
+.party meter { display: block; width: 100%; margin-top: 0.25rem; }
 .action-bar { border-color: var(--accent-deep); }
 .action-bar > button { align-self: stretch; width: 100%; }
 

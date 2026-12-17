@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  activeTurnId, api, useRequest,
+  activeTurnId, api, label, useRequest,
   type Character, type ProviderInfo, type RestProposal, type Snapshot,
 } from "../api";
 import { useConfirm } from "./Confirm";
@@ -14,6 +14,7 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
 }) {
   const { busy, error, run } = useRequest();
   const { confirm, dialog } = useConfirm();
+  const turnOf = activeTurnId(snapshot);
   const remove = async (playerId: string, name: string) => {
     const question =
       `Remove ${name} from the game? Their character leaves the party ` +
@@ -39,6 +40,24 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
               {character
                 ? `${character.name}, ${character.class_label} ${character.level}: ${character.hp}/${character.max_hp} HP`
                 : "Creating a character"}
+              {character && (
+                <>
+                  {turnOf === character.id && <span className="tag action"> turn</span>}
+                  <meter min={0} max={character.max_hp} value={character.hp}
+                    low={character.max_hp / 4} high={character.max_hp / 2} optimum={character.max_hp}
+                    aria-label={`${character.name} hit points`} />
+                  {(character.conditions.length > 0 || character.status !== "ok") && (
+                    <span className="chips">
+                      {character.status !== "ok" && (
+                        <span className="chip bad">{label(character.status)}</span>
+                      )}
+                      {character.conditions.map((c) => (
+                        <span key={c} className="chip bad">{label(c)}</span>
+                      ))}
+                    </span>
+                  )}
+                </>
+              )}
               {isHost && !player.is_host && (
                 <>
                   <br />
