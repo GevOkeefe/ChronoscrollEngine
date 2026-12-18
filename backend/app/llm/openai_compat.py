@@ -133,8 +133,10 @@ class OpenAICompatConversation:
         cut_short = choice.get("finish_reason") == "length"
         notice = self._notice or (CUT_SHORT_NOTICE if cut_short else None)
         usage = data.get("usage") or {}
+        details = usage.get("prompt_tokens_details") or {}
+        cached = int(details.get("cached_tokens") or 0) if isinstance(details, dict) else 0
         return Step(text, calls, notice, int(usage.get("prompt_tokens") or 0),
-                    int(usage.get("completion_tokens") or 0))
+                    int(usage.get("completion_tokens") or 0), cached)
 
     def add_tool_results(self, results: list[ToolResult]) -> None:
         self.messages = [*self.messages, *(

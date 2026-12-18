@@ -351,6 +351,45 @@ export const accountStore = {
   clear: () => localStorage.removeItem(ACCOUNT_KEY),
 };
 
+const SEATS_KEY = "chronoscroll.seats";
+const LAST_SEAT_KEY = "chronoscroll.seat"; // older versions kept only one seat here
+const MAX_SEATS = 8;
+
+function readJson<T>(raw: string | null, fallback: T): T {
+  try {
+    return (JSON.parse(raw ?? "null") as T | null) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const isSeat = (value: unknown): value is Seat => {
+  const seat = value as Partial<Seat> | null;
+  return Boolean(seat) && ["token", "playerId", "sessionId", "title"]
+    .every((key) => typeof seat![key as keyof Seat] === "string");
+};
+
+/** The games this browser can go back to, newest first. A seat is only a key to a game
+ * that lives on the server, so forgetting one here does not remove the player. */
+export const seatStore = {
+  list(): Seat[] {
+    const seats = readJson<unknown[]>(localStorage.getItem(SEATS_KEY), []).filter(isSeat);
+    const old = readJson<unknown>(localStorage.getItem(LAST_SEAT_KEY), null);
+    if (isSeat(old) && !seats.some((s) => s.sessionId === old.sessionId)) seats.push(old);
+    return seats;
+  },
+  remember(seat: Seat) {
+    const others = seatStore.list().filter((s) => s.sessionId !== seat.sessionId);
+    localStorage.setItem(SEATS_KEY, JSON.stringify([seat, ...others].slice(0, MAX_SEATS)));
+    localStorage.removeItem(LAST_SEAT_KEY); // now part of the list
+  },
+  forget(sessionId: string) {
+    const rest = seatStore.list().filter((s) => s.sessionId !== sessionId);
+    localStorage.setItem(SEATS_KEY, JSON.stringify(rest));
+    localStorage.removeItem(LAST_SEAT_KEY);
+  },
+};
+
 export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string } = {},

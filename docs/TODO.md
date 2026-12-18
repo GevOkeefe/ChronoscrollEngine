@@ -43,14 +43,25 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       keep the full text only for the latest turn.
 - [x] **Send the monster-spawn hint only when it can matter** (no fight running and the action
       suggests one), not on every turn.
-- [ ] **Fewer extra model calls:** run the "story ledger" second question only when the reply
-      matches the handover words *and* no game tool already changed items or gold; when the
-      repeat check fires, retry with a shorter token cap and no history (already no history).
-- [ ] **Prompt caching:** keep the system prompt and tool list byte-identical turn to turn and
-      mark both as cacheable for Anthropic (`anthropic_provider.py` caches the system prompt
-      only); move the volatile parts (state, action) after them.
-- [ ] **Trim the game state:** omit languages, alignment and race of the non-acting characters
-      (already partly done) and send enemies' ids and HP only; measure before and after.
+- [x] **Fewer extra model calls:** evaluated, no change. The ledger call already runs only when
+      the reply matches the handover words, and the ledger already refuses to repeat what the
+      turn log or `change_gold` shows a tool did. Skipping it after any tool change would save
+      little (few turns have tool changes) and lose a second, unrelated handover in the same
+      reply (gold by tool, a key by story).
+- [x] **Prompt caching.** The review's first guess was wrong: the system block already carries
+      the breakpoint, and tools render before system, so one breakpoint caches both. The real
+      problem was that `tools_for` trimmed the tool list per actor, so the cached prefix
+      differed between players. Providers that set `caches_prompt` (Anthropic) now get the
+      identical full tool list every action turn; others keep the trimmed list. Cache-read
+      tokens are reported (`Step.cached_tokens`) and logged as `cached_tokens`. Not yet run
+      against the live API (see CLAUDE.md): check `cached_tokens` in the log on a real game.
+      Left out on purpose: a breakpoint on the user message (single-round turns would pay the
+      write premium for nothing) and the 1-hour TTL (2x write cost; the 5-minute default
+      suits a table that plays turn after turn).
+- [x] **Trim the game state:** evaluated, no change. Measured in `test_prompt_size.py`: the state
+      is 919 characters (about 230 tokens) exploring and 1188 fighting, under 8 % of the prompt.
+      Dropping race, alignment and languages of non-acting characters would save about 75 tokens
+      (under 3 %) and risk wrong narration about who can speak what. Not worth it.
 - [ ] **Token meter for the host:** add the per-turn input/output tokens already logged to the
       snapshot and show a running total per game, so the cost of a setting is visible.
 - [x] **Measure first:** write a small script or test that builds a typical prompt (fight with 3
@@ -73,8 +84,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 3: Lobby and character creation
 
-- [ ] **Recent games list** (only one `SEAT_KEY` is kept today), `?code=` invite links,
-      busy state on Create and Join. `App.tsx`, `Lobby.tsx`.
+- [x] **Recent games list** (up to 8, newest first, in `seatStore` in `api.ts`; Forget asks first,
+      and a seat the server rejects is dropped from the list), `?code=` prefill, and busy
+      labels on Create and Join. The **Invite link** button shows only when the app was opened
+      by a non-`localhost` address, because a link made from `localhost` is useless to friends.
 - [ ] **Creator as a stepper:** Identity, Abilities, Choices, Equipment, Review; live sheet
       preview; "suggested for this class" preset; shop search and filter.
       `CharacterCreator.tsx`.
@@ -126,7 +139,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Code health (do alongside any step that touches the file)
 
-- [ ] Split `Sidebar.tsx` (six components) into one file per component.
-- [ ] Remove the duplicated `lookUpMonster` lambda in `App.tsx`.
+- [x] Split `Sidebar.tsx` (six components) into one file per component.
+- [x] Remove the duplicated `lookUpMonster` lambda in `App.tsx`.
 - [ ] Extract the shared `select` helper used by `Adventure`, `DmPanel` and `Companions`.
-- [ ] Fix the stray doc comment above `DmPicker` in `Sidebar.tsx`.
+- [x] Fix the stray doc comment above `DmPicker` in `Sidebar.tsx`.

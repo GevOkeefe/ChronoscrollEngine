@@ -7,7 +7,7 @@ should be tightened when one makes them smaller.
 
 import json
 
-from app.game.dm import DMContext, HistoryEntry, prompt_for
+from app.game.dm import DMContext, HistoryEntry, _state_json, prompt_for
 from app.game.engine import GameState, TurnContext
 from tests.conftest import FakeProvider, ScriptedRng
 from tests.test_rules import hero
@@ -48,7 +48,8 @@ def sizes(fight: bool) -> dict:
     system, user, tools = prompt_for(context(fight), ACTION)
     schemas = sum(len(t.name) + len(t.description) + len(json.dumps(t.schema)) for t in tools)
     total = len(system) + len(user) + schemas
-    return {"system": len(system), "user": len(user), "tools": schemas,
+    state = len(_state_json(context(fight).turn))
+    return {"system": len(system), "user": len(user), "state_in_user": state, "tools": schemas,
             "total_chars": total, "approx_tokens": total // 4}
 
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  accountStore, activeTurnId, api, useRequest, type Joined, type Rules, type Seat,
+  accountStore, activeTurnId, api, seatStore, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
@@ -21,26 +21,36 @@ import {
 import { useGameSocket } from "./useGameSocket";
 
 const SEAT_KEY = "chronoscroll.seat";
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
-// sessionStorage keeps each tab's seat separate; localStorage allows resuming later.
-function readSeat(store: Storage): Seat | null {
+// sessionStorage keeps each tab's seat separate; seatStore (localStorage) lists the games
+// this browser can resume later.
+function readTabSeat(): Seat | null {
   try {
-    return JSON.parse(store.getItem(SEAT_KEY) ?? "null");
+    return JSON.parse(sessionStorage.getItem(SEAT_KEY) ?? "null");
   } catch {
     return null;
   }
 }
 
 export function App() {
-  const [seat, setSeat] = useState<Seat | null>(() => readSeat(sessionStorage));
+  const [seat, setSeat] = useState<Seat | null>(readTabSeat);
+  const [recent, setRecent] = useState<Seat[]>(() => seatStore.list());
 
   const enter = (next: Seat) => {
     sessionStorage.setItem(SEAT_KEY, JSON.stringify(next));
-    localStorage.setItem(SEAT_KEY, JSON.stringify(next));
+    seatStore.remember(next);
     setSeat(next);
   };
-  const leave = () => {
+  const forget = (gone: Seat) => {
+    seatStore.forget(gone.sessionId);
+    setRecent(seatStore.list());
+  };
+  // `forget` is for a seat the server no longer accepts: keeping it would only mislead.
+  const leave = (forgetSeat = false) => {
     sessionStorage.removeItem(SEAT_KEY);
+    if (forgetSeat && seat) seatStore.forget(seat.sessionId);
+    setRecent(seatStore.list());
     setSeat(null);
   };
   const joined = (result: Joined) =>
@@ -52,12 +62,12 @@ export function App() {
     });
 
   if (!seat) {
-    return <Lobby saved={readSeat(localStorage)} onResume={enter} onJoined={joined} />;
+    return <Lobby recent={recent} onResume={enter} onForget={forget} onJoined={joined} />;
   }
   return <Game key={seat.token} seat={seat} onLeave={leave} />;
 }
 
-function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
+function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => void }) {
   const game = useGameSocket(seat.sessionId, seat.token);
   const [rules, setRules] = useState<Rules | null>(null);
   const { busy, error, run } = useRequest();
@@ -68,7 +78,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const [view, setView] = useState<"story" | "sheet" | "party">("story");
   // "Cast", "Attack" and "Use" on the sheet fill in the action bar.
   const [shortcut, setShortcut] = useState<Shortcut | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const { confirm, dialog } = useConfirm();
   // On a narrow screen the chat is on the Party view; count what arrived while away.
   const [chatSeen, setChatSeen] = useState<number | null>(null);
@@ -93,7 +103,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
             ? "The host removed you from this game."
             : "This seat is no longer valid."}
         </p>
-        <button onClick={onLeave}>Back to the lobby</button>
+        <button onClick={() => onLeave(true)}>Back to the lobby</button>
       </main>
     );
   }
@@ -107,6 +117,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
   const isHost = Boolean(me?.is_host);
   const offline = game.status !== "open";
   const dmId = snapshot.session.dm_player_id;
+  const lookUpMonster = (monster: string) => setLookup({ section: "monsters", key: monster });
   const fighting = snapshot.encounter.enemies.some((e) => e.hp > 0);
   // The way out of a fight moves up the side column while one is on.
   const encounterPanel = mine && (
@@ -116,7 +127,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
       character={mine}
       isHost={isHost}
       disabled={offline || Boolean(game.activeTurn)}
-      onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
+      onLookUp={lookUpMonster}
     />
   );
   const isDm = dmId === seat.playerId;
@@ -124,7 +135,6 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
     ...(mine ? noticesFor(snapshot, mine.id) : []),
     ...(isDm ? dmNoticesFor(snapshot) : []),
   ];
-  const lookUpMonster = (monster: string) => setLookup({ section: "monsters", key: monster });
   const dmPanel = isDm && (
     <DmPanel snapshot={snapshot} rules={rules} token={seat.token} onLookUp={lookUpMonster} />
   );
@@ -142,15 +152,35 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(snapshot.session.join_code);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
+              setCopied("code");
+              setTimeout(() => setCopied(null), 1500);
             } catch {
               // Plain-HTTP pages may not offer the clipboard; the code is on screen to read.
             }
           }}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied === "code" ? "Copied" : "Copy"}
         </button>
+        {/* A link made from "localhost" would mean nothing on a friend's computer. */}
+        {!LOOPBACK.has(window.location.hostname) && (
+          <button
+            className="quiet"
+            aria-label="Copy an invite link"
+            title="A link that opens the lobby with the join code filled in"
+            onClick={async () => {
+              const link = `${window.location.origin}/?code=${snapshot.session.join_code}`;
+              try {
+                await navigator.clipboard.writeText(link);
+                setCopied("link");
+                setTimeout(() => setCopied(null), 1500);
+              } catch {
+                // Plain-HTTP pages may not offer the clipboard; the code is on screen to read.
+              }
+            }}
+          >
+            {copied === "link" ? "Copied" : "Invite link"}
+          </button>
+        )}
         {isHost && (
           <button
             className="quiet"
@@ -344,7 +374,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
               character={mine}
               isHost={isHost}
               disabled={offline || Boolean(game.activeTurn)}
-              onLookUp={(monster) => setLookup({ section: "monsters", key: monster })}
+              onLookUp={lookUpMonster}
             />
             {!fighting && encounterPanel}
             <Fold title="Rest" folded={fighting}>

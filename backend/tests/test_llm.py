@@ -442,3 +442,112 @@ def test_the_monster_hint_is_long_only_when_no_fight_is_running():
     context.turn.spawn_group("goblin", None, 1)
     fight = build_prompt(context, "I wait")
     assert "spawn_enemy limits: challenge rating up to" in fight and "for example" not in fight
+
+
+# --- prompt caching ---------------------------------------------------------
+
+def test_cache_reads_are_reported_by_anthropic_and_openai_compatible_servers():
+    usage = SimpleNamespace(
+        input_tokens=50, cache_read_input_tokens=2300, cache_creation_input_tokens=0,
+        output_tokens=120,
+    )
+    reply_ = SimpleNamespace(stop_reason="end_turn", content=[TEXT], usage=usage)
+    provider, _ = claude(reply_)
+    step = run(provider.start("claude-opus-5-5", "s", "u", []).step())
+    assert (step.input_tokens, step.cached_tokens, step.output_tokens) == (2350, 2300, 120)
+
+    cached = compat(lambda r: httpx.Response(200, json={
+        "choices": [{"message": {"content": "Hi."}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 900, "completion_tokens": 20,
+                  "prompt_tokens_details": {"cached_tokens": 640}},
+    }))
+    assert run(cached.start("m", "s", "u", []).step()).cached_tokens == 640
+    plain = compat(lambda r: reply({"content": "Hi."}))
+    assert run(plain.start("m", "s", "u", []).step()).cached_tokens == 0
+
+
+def test_a_caching_provider_gets_the_same_tools_whoever_acts():
+    provider = FakeProvider()
+    provider.caches_prompt = True
+    armed = dm_context(provider)  # a fighter with potions, no spells
+    bare = dm_context(provider)
+    bare.turn.actor.items = []
+    bare.turn.action_used = True
+    assert [t.name for t in tools_for(armed)] == [t.name for t in tools_for(bare)]
+    assert tools_for(armed) == TOOL_SPECS
+    system_a, _, tools_a = prompt_for(armed, "I look around")
+    system_b, _, tools_b = prompt_for(bare, "I wait")
+    assert (system_a, tools_a) == (system_b, tools_b)  # the whole cached prefix is identical
+
+
+def test_other_providers_still_get_only_the_tools_that_could_work():
+    context = dm_context(FakeProvider())  # no caching
+    context.turn.actor.items = []
+    assert "use_item" not in {t.name for t in tools_for(context)}
+
+
+def test_events_use_no_tools_even_when_the_provider_caches():
+    provider = FakeProvider()
+    provider.caches_prompt = True
+    assert tools_for(night_context(provider)) == []
+
+
+def _two_replies(provider, first, second):
+    replies = [first, second]
+    provider.start = lambda *args: (
+        provider.prompts.append(args[2]) or _FakeConversation(provider, replies.pop(0) if replies else [])
+    )
+
+
+def test_creatures_told_but_never_spawned_are_added_when_the_player_fights():
+    provider = FakeProvider()
+    _two_replies(
+        provider,
+        [Step(text="Two goblins leap from the shadows, blades drawn.")],
+        [Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": "goblin", "count": 2})])],
+    )
+    context = dm_context(provider)
+    outcome = run(send_prompt_to_dm(context, "I attack"))
+    assert len(context.turn.living_enemies()) == 2
+    assert any("without bringing them into the game" in n for n in outcome.notices)
+    assert "goblins" in provider.prompts[1]  # the clerk saw the narration
+
+
+def test_a_fight_is_not_invented_when_the_player_is_not_fighting():
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text="Two goblins argue loudly at the gate.")], [])
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, "I walk to the gate"))
+    assert not context.turn.living_enemies() and len(provider.prompts) == 1
+
+
+def test_no_second_call_when_the_model_already_spawned_the_enemies():
+    provider = FakeProvider()
+    provider.script = [
+        Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": "goblin"})]),
+        Step(text="A goblin leaps out."),
+    ]
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, "I attack"))
+    assert len(provider.prompts) == 1 and len(context.turn.living_enemies()) == 1
+
+
+def test_a_clerk_that_fails_leaves_the_story_standing():
+    provider = FakeProvider()
+    _two_replies(
+        provider, [Step(text="A goblin leaps out of the dark.")], [LLMError("gone")],
+    )
+    context = dm_context(provider)
+    outcome = run(send_prompt_to_dm(context, "I attack"))
+    assert outcome.narrative.startswith("A goblin") and not context.turn.living_enemies()
+
+
+def test_a_creature_only_the_player_imagined_is_not_added():
+    provider = FakeProvider()
+    _two_replies(
+        provider, [Step(text="You swing at the air where a goblin might be.")],
+        [Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": "goblin"})])],
+    )
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, "A goblin appears and I attack it"))
+    assert not context.turn.living_enemies()

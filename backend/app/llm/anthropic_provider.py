@@ -96,7 +96,10 @@ class AnthropicConversation:
         usage = getattr(response, "usage", None)
         sent = sum(getattr(usage, name, 0) or 0 for name in (
             "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-        return Step(text, calls, notice, sent, getattr(usage, "output_tokens", 0) or 0)
+        return Step(
+            text, calls, notice, sent, getattr(usage, "output_tokens", 0) or 0,
+            getattr(usage, "cache_read_input_tokens", 0) or 0,
+        )
 
     def add_tool_results(self, results: list[ToolResult]) -> None:
         blocks = [
@@ -110,6 +113,9 @@ class AnthropicConversation:
 class AnthropicProvider:
     id = "anthropic"
     label = "Claude (Anthropic API)"
+    # The tools and system prompt are cached as one prefix (tools render before system), so
+    # the DM keeps the tool list identical from turn to turn instead of trimming it per actor.
+    caches_prompt = True
 
     def __init__(self, api_key: str = "", client=None,
                  max_reply_tokens: int = DEFAULT_REPLY_TOKENS):

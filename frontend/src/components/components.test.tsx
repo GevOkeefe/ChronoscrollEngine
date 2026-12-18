@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Character, Rules, Snapshot } from "../api";
+import { seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog } from "./Adventure";
 import { gameReducer, initialState } from "../useGameSocket";
 import { AccountPanel } from "./Account";
@@ -10,6 +10,7 @@ import { Chat } from "./Chat";
 import { Companions } from "./Companions";
 import { DmPanel } from "./DmPanel";
 import { LevelUp } from "./LevelUp";
+import { Lobby, codeFromAddress } from "./Lobby";
 import { LootPanel } from "./LootPanel";
 import { Notifications, dmNoticesFor, noticesFor } from "./Notifications";
 import { Markdown, Reference } from "./Reference";
@@ -626,4 +627,72 @@ test("the story names the DM model once, and again only when it changes", () => 
   render(<NarrativeLog snapshot={snapshot} activeTurn={null} />);
   expect(screen.getAllByText("DM: model-a")).toHaveLength(1);
   expect(screen.getAllByText("DM: model-b")).toHaveLength(1);
+});
+
+// --- lobby and remembered games -----------------------------------------------------
+
+const seatOne = { token: "t1", playerId: "p1", sessionId: "s1", title: "The Sunken Vault" };
+const seatTwo = { token: "t2", playerId: "p2", sessionId: "s2", title: "Ashes of Karn" };
+
+test("the browser remembers several games, newest first, and forgets one on request", () => {
+  localStorage.clear();
+  seatStore.remember(seatOne);
+  seatStore.remember(seatTwo);
+  expect(seatStore.list().map((s) => s.title)).toEqual(["Ashes of Karn", "The Sunken Vault"]);
+  seatStore.remember({ ...seatOne, token: "newer" }); // the same game is not listed twice
+  expect(seatStore.list().map((s) => s.token)).toEqual(["newer", "t2"]);
+  seatStore.forget("s2");
+  expect(seatStore.list().map((s) => s.sessionId)).toEqual(["s1"]);
+});
+
+test("the single seat older versions kept is still offered, then folded into the list", () => {
+  localStorage.clear();
+  localStorage.setItem("chronoscroll.seat", JSON.stringify(seatOne));
+  expect(seatStore.list()).toEqual([seatOne]);
+  seatStore.remember(seatTwo);
+  expect(localStorage.getItem("chronoscroll.seat")).toBeNull();
+  expect(seatStore.list().map((s) => s.sessionId)).toEqual(["s2", "s1"]);
+  localStorage.setItem("chronoscroll.seats", "{ not json");
+  expect(seatStore.list()).toEqual([]); // damaged storage never breaks the lobby
+});
+
+test("a join code in the page address fills in the join form", () => {
+  expect(codeFromAddress("?code=ab12cd34")).toBe("AB12CD34");
+  expect(codeFromAddress("?code=<script>")).toBe("");
+  expect(codeFromAddress("?code=" + "A".repeat(13))).toBe("");
+  expect(codeFromAddress("")).toBe("");
+  window.history.replaceState(null, "", "/?code=zk4m9q2x");
+  render(<Lobby recent={[]} onResume={vi.fn()} onForget={vi.fn()} onJoined={vi.fn()} />);
+  expect((screen.getByLabelText("Join code") as HTMLInputElement).value).toBe("ZK4M9Q2X");
+  window.history.replaceState(null, "", "/");
+});
+
+test("the lobby lists remembered games and asks before forgetting one", async () => {
+  localStorage.clear();
+  const onResume = vi.fn();
+  const onForget = vi.fn();
+  render(<Lobby recent={[seatTwo, seatOne]} onResume={onResume} onForget={onForget}
+    onJoined={vi.fn()} />);
+  await userEvent.click(screen.getByLabelText("Resume The Sunken Vault"));
+  expect(onResume).toHaveBeenCalledWith(seatOne);
+  await userEvent.click(screen.getByLabelText("Forget Ashes of Karn"));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onForget).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByLabelText("Forget Ashes of Karn"));
+  await userEvent.click(screen.getByRole("button", { name: "Forget" }));
+  expect(onForget).toHaveBeenCalledWith(seatTwo);
+});
+
+test("creating a game shows what is happening and is not clickable twice", async () => {
+  localStorage.clear();
+  let finish: (value: unknown) => void = () => {};
+  vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { finish = resolve; })));
+  render(<Lobby recent={[]} onResume={vi.fn()} onForget={vi.fn()} onJoined={vi.fn()} />);
+  await userEvent.type(screen.getByLabelText("Your name"), "Mira");
+  await userEvent.type(screen.getByLabelText("Adventure title"), "Vault");
+  await userEvent.click(screen.getByRole("button", { name: "Create game" }));
+  const working = await screen.findByRole("button", { name: "Creating…" });
+  expect((working as HTMLButtonElement).disabled).toBe(true);
+  finish({ ok: false, status: 500, json: async () => ({ detail: "nope" }) });
+  expect(await screen.findByRole("alert")).toBeTruthy();
 });

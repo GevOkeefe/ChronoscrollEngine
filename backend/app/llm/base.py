@@ -51,6 +51,7 @@ class Step:
     notice: str | None = None
     input_tokens: int = 0  # as reported by the provider; 0 if it does not say
     output_tokens: int = 0
+    cached_tokens: int = 0  # of input_tokens, how many were read from the prompt cache
 
 
 @dataclass(frozen=True)

@@ -41,6 +41,22 @@ logger = logging.getLogger("chronoscroll.llm")
 # Small models sometimes continue with an invented copy of a prompt section.
 _INTERNAL = re.compile(r"^\s*(?:\*\*)?(?:DM|Dungeon Master)(?:\*\*)?:\s*| \(id [\w-]+\)")
 # A sentence ends at . ! ? or an ellipsis, plus any closing quote or bracket after it.
+# A player who goes for a fight in their own words; the model must then also bring the
+# creatures into the engine, or no fight ever starts.
+_FIGHTING = re.compile(
+    r"\b(?:attack|strik|fight|charg|slash|stab|shoot|swing|hit|kill|ambush|engage|battle|"
+    r"combat|brawl|draw (?:my|his|her|their) \w+|prepare for)", re.IGNORECASE)
+_TOLD_BEFORE = (
+    r"(?:\b(?:a|an|the|two|three|four|five|six|some|several|many|more|pair of|pack of|"
+    r"group of|are|were|is|was)\s+(?:[a-z-]+\s+){0,2}?)"
+)
+SPAWN_PROMPT = (
+    "You are the rules clerk of a fifth-edition game. The narration below brought "
+    "creatures into a fight, but the game engine was never told. Call spawn_enemy once "
+    "for each kind of creature the narration describes, with the number it describes. "
+    "Add nothing the narration does not mention. Write no story."
+)
+_SPAWN_CALLS = 3
 _SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]*]*(?=\s|$)")
 _LEAKED_SECTION =re.compile(r"</?(?:story_so_far|game_state|player_action|engine_results)>")
 
@@ -495,6 +511,11 @@ def tools_for(context: DMContext) -> list[ToolSpec]:
     """Only offer tools that could succeed this turn; each schema costs tokens."""
     if context.scene:
         return []
+    if getattr(context.provider, "caches_prompt", False):
+        # The tool list is the start of the cached prefix, so it must not change from turn
+        # to turn or from player to player. A call that cannot work is refused by the
+        # engine with a message the model reads, as it always was.
+        return list(TOOL_SPECS)
     actor = context.turn.actor
     unusable = set()
     if len(context.turn.state.characters) < 2:
@@ -574,11 +595,13 @@ class _Usage:
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0
 
     def add(self, step: Step) -> None:
         self.calls += 1
         self.input_tokens += step.input_tokens
         self.output_tokens += step.output_tokens
+        self.cached_tokens += step.cached_tokens
 
 
 async def _converse(
@@ -604,6 +627,52 @@ async def _converse(
         ]
         conversation.add_tool_results(results)
     return _LEAKED_SECTION.split(clean("\n\n".join(texts)))[0].strip()
+
+
+def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
+    """SRD creatures the narration brought in although the engine knows of none.
+
+    A small model sometimes writes "two ghouls leap out" without calling spawn_enemy;
+    then no encounter exists and no initiative is ever rolled. Only checked when the
+    player went for a fight, so a passing mention ("a wolf howls far away") is left alone.
+    """
+    turn = context.turn
+    if context.scene or context.provider.id == "mock" or turn.living_enemies():
+        return []
+    if not _FIGHTING.search(action):
+        return []
+    known = {e.monster for e in turn.state.encounter.enemies}
+    found: list[str] = []
+    for key, monster in MONSTERS.items():
+        kind = monster.name.lower()
+        if key in known or kind.split()[-1] in turn.imagined or key in turn.imagined:
+            continue
+        if kind.endswith("f"):
+            pattern = re.escape(kind[:-1]) + "(?:f|ves)"  # wolf, wolves
+        else:
+            pattern = re.escape(kind) + "(?:e?s)?"
+        if re.search(_TOLD_BEFORE + pattern + r"\b", narrative, re.IGNORECASE):
+            found.append(monster.name)
+    return found[:_SPAWN_CALLS]
+
+
+async def _spawn_told(
+    context: DMContext, narrative: str, kinds: list[str], usage: _Usage
+) -> bool:
+    """Ask once for the spawn_enemy calls the model left out. True if any creature joined."""
+    spec = [t for t in TOOL_SPECS if t.name == "spawn_enemy"]
+    conversation = context.provider.start(
+        context.model, SPAWN_PROMPT,
+        f"<narration>\n{narrative}\n</narration>\nLikely creatures: {', '.join(kinds)}.",
+        spec,
+    )
+    step = await conversation.step(True)
+    usage.add(step)
+    joined = False
+    for call in step.tool_calls[:_SPAWN_CALLS]:
+        if call.name == "spawn_enemy":
+            joined |= not execute_tool(context.turn, call).is_error
+    return joined
 
 
 async def _narrate_again(context: DMContext, action: str, usage: _Usage) -> str:
@@ -641,6 +710,16 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
     try:
         async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
             narrative = await _converse(context, action, notices, usage)
+            told = _told_creatures(narrative, action, context) if narrative else []
+            if told:
+                try:
+                    if await _spawn_told(context, narrative, told, usage):
+                        notices.append(
+                            "The Dungeon Master described creatures without bringing them "
+                            "into the game, so they were added."
+                        )
+                except LLMError:
+                    pass  # the story still stands; the players can try again
             problem = _problem_with(narrative, context) if narrative else None
             if problem:
                 first = narrative
@@ -664,7 +743,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
             "provider": context.provider.id, "model": context.model,
             "kind": "event" if context.scene else "action", "calls": usage.calls,
             "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
-            "problem": problem,
+            "cached_tokens": usage.cached_tokens, "problem": problem,
         }))
 
     from_model = bool(narrative)

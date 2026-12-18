@@ -24,7 +24,9 @@ docker compose down -v       # stop and DELETE all saved games
 
 - **Describe freely**, or declare a check, attack, spell or item. Declared actions are
   rolled by the server before the model narrates, so they behave the same with every model.
-- Others join with the **join code**.
+- Others join with the **join code**. If the app is opened by the computer's network address
+  (not `localhost`), **Invite link** copies a link that opens the lobby with the code filled in
+  (`/?code=ABCD1234`).
 - **Group checks:** when the party does something together (crossing dangerous ground,
   sneaking past guards), everyone rolls, and the group succeeds if at least half pass
   ([rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores)).
@@ -311,6 +313,10 @@ this game's Dexterity value for them.
   hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
   needs advantage, or a conscious ally and no disadvantage.
 - A fight the DM starts rolls initiative before anyone attacks.
+- A fight exists only once the engine has the creatures. If you go for a fight in your own
+  words and the DM describes creatures ("two goblins leap out") without adding them, the server
+  asks the model once more to register exactly those, and the turn says so in a notice. Creatures
+  you only claimed yourself are never added this way.
 - A character created or removed mid-fight never leaves the turn stuck.
 
 ## What rests restore
@@ -399,7 +405,9 @@ To save tokens and fit small local models, the DM is sent: the last two sentence
 of the last two replies and one line for each of up to six older turns; full detail only for
 the acting character; the long list of monsters to choose from only when no fight is on (during
 a fight, just the limits); and only the tools that could work this turn. A reply is still
-compared with the last three for repetition. `backend/tests/test_prompt_size.py` measures
+compared with the last three for repetition. With Claude, the fixed rules and the full tool
+list are sent identically every turn so the API can cache them; the server log's `cached_tokens`
+shows how much of each prompt was read from that cache. `backend/tests/test_prompt_size.py` measures
 a typical prompt (four players, three goblins, eight turns of history; about 3000 tokens, of
 which the fixed rules and tool list are roughly 2350). Rests and escapes are
 sent with a short narrator prompt and no tools. If a reply repeats an earlier one, or
@@ -494,7 +502,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 | LM Studio shows as unavailable | Its local server is not running on port 1234. |
 | A port is already in use | Change `WEB_PORT`, `API_PORT` or `DB_PORT` in `.env`. |
 | "New games can only be started from the host computer" | Open the app as `http://localhost:8080`. |
-| You lost your seat | The lobby's Resume button restores the last seat used in that browser. Clearing site data loses it. |
+| You lost your seat | The lobby lists the games this browser holds a seat in (up to 8, newest first); **Resume** returns to one. **Forget** removes it from the list, and without an account that seat cannot be recovered. Clearing site data loses them all. |
 
 ## Limits
 
