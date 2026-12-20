@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Callable
 
 from app.game.engine import TurnContext
 from app.llm.base import LLMError, Provider
@@ -202,7 +203,8 @@ def _well_formed(entry: object) -> bool:
 
 
 async def apply_story_changes(
-    provider: Provider, model: str, turn: TurnContext, narrative: str, earlier: list[str]
+    provider: Provider, model: str, turn: TurnContext, narrative: str, earlier: list[str],
+    on_usage: Callable[[int, int], None] | None = None,
 ) -> list[str]:
     """Bring purses and packs in line with the narration. Returns notices for players.
 
@@ -216,6 +218,8 @@ async def apply_story_changes(
                 model, SYSTEM_PROMPT, [*EXAMPLES, ("user", narrative)], SCHEMA)
     except (LLMError, TimeoutError):
         return [FAILED_NOTICE]
+    if on_usage:
+        on_usage(reply.input_tokens, reply.output_tokens)
     logger.info(json.dumps({
         "provider": provider.id, "model": model, "kind": "ledger", "calls": 1,
         "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,

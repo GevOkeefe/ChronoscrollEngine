@@ -136,3 +136,11 @@ def test_a_narrated_payment_is_saved_with_the_turn(client, fake):  # noqa: F811
     fake.ledger = [entry(ADVANCE, gold=20)]
     assert host.act().status_code == 200
     assert host.character()["gold_cp"] == before + 2000
+
+
+def test_the_ledger_reports_what_it_used():
+    seen = []
+    provider = FakeProvider()
+    asyncio.run(apply_story_changes(
+        provider, "one", table(), ADVANCE, [], lambda i, o: seen.append((i, o))))
+    assert seen == [(0, 0)]

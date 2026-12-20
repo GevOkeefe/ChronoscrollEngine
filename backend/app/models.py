@@ -4,8 +4,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
-    BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Index, MetaData, String,
-    Text, UniqueConstraint, Uuid, func, text,
+    BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, MetaData,
+    String, Text, UniqueConstraint, Uuid, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -211,4 +211,8 @@ class TurnRow(Base):
     notices: Mapped[list] = mapped_column(JSONB)
     provider_id: Mapped[str] = mapped_column(String(40))
     model_id: Mapped[str] = mapped_column(String(200))
+    # What the model calls of this turn used, for the host's token meter.
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
+    cached_tokens: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     created_at: Mapped[datetime] = _created_at()

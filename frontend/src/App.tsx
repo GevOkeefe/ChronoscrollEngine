@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   accountStore, activeTurnId, api, seatStore, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
+import { ReaderSettings } from "./reader";
+import { TurnAlertToggle, turnAlertPreference, useTurnAlert } from "./useTurnAlert";
+import { TokenMeter } from "./components/TokenMeter";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -78,7 +81,14 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   const [view, setView] = useState<"story" | "sheet" | "party">("story");
   // "Cast", "Attack" and "Use" on the sheet fill in the action bar.
   const [shortcut, setShortcut] = useState<Shortcut | null>(null);
+  const [alerts, setAlerts] = useState(turnAlertPreference.read);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const early = game.snapshot;
+  useTurnAlert(
+    early ? activeTurnId(early) : null,
+    early?.characters.find((c) => c.player_id === seat.playerId)?.id,
+    alerts,
+  );
   const { confirm, dialog } = useConfirm();
   // On a narrow screen the chat is on the Party view; count what arrived while away.
   const [chatSeen, setChatSeen] = useState<number | null>(null);
@@ -115,6 +125,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   const me = snapshot.players.find((p) => p.id === seat.playerId);
   const mine = snapshot.characters.find((c) => c.player_id === seat.playerId);
   const isHost = Boolean(me?.is_host);
+  // The answer may have finished by the time this lands; that is fine.
+  const stopTurn = isHost
+    ? () => { api(`/session/${seat.sessionId}/turn/cancel`, { token: seat.token, method: "POST" }).catch(() => undefined); }
+    : undefined;
   const offline = game.status !== "open";
   const dmId = snapshot.session.dm_player_id;
   const lookUpMonster = (monster: string) => setLookup({ section: "monsters", key: monster });
@@ -200,9 +214,15 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         )}
         <DmPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
         {!dmId && <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
+        {isHost && <TokenMeter snapshot={snapshot} />}
         <span className={`status ${game.status}`} role="status">
           {offline ? "Reconnecting…" : "Connected"}
         </span>
+        <ReaderSettings />
+        <TurnAlertToggle
+          enabled={alerts}
+          onChange={(on) => { turnAlertPreference.write(on); setAlerts(on); }}
+        />
         <button className="quiet" onClick={() => setLookup({ section: "rules" })}>
           Rulebook
         </button>
@@ -270,7 +290,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         <div className="columns">
           <aside>{dmPanel}</aside>
           <main className="story">
-            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} />
+            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} />
           </main>
           <aside>
             <Party
@@ -336,9 +356,11 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             }}
           />
           <main className="story">
-            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} />
+            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} />
             {game.failure && (
-              <p className="error" role="alert">The turn failed: {game.failure}</p>
+              <p className="error" role="alert">
+                The turn failed: {game.failure} Your action is still in the box: press Send to try again.
+              </p>
             )}
             <CombatStrip snapshot={snapshot} />
             <ActionBar
@@ -394,7 +416,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                 disabled={offline || Boolean(game.activeTurn)}
               />
             </Fold>
-            <DiceRoller token={seat.token} />
+            <DiceRoller token={seat.token} sessionId={seat.sessionId} />
           </aside>
         </div>
       )}

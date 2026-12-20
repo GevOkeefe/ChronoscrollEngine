@@ -129,6 +129,9 @@ export interface Turn {
   notices: string[];
   provider_id: string;
   model_id: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  cached_tokens?: number;
   created_at: string;
 }
 
@@ -171,6 +174,8 @@ export interface Snapshot {
     search_blocked: string | null;
   };
   turns: Turn[];
+  /** What the model has used in this game so far. */
+  usage?: { input: number; output: number; cached: number; turns: number };
   companions?: Companion[];
   chat?: ChatMessage[];
 }

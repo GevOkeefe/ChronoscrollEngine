@@ -1,6 +1,6 @@
 """Mapping between database rows, engine state and client snapshots."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.game import combat
@@ -212,6 +212,9 @@ def turn_view(row: TurnRow) -> dict:
         "notices": row.notices,
         "provider_id": row.provider_id,
         "model_id": row.model_id,
+        "input_tokens": row.input_tokens,
+        "output_tokens": row.output_tokens,
+        "cached_tokens": row.cached_tokens,
         "created_at": row.created_at.isoformat(),
     }
 
@@ -258,6 +261,20 @@ async def recent_chat(db: AsyncSession, session_id: str) -> list[dict]:
     return [chat_view(row, name) for row, name in reversed((await db.execute(query)).all())]
 
 
+async def token_usage(db: AsyncSession, session_id: str) -> dict:
+    """What the model has used in this game so far (every turn, not only the recent ones)."""
+    row = (await db.execute(
+        select(
+            func.coalesce(func.sum(TurnRow.input_tokens), 0),
+            func.coalesce(func.sum(TurnRow.output_tokens), 0),
+            func.coalesce(func.sum(TurnRow.cached_tokens), 0),
+            func.count().filter(TurnRow.input_tokens + TurnRow.output_tokens > 0),
+        ).where(TurnRow.session_id == session_id)
+    )).one()
+    return {"input": int(row[0]), "output": int(row[1]), "cached": int(row[2]),
+            "turns": int(row[3])}
+
+
 async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
     session = await db.get_one(SessionRow, session_id)
     state = await load_state(db, session)
@@ -298,4 +315,5 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "turns": [turn_view(t) for t in await recent_turns(db, session_id, SNAPSHOT_TURNS)],
         "companions": [companion_view(c) for c in state.companions],
         "chat": await recent_chat(db, session_id),
+        "usage": await token_usage(db, session_id),
     }

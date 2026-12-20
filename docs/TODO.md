@@ -62,7 +62,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       is 919 characters (about 230 tokens) exploring and 1188 fighting, under 8 % of the prompt.
       Dropping race, alignment and languages of non-acting characters would save about 75 tokens
       (under 3 %) and risk wrong narration about who can speak what. Not worth it.
-- [ ] **Token meter for the host:** add the per-turn input/output tokens already logged to the
+- [x] **Token meter for the host (done: migration 0013, `usage` in the snapshot, header meter):** add the per-turn input/output tokens already logged to the
       snapshot and show a running total per game, so the cost of a setting is visible.
 - [x] **Measure first:** write a small script or test that builds a typical prompt (fight with 3
       enemies, 4 players) and prints its size, so each change above can be checked against it.
@@ -94,7 +94,9 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 4: DM turn robustness
 
-- [ ] **Cancel turn** (host) and **Retry** (player) for a stuck or failed DM turn.
+- [x] **Cancel turn** (host) and **Retry** (player) for a stuck or failed DM turn. Host: "Stop this
+      answer" (`POST /session/{id}/turn/cancel`, cancels the model call only, nothing changes).
+      Player: the text and action id stay in the box, so Send again is a safe retry.
 - [ ] **`submit_turn` returns 202 at once;** the UI relies on the existing
       `turn_started` / `turn_finished` socket events. `routes.py`, `turn_manager.py`,
       `Adventure.tsx`.
@@ -123,10 +125,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 ## Step 8: Pacing and polish
 
 - [ ] Optional turn timer that auto-holds back; "nudge" the player whose turn it is.
-- [ ] Browser notification or sound for "your turn".
-- [ ] Share a free dice roll to the party chat.
-- [ ] Larger touch targets on narrow screens; reader settings (text size, width, light
-      theme).
+- [x] Browser notification for "your turn" (opt-in header switch, background tabs only; no sound).
+- [x] Share a free dice roll to the party chat.
+- [x] Larger touch targets on narrow screens and touch devices; reader settings (text size,
+      width, light theme) in the header's "Reading" menu, kept per browser. Not checked by eye yet.
 
 ## Step 9: Architecture and tests
 

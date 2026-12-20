@@ -1,10 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { api, useRequest } from "../api";
 
-export function DiceRoller({ token }: { token: string }) {
+export function DiceRoller({ token, sessionId }: { token: string; sessionId: string }) {
   const [notation, setNotation] = useState("1d20");
   const [history, setHistory] = useState<string[]>([]);
   const { busy, error, run } = useRequest();
+  const [shared, setShared] = useState<string | null>(null);
+
+  // The text is the server's own breakdown; chat stays outside the story.
+  const share = (line: string) =>
+    run(async () => {
+      await api(`/session/${sessionId}/chat`, { token, body: { message: `Rolled ${line}` } });
+      setShared(line);
+    });
 
   const roll = (value: string) =>
     run(async () => {
@@ -33,9 +41,17 @@ export function DiceRoller({ token }: { token: string }) {
       </form>
       {error && <p className="error" role="alert">{error}</p>}
       <ul className="dice-log">
-        {history.map((line, index) => <li key={`${history.length - index}-${line}`}>{line}</li>)}
+        {history.map((line, index) => (
+          <li key={`${history.length - index}-${line}`}>
+            {line}{" "}
+            <button type="button" className="quiet" disabled={busy || shared === line}
+              aria-label={`Share ${line} with the party`} onClick={() => share(line)}>
+              {shared === line ? "Shared" : "Share"}
+            </button>
+          </li>
+        ))}
       </ul>
-      <small>Free rolls are not part of the story.</small>
+      <small>Free rolls are not part of the story. Share sends one to the party chat only.</small>
     </section>
   );
 }

@@ -313,6 +313,17 @@ this game's Dexterity value for them.
   hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
   needs advantage, or a conscious ally and no disadvantage.
 - A fight the DM starts rolls initiative before anyone attacks.
+- **Token meter (host):** the header shows what the DM model has used in this game (input and
+  output tokens, the share read from the prompt cache, and the last turn). It counts the narration,
+  tool rounds, the story ledger and the helper call that adds missing creatures. Providers that
+  do not report usage show nothing.
+- **Reading:** the header's **Reading** menu sets theme (dark or light), story text size and
+  text width. It is saved in this browser only. On touch screens and narrow windows, buttons and
+  fields are at least 2.75 rem tall.
+- **Turn alerts:** the header switch "Turn alerts" asks the browser for permission once, then
+  shows a notification when the turn passes to you while the tab is in the background.
+- **Dice:** each free roll in the Dice panel has a **Share** button that posts it to the party
+  chat. It never reaches the DM or the story.
 - A fight exists only once the engine has the creatures. If you go for a fight in your own
   words and the DM describes creatures ("two goblins leap out") without adding them, the server
   asks the model once more to register exactly those, and the turn says so in a notice. Creatures
@@ -502,6 +513,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 | LM Studio shows as unavailable | Its local server is not running on port 1234. |
 | A port is already in use | Change `WEB_PORT`, `API_PORT` or `DB_PORT` in `.env`. |
 | "New games can only be started from the host computer" | Open the app as `http://localhost:8080`. |
+| The Dungeon Master keeps "thinking" | The model is slow or stuck (a turn is abandoned after 10 minutes). The host can press **Stop this answer**; nothing changes, and the player sends the same action again (their text is kept). |
 | You lost your seat | The lobby lists the games this browser holds a seat in (up to 8, newest first); **Resume** returns to one. **Forget** removes it from the list, and without an account that seat cannot be recovered. Clearing site data loses them all. |
 
 ## Limits

@@ -74,6 +74,8 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             complaint="You are sending messages too quickly",
         )
         self._publishing: dict[str, asyncio.Lock] = {}
+        # The model call of the turn in progress, so the host can stop it.
+        self._model_calls: dict[str, asyncio.Task] = {}
         self._sessions = sessions
         self._registry = registry
         self._hub = hub
@@ -560,7 +562,7 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
         failure: str | None = "The turn was interrupted; nothing changed."
         try:
             if context:
-                outcome = await send_prompt_to_dm(context, action_text)
+                outcome = await self._ask_model(session.id, context, action_text)
             else:
                 # An event gets the engine's account; an action waits for the DM.
                 told = f"{scene} {prose.tell(turn.log)}".strip() if scene else ""
@@ -583,6 +585,8 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
                 notices=outcome.notices,
                 provider_id="human" if human else session.provider_id,
                 model_id=human.display_name if human else session.model_id,
+                input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens,
+                cached_tokens=outcome.cached_tokens,
             )
             await self._commit(session, turn.state, row)
             failure = None
@@ -599,6 +603,35 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
         finally:
             self._hub.turn_finished(session.id)
         return row
+
+    async def _ask_model(
+        self, session_id: str, context: DMContext, action_text: str
+    ) -> DMOutcome:
+        """Run the DM call as its own task so that the host can cancel it."""
+        task = asyncio.ensure_future(send_prompt_to_dm(context, action_text))
+        self._model_calls[session_id] = task
+        try:
+            return await task
+        except asyncio.CancelledError:
+            # Cancelled by the host (the task) rather than by the server shutting down.
+            current = asyncio.current_task()
+            if task.cancelled() and not (current and current.cancelling()):
+                raise LLMError(
+                    "The host stopped this turn. Nothing changed; send it again to retry.",
+                    retryable=True,
+                ) from None
+            raise
+        finally:
+            self._model_calls.pop(session_id, None)
+
+    async def cancel_turn(self, player: AuthPlayer) -> dict:
+        """Host only: stop the Dungeon Master's answer that is taking too long."""
+        self._require_host(player)
+        task = self._model_calls.get(player.session_id)
+        if task is None or task.done():
+            raise GameError("There is no answer to stop", 409)
+        task.cancel()
+        return {"cancelled": True}
 
     async def _commit(
         self, loaded: SessionRow, state: GameState, row: TurnRow | None = None

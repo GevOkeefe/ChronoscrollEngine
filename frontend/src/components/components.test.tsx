@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog } from "./Adventure";
+import { TokenMeter, compact } from "./TokenMeter";
+import { applyReader, readerStore, ReaderSettings } from "../reader";
+import { turnJustCame } from "../useTurnAlert";
+import { DiceRoller } from "./DiceRoller";
 import { gameReducer, initialState } from "../useGameSocket";
 import { AccountPanel } from "./Account";
 import { CharacterSheet } from "./CharacterSheet";
@@ -627,6 +631,75 @@ test("the story names the DM model once, and again only when it changes", () => 
   render(<NarrativeLog snapshot={snapshot} activeTurn={null} />);
   expect(screen.getAllByText("DM: model-a")).toHaveLength(1);
   expect(screen.getAllByText("DM: model-b")).toHaveLength(1);
+});
+
+test("only the host is offered a way to stop a slow DM answer", async () => {
+  const snapshot = { characters: [hero], former_characters: [], turns: [] } as unknown as Snapshot;
+  const active = { client_action_id: "a", character_id: hero.id, action_text: "I search" };
+  const stop = vi.fn();
+  const { rerender } = render(<NarrativeLog snapshot={snapshot} activeTurn={active} />);
+  expect(screen.queryByRole("button", { name: "Stop this answer" })).toBeNull();
+  rerender(<NarrativeLog snapshot={snapshot} activeTurn={active} onStop={stop} />);
+  await userEvent.click(screen.getByRole("button", { name: "Stop this answer" }));
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+test("a free dice roll can be shared to the party chat", async () => {
+  const calls: { url: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+    const reply = url.endsWith("/dice/roll") ? { breakdown: "1d20 [14] = 14" } : {};
+    return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  render(<DiceRoller token="t" sessionId="s1" />);
+  await userEvent.click(screen.getByRole("button", { name: "Roll" }));
+  await userEvent.click(await screen.findByRole("button", { name: /Share 1d20/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /Share 1d20/ }).textContent).toBe("Shared"));
+  expect(calls.at(-1)).toEqual({ url: "/api/session/s1/chat", body: { message: "Rolled 1d20 [14] = 14" } });
+  vi.unstubAllGlobals();
+});
+
+test("a turn alert fires only when the turn passes to you", () => {
+  expect(turnJustCame("a", "me", "me")).toBe(true);
+  expect(turnJustCame(null, "me", "me")).toBe(true);
+  expect(turnJustCame("me", "me", "me")).toBe(false); // already yours
+  expect(turnJustCame("me", "b", "me")).toBe(false);
+  expect(turnJustCame(null, "me", undefined)).toBe(false); // no character
+});
+
+test("reader settings fall back safely and are applied to the page", () => {
+  localStorage.setItem("chronoscroll.reader", "{broken");
+  expect(readerStore.read()).toEqual({ theme: "dark", size: "normal", width: "normal" });
+  localStorage.setItem("chronoscroll.reader", JSON.stringify({ theme: "neon", size: "large" }));
+  expect(readerStore.read()).toEqual({ theme: "dark", size: "large", width: "normal" });
+  const root = document.createElement("div");
+  applyReader({ theme: "light", size: "large", width: "wide" }, root);
+  expect(root.dataset.theme).toBe("light");
+  expect(root.style.getPropertyValue("--read-size")).toBe("1.3rem");
+  expect(root.style.getPropertyValue("--read-width")).toBe("92ch");
+});
+
+test("choosing a reading option is remembered", async () => {
+  localStorage.clear();
+  render(<ReaderSettings />);
+  await userEvent.selectOptions(screen.getByLabelText("Theme"), "light");
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(readerStore.read().theme).toBe("light");
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-theme");
+});
+
+test("the token meter shows totals, the cached share and the last turn", () => {
+  expect([0, 999, 1500, 12345, 2_500_000].map(compact)).toEqual(["0", "999", "1.5k", "12k", "2.5M"]);
+  const turn = { input_tokens: 2700, output_tokens: 450 };
+  const snapshot = {
+    usage: { input: 10_000, output: 2_000, cached: 4_000, turns: 4 }, turns: [turn],
+  } as unknown as Snapshot;
+  const { container, rerender } = render(<TokenMeter snapshot={snapshot} />);
+  expect(container.textContent).toContain("Tokens: 10k in / 2k out (40% cached)");
+  expect(container.textContent).toContain("last turn 2.7k / 450");
+  rerender(<TokenMeter snapshot={{ usage: { input: 0, output: 0, cached: 0, turns: 0 }, turns: [] } as unknown as Snapshot} />);
+  expect(container.textContent).toBe(""); // nothing to show before the first model turn
 });
 
 // --- lobby and remembered games -----------------------------------------------------

@@ -168,6 +168,12 @@ async def set_dm(
     return await manager.set_dm(player, dm, body.auto_monsters)
 
 
+@router.post("/session/{session_id}/turn/cancel")
+async def cancel_turn(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.cancel_turn(player)
+
+
 @router.post("/session/{session_id}/dm/narrate")
 async def dm_narrate(
     session_id: UUID, body: schemas.DmNarration, player: Player, manager: Manager

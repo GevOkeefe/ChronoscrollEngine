@@ -11,9 +11,11 @@ function outcome(line: string): string {
   return /\b(critical hit|hit|success|succeeds|regains|clear)\b/.test(line) ? "passed" : "";
 }
 
-export function NarrativeLog({ snapshot, activeTurn }: {
+export function NarrativeLog({ snapshot, activeTurn, onStop }: {
   snapshot: Snapshot;
   activeTurn: ActiveTurn | null;
+  /** Given to the host only: stops an answer that is taking too long. */
+  onStop?: () => void;
 }) {
   const log = useRef<HTMLDivElement>(null);
   // Follow new text only while the reader is at the bottom; otherwise leave them be.
@@ -81,7 +83,12 @@ export function NarrativeLog({ snapshot, activeTurn }: {
           <p className="action">
             <strong>{nameOf(activeTurn.character_id)}:</strong> {activeTurn.action_text}
           </p>
-          <p>The Dungeon Master is thinking&hellip;</p>
+          <p>
+            The Dungeon Master is thinking&hellip;{" "}
+            {onStop && (
+              <button type="button" className="quiet" onClick={onStop}>Stop this answer</button>
+            )}
+          </p>
         </article>
       )}
       {behind && (

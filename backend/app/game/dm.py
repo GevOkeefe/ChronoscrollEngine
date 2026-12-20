@@ -367,6 +367,10 @@ class DMOutcome:
     narrative: str
     notices: list[str]
     from_model: bool = True  # False when the engine wrote the account itself
+    # What the model calls of this turn cost (the narration, tool rounds and the ledger).
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
 
 
 def _fence(text: str) -> str:
@@ -597,6 +601,10 @@ class _Usage:
     output_tokens: int = 0
     cached_tokens: int = 0
 
+    def add_tokens(self, input_tokens: int, output_tokens: int) -> None:
+        self.input_tokens += input_tokens
+        self.output_tokens += output_tokens
+
     def add(self, step: Step) -> None:
         self.calls += 1
         self.input_tokens += step.input_tokens
@@ -759,6 +767,9 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
     if from_model and not context.scene:
         notices += await apply_story_changes(
             context.provider, context.model, context.turn, narrative,
-            [entry.narrative for entry in context.history],
+            [entry.narrative for entry in context.history], usage.add_tokens,
         )
-    return DMOutcome(narrative, notices, from_model)
+    return DMOutcome(
+        narrative, notices, from_model,
+        usage.input_tokens, usage.output_tokens, usage.cached_tokens,
+    )

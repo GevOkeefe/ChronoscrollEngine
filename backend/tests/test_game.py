@@ -919,3 +919,37 @@ def test_upgrade_keeps_existing_saved_characters(database_url):
     assert rows[0]["race"] == "human" and rows[0]["subclass"] == "evoker"
     assert "magic_missile" in rows[0]["spells"] and rows[0]["gold_cp"] == 0
     assert rows[0]["feat_spells"] == "[]" and not rows[0]["feat_cast_used"]
+
+
+def test_the_host_can_stop_a_slow_dm_answer_and_the_player_can_retry(client, fake):
+    host = host_game(client)
+    guest = join(client, host)
+    url = f"/api/session/{host.session_id}/turn/cancel"
+    assert host.call("POST", url).status_code == 409  # nothing to stop yet
+    fake.delay = 5
+    fake.script = [damage(guest.character_id), Step(text="Too slow.")]
+    action_id = uuid4().hex
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        turn = pool.submit(guest.act, "I search", action_id)
+        time.sleep(0.3)
+        assert guest.call("POST", url).status_code == 403  # only the host
+        assert host.call("POST", url).json() == {"cancelled": True}
+        answer = turn.result()
+    assert answer.status_code == 502 and "host stopped" in answer.json()["detail"]
+    assert host.state()["turns"] == [] and guest.character()["hp"] == guest.character()["max_hp"]
+    fake.delay = 0
+    fake.script = [Step(text="Found it.")]
+    assert guest.act("I search", action_id).status_code == 200  # same action id: a retry
+
+
+def test_the_snapshot_totals_what_the_model_used(client, fake):
+    host = host_game(client)
+    assert host.state()["usage"] == {"input": 0, "output": 0, "cached": 0, "turns": 0}
+    fake.script = [Step(text="One.", input_tokens=1000, output_tokens=200, cached_tokens=600)]
+    host.act("I look around")
+    fake.script = [Step(text="Two.", input_tokens=500, output_tokens=100)]
+    host.act("I look again")
+    state = host.state()
+    assert state["usage"] == {"input": 1500, "output": 300, "cached": 600, "turns": 2}
+    last = state["turns"][-1]
+    assert (last["input_tokens"], last["output_tokens"], last["cached_tokens"]) == (500, 100, 0)
