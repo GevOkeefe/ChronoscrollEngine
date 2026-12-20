@@ -1005,3 +1005,16 @@ def test_earlier_turns_can_be_read_in_pages(client, fake):
     assert host.call("GET", url, params={"before": 5, "limit": 500}).status_code == 422
     other = host_game(client)
     assert other.call("GET", url, params={"before": 5}).status_code == 403
+
+
+def test_a_turn_keeps_one_tag_per_dice_line(client, fake):
+    host = host_game(client)
+    fake.script = [
+        Step(tool_calls=[ToolCall("c", "ability_check", {
+            "character_id": host.character_id, "name": "athletics", "dc": 5})]),
+        Step(text="You climb."),
+    ]
+    host.act("I climb the wall")
+    turn = host.state()["turns"][-1]
+    assert len(turn["log_outcomes"]) == len(turn["log"]) >= 1
+    assert turn["log_outcomes"][0] in ("passed", "failed")

@@ -31,7 +31,7 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
 ```
 backend/app/
   main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
-  models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-0014 migrations
+  models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-00XX migrations
   game/                 turn_manager (orchestration; mixes in human_dm and party_events), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions) with state (limits, GameState and its models), dm (AI

@@ -53,7 +53,7 @@ class PartyEventsMixin:
             name = turn.actor.name
             # The rules still require a death saving throw from the dying.
             if turn.actor.status == "dying":
-                turn.record(turn.actor.death_save(self._rng))
+                turn.record_death_save(turn.actor)
             else:
                 turn.record(f"{name}'s turn is skipped")
             if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):

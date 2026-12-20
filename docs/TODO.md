@@ -78,7 +78,9 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       attack orders), and Encounter moves up the side column.
 - [x] **Party panel:** HP bars, condition chips, turn marker; unread badge on Party chat.
       `Sidebar.tsx`, `Chat.tsx`.
-- [ ] **Server-tagged dice lines** (passed/failed) instead of the regex in `outcome()`.
+- [x] **Server-tagged dice lines** (passed/failed) instead of the regex in `outcome()`. Tagged
+      from the party's side where the engine settles a roll (migration 0015, `log_outcomes`);
+      the wording guess remains only for turns saved before it.
 - [x] **Hide the per-turn model id** (or show on hover).
 - [x] **Load earlier turns** (only the last 50 are sent: `SNAPSHOT_TURNS`). `GET
       /session/{id}/turns?before=&limit=`, button at the top of the story; turns that slide out

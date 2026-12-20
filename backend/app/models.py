@@ -209,6 +209,10 @@ class TurnRow(Base):
     action_text: Mapped[str] = mapped_column(Text)
     intent: Mapped[dict] = mapped_column(JSONB)
     log: Mapped[list] = mapped_column(JSONB)
+    # One tag per log line: "passed", "failed" or "" (empty for turns from before 0015).
+    log_outcomes: Mapped[list] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), default=list
+    )
     narrative: Mapped[str] = mapped_column(Text)
     notices: Mapped[list] = mapped_column(JSONB)
     provider_id: Mapped[str] = mapped_column(String(40))

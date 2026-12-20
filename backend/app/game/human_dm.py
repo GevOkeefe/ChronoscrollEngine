@@ -60,17 +60,21 @@ class HumanDmMixin:
                 if row.narrative:
                     raise GameError("That action has already been answered", 409)
             log: list[str] = []
+            outcomes: list[str] = []
             if end_turn and state.encounter.awaiting and state.characters:
                 scratch = TurnContext(state, state.encounter.awaiting, self._rng)
                 combat.end_turn(scratch)
                 scratch.end_if_won()
                 self._adopt(state, scratch.state)
-                log = scratch.log
+                log, outcomes = scratch.log, scratch.outcomes
             told = "\n\n".join(filter(None, [text, prose.tell(log)]))
             if row is None:
-                await self._add_dm_entry(db, session, dm, log, told)
+                await self._add_dm_entry(db, session, dm, log, told, outcomes)
             else:
+                # Older rows have no tags; pad them so each line keeps its own.
+                earlier = [*row.log_outcomes, *[""] * (len(row.log) - len(row.log_outcomes))]
                 row.narrative, row.log = told, [*row.log, *log]
+                row.log_outcomes = [*earlier, *outcomes]
                 row.model_id = dm.display_name
 
         return await self._mutate(player.session_id, change, owner=player.id)
@@ -145,12 +149,14 @@ class HumanDmMixin:
         """Save what happened on the scratch copy and tell it in the story."""
         self._adopt(state, scratch.state)
         if scratch.log:
-            await self._add_dm_entry(db, session, dm, scratch.log, prose.tell(scratch.log))
+            await self._add_dm_entry(
+                db, session, dm, scratch.log, prose.tell(scratch.log), scratch.outcomes
+            )
 
     @staticmethod
     async def _add_dm_entry(
         db: AsyncSession, session: SessionRow, dm: PlayerRow | None,
-        log: list[str], narrative: str,
+        log: list[str], narrative: str, outcomes: list[str] | None = None,
     ) -> None:
         last = await db.scalar(
             select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id)
@@ -158,6 +164,7 @@ class HumanDmMixin:
         db.add(TurnRow(
             id=new_id(), session_id=session.id, character_id=None,
             client_action_id=f"dm-{new_id()}", action_text="", intent={"type": "dm"},
-            log=list(log), narrative=narrative, notices=[], provider_id="human",
+            log=list(log), log_outcomes=list(outcomes or [""] * len(log)),
+            narrative=narrative, notices=[], provider_id="human",
             model_id=dm.display_name if dm else "the game", sequence=(last or 0) + 1,
         ))

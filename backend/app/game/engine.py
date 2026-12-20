@@ -8,8 +8,8 @@ from collections.abc import Callable
 
 from app.game.dm_actions import DmActionsMixin
 from app.game.state import (  # noqa: F401 (re-exported: callers import these from here)
-    CLAIM_MEMORY, GROUP_DC, HINDERS_ATTACKS, HINDERS_CHECKS, INCAPACITATING, LOOTING,
-    MAX_EFFECT_ROLL, MAX_LISTED_ENEMIES, SHOPPING, SUMMONING_SPELLS, UNARMED,
+    CLAIM_MEMORY, FAILED, GROUP_DC, HINDERS_ATTACKS, HINDERS_CHECKS, INCAPACITATING, LOOTING,
+    MAX_EFFECT_ROLL, MAX_LISTED_ENEMIES, PASSED, SHOPPING, SUMMONING_SPELLS, UNARMED,
     Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
@@ -31,6 +31,9 @@ class TurnContext(DmActionsMixin):
         self.actor_id = actor_id
         self.rng = rng
         self.log: list[str] = []
+        # One tag per log line, from the party's side: "passed", "failed" or "" (no roll
+        # settled there). The story uses it to colour dice lines.
+        self.outcomes: list[str] = []
         self.action_used = False
         self._enemies_acted: set[str] = set()
         self._healed_by_dm: set[str] = set()
@@ -62,14 +65,15 @@ class TurnContext(DmActionsMixin):
     def atomically(self, operation: Callable[[], str]) -> str:
         """Run an operation, restoring the scratch state if any part of it fails."""
         saved = (
-            self.state.model_copy(deep=True), list(self.log), self.action_used,
+            self.state.model_copy(deep=True), list(self.log), list(self.outcomes),
+            self.action_used,
             set(self._enemies_acted), set(self._healed_by_dm), self._grants,
             set(self._gold_changed), dict(self._used),
         )
         try:
             return operation()
         except Exception:
-            (self.state, self.log, self.action_used, self._enemies_acted,
+            (self.state, self.log, self.outcomes, self.action_used, self._enemies_acted,
              self._healed_by_dm, self._grants, self._gold_changed, self._used) = saved
             raise
 
@@ -158,13 +162,13 @@ class TurnContext(DmActionsMixin):
             )
             prefix = f"{companion.name} attacks {enemy.name} ({attack.name}): {roll_text}"
             if not hit:
-                self.record(f"{prefix}, miss")
+                self.record(f"{prefix}, miss", FAILED)
                 continue
             outcomes = [
                 self._hurt_enemy(enemy, self._damage_roll([dice], critical), damage_type)
                 for dice, damage_type in attack.damage if enemy.hp > 0
             ]
-            self.record(f"{prefix}, hit. {'. '.join(outcomes)}")
+            self.record(f"{prefix}, hit. {'. '.join(outcomes)}", PASSED)
 
     def enemy_turn(self, enemy_id: str, character_id: str) -> None:
         """A monster's turn: it gets to its feet and attacks."""
@@ -184,9 +188,16 @@ class TurnContext(DmActionsMixin):
     def living_enemies(self) -> list[Enemy]:
         return [e for e in self.state.encounter.enemies if e.hp > 0]
 
-    def record(self, message: str) -> str:
+    def record(self, message: str, outcome: str = "") -> str:
+        """Add a line to the dice log; outcome is PASSED or FAILED when a roll settled it."""
         self.log.append(message)
+        self.outcomes.append(outcome)
         return message
+
+    def record_death_save(self, character: Character) -> str:
+        failures = character.death_failures
+        message = character.death_save(self.rng)
+        return self.record(message, FAILED if character.death_failures > failures else PASSED)
 
     # --- player actions ---------------------------------------------------
 
@@ -202,7 +213,7 @@ class TurnContext(DmActionsMixin):
     def resolve_intent(self, intent: Intent) -> None:
         actor = self.actor
         if intent.type == "death_save":
-            self.record(actor.death_save(self.rng))
+            self.record_death_save(actor)
             self.action_used = True
         elif actor.status != "ok":
             hint = " Make a death saving throw." if actor.status == "dying" else ""
@@ -319,9 +330,9 @@ class TurnContext(DmActionsMixin):
             if not hit:
                 if mastery == "graze" and modifier > 0:
                     grazed = self._hurt_enemy(target, modifier, harm)
-                    messages.append(self.record(f"{prefix}, miss, but it grazes. {grazed}"))
+                    messages.append(self.record(f"{prefix}, miss, but it grazes. {grazed}", FAILED))
                 else:
-                    messages.append(self.record(f"{prefix}, miss"))
+                    messages.append(self.record(f"{prefix}, miss", FAILED))
                 continue
             rolled = self._damage_roll([dice], critical)
             if savage:  # once per turn, on the first hit
@@ -345,7 +356,7 @@ class TurnContext(DmActionsMixin):
             damage = max(0, added + bonus + rolled)
             messages.append(self.record(
                 f"{prefix}, {'critical hit' if critical else 'hit'}. "
-                f"{self._hurt_enemy(target, damage, harm)}"
+                f"{self._hurt_enemy(target, damage, harm)}", PASSED,
             ))
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
                 actor.spend_slot(smite)
@@ -377,11 +388,13 @@ class TurnContext(DmActionsMixin):
             to_hit, target.armor_class, "none", crit_range
         )
         if not hit:
-            return self.record(f"The swing cleaves toward {target.name}: {roll_text}, miss")
+            return self.record(
+                f"The swing cleaves toward {target.name}: {roll_text}, miss", FAILED
+            )
         damage = max(0, bonus + self._damage_roll([dice], critical))
         return self.record(
             f"The swing cleaves into {target.name}: {roll_text}. "
-            f"{self._hurt_enemy(target, damage, harm)}"
+            f"{self._hurt_enemy(target, damage, harm)}", PASSED,
         )
 
     def _apply_mastery(self, mastery: str, target: Enemy, modifier: int) -> str:
@@ -505,11 +518,11 @@ class TurnContext(DmActionsMixin):
                     modifier + actor.proficiency_bonus, target.armor_class, mode
                 )
                 if not hit:
-                    messages.append(self.record(f"{roll_text}, misses {target.name}"))
+                    messages.append(self.record(f"{roll_text}, misses {target.name}", FAILED))
                     continue
                 damage = self._damage_roll([notation], critical) + damage_bonus
                 harmed = self._hurt_enemy(target, damage, spell.damage_type, magical=True)
-                messages.append(self.record(f"{roll_text}, hits. {harmed}"))
+                messages.append(self.record(f"{roll_text}, hits. {harmed}", PASSED))
             else:
                 dc = 8 + actor.proficiency_bonus + modifier
                 save = roll_d20(
@@ -524,7 +537,7 @@ class TurnContext(DmActionsMixin):
                 harmed = self._hurt_enemy(target, damage, spell.damage_type, magical=True)
                 messages.append(self.record(
                     f"{target.name} {spell.save_ability} save {save.total} vs DC {dc}: "
-                    f"{'success' if saved else 'failure'}. {harmed}"
+                    f"{'success' if saved else 'failure'}. {harmed}", FAILED if saved else PASSED,
                 ))
         self.action_used = True
         return ". ".join(messages)

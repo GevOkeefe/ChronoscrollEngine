@@ -2,7 +2,7 @@
 The engine decides whether it works; the DM tells what happens.
 """
 
-from app.game.engine import Enemy, RestProposal, TurnContext
+from app.game.engine import FAILED, PASSED, Enemy, RestProposal, TurnContext
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 
@@ -53,12 +53,12 @@ def _flee(turn: TurnContext, runners: list[Character]) -> bool:
         escaped += passed
         turn.record(
             f"{character.name} {skill} to get away vs DC {FLEE_DC}: {roll.breakdown}, "
-            f"{'clear' if passed else 'caught'}"
+            f"{'clear' if passed else 'caught'}", PASSED if passed else FAILED,
         )
     if escaped * 2 >= len(runners):  # a group check: half the party carries the rest
         turn.end_encounter("The party escapes; the encounter is over")
         return True
-    turn.record("The party fails to break away")
+    turn.record("The party fails to break away", FAILED)
     return False
 
 
@@ -86,14 +86,14 @@ def _negotiate(turn: TurnContext, proposal: RestProposal) -> bool:
     success = roll.total >= dc
     turn.record(
         f"{speaker.name} {proposal.approach} vs DC {dc}: {roll.breakdown}, "
-        f"{'success' if success else 'failure'}"
+        f"{'success' if success else 'failure'}", PASSED if success else FAILED,
     )
     if success:
         # Talking your way past monsters overcomes them as surely as fighting.
         turn.record(turn.award_xp(turn.living_enemies()))
         turn.end_encounter("The enemies stand down; the encounter is over")
     else:
-        turn.record("The talks break down")
+        turn.record("The talks break down", FAILED)
     return success
 
 

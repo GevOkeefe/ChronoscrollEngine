@@ -208,6 +208,7 @@ def turn_view(row: TurnRow) -> dict:
         "action_text": row.action_text,
         "intent": row.intent,
         "log": row.log,
+        "log_outcomes": row.log_outcomes,
         "narrative": row.narrative,
         "notices": row.notices,
         "provider_id": row.provider_id,

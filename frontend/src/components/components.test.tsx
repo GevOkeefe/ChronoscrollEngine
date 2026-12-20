@@ -2,7 +2,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-libr
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { seatStore, type Character, type Rules, type Snapshot } from "../api";
-import { ActionBar, NarrativeLog } from "./Adventure";
+import { ActionBar, NarrativeLog, lineOutcome } from "./Adventure";
 import { mergeTurns, useEarlierTurns } from "../useEarlierTurns";
 import { ReplyLengthPicker } from "./ReplyLengthPicker";
 import { TokenMeter, compact } from "./TokenMeter";
@@ -762,6 +762,13 @@ test("the story offers earlier turns only when there are some", async () => {
   expect(load).toHaveBeenCalledOnce();
   rerender(<NarrativeLog snapshot={snapshot} activeTurn={null} history={{ ...history, canLoad: false }} />);
   expect(screen.queryByRole("button", { name: "Load earlier turns" })).toBeNull();
+});
+
+test("dice lines take the server's tag, and old turns fall back to the wording", () => {
+  const line = "Goblin 1 attacks Ada: d20 [17] +4 = 21 vs AC 16, hit. Ada takes 5 damage";
+  expect(lineOutcome({ log: [line], log_outcomes: ["failed"] }, 0)).toBe("failed"); // bad for us
+  expect(lineOutcome({ log: [line, "x"], log_outcomes: ["", ""] }, 0)).toBe("");
+  expect(lineOutcome({ log: [line] }, 0)).toBe("passed"); // an old turn: the wording guess
 });
 
 // --- lobby and remembered games -----------------------------------------------------

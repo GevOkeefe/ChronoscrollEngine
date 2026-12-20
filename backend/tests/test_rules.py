@@ -1145,3 +1145,46 @@ def test_cannot_rest_in_danger():
     turn.actor.take_damage(turn.actor.hp)
     with pytest.raises(RuleError, match="stabilised"):
         resolve_night(turn, proposal)
+
+
+def _tagged(turn):
+    return list(zip(turn.log, turn.outcomes))
+
+
+def test_dice_lines_are_tagged_from_the_party_side():
+    turn = TurnContext(GameState(characters={"c1": hero()}), "c1", ScriptedRng(20, 1))
+    turn.ability_check("c1", "athletics", 10, "none", False)  # a 20 passes
+    turn.ability_check("c1", "athletics", 10, "none", False)  # a 1 fails
+    assert [tag for _, tag in _tagged(turn)] == ["passed", "failed"]
+
+    hit = TurnContext(GameState(characters={"c1": hero()}), "c1", ScriptedRng(20))
+    hit.spawn_enemy("goblin")
+    hit.enemy_attack("goblin-1", "c1")
+    assert _tagged(hit)[-1][1] == "failed"  # a monster's hit is bad news, not a green line
+    miss = TurnContext(GameState(characters={"c1": hero()}), "c1", ScriptedRng(1))
+    miss.spawn_enemy("goblin")
+    miss.enemy_attack("goblin-1", "c1")
+    assert _tagged(miss)[-1][1] == "passed"
+    assert len(miss.log) == len(miss.outcomes)  # untagged lines get ""
+    assert miss.outcomes[0] == ""  # "Goblin 1 joins the encounter" settled no roll
+
+
+def test_death_saves_are_tagged_by_how_they_went():
+    character = hero()
+    character.take_damage(character.max_hp)
+    turn = TurnContext(GameState(characters={"c1": character}), "c1", ScriptedRng(15, 5))
+    turn.record_death_save(character)
+    turn.record_death_save(character)
+    assert turn.outcomes == ["passed", "failed"]
+
+
+def test_a_rejected_change_takes_its_tags_back_too():
+    turn = context(hero())
+
+    def half_done():
+        turn.record("Something rolled", "passed")
+        raise RuleError("no")
+
+    with pytest.raises(RuleError):
+        turn.atomically(half_done)
+    assert turn.log == [] and turn.outcomes == []

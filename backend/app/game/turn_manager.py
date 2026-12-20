@@ -614,7 +614,7 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             row = TurnRow(
                 id=new_id(), session_id=session.id, character_id=turn.actor_id,
                 client_action_id=client_action_id, action_text=action_text,
-                intent=intent, log=turn.log, narrative=narrative,
+                intent=intent, log=turn.log, log_outcomes=turn.outcomes, narrative=narrative,
                 notices=outcome.notices,
                 provider_id="human" if human else session.provider_id,
                 model_id=human.display_name if human else session.model_id,

@@ -125,6 +125,8 @@ export interface Turn {
   action_text: string;
   intent: { type: string };
   log: string[];
+  /** One tag per log line from the party's side: "passed", "failed" or "". */
+  log_outcomes?: string[];
   narrative: string;
   notices: string[];
   provider_id: string;

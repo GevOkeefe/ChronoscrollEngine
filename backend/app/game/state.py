@@ -13,6 +13,8 @@ from app.rules.monsters import ALL_MONSTERS
 MAX_GOLD_CHANGE = 100
 MAX_DM_GOLD_CHANGE = 100_000
 UNARMED = "unarmed"
+# How a dice line went for the party, so the story need not guess from its wording.
+PASSED, FAILED = "passed", "failed"
 MAX_LIVING_ENEMIES = 8
 MAX_LISTED_ENEMIES = 16
 MAX_EFFECT_ROLL = 120

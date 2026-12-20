@@ -1,13 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ABILITIES, ApiError, activeTurnId, api, label, newActionId,
-  type Character, type Intent, type Rules, type Seat, type Snapshot,
+  type Character, type Intent, type Rules, type Seat, type Snapshot, type Turn,
 } from "../api";
 import type { EarlierTurns } from "../useEarlierTurns";
 import type { ActiveTurn } from "../useGameSocket";
 
-/** How a dice line went, for its colour. */
-function outcome(line: string): string {
+/** How a dice line went, for its colour: the server's tag, or a guess for turns saved before tags. */
+export function lineOutcome(turn: Pick<Turn, "log" | "log_outcomes">, index: number): string {
+  const tags = turn.log_outcomes;
+  if (tags && tags.length === turn.log.length) return tags[index];
+  return guessOutcome(turn.log[index]);
+}
+
+function guessOutcome(line: string): string {
   if (/\b(miss|failure|fails|caught)\b/.test(line)) return "failed";
   return /\b(critical hit|hit|success|succeeds|regains|clear)\b/.test(line) ? "passed" : "";
 }
@@ -86,7 +92,7 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
           {turn.log.length > 0 && (
             <ul className="dice-log">
               {turn.log.map((line, index) => (
-                <li key={index} className={outcome(line)}>{line}</li>
+                <li key={index} className={lineOutcome(turn, index)}>{line}</li>
               ))}
             </ul>
           )}

@@ -1,10 +1,10 @@
 """What the Dungeon Master (AI or person) can do: checks, monsters, harm, items, gold."""
 
 from app.game.state import (
-    ENEMY_XP_PER_LEVEL, HINDERS_CHECKS, INCAPACITATING, LOOTING, MAX_CONDITION_CHANGES,
+    ENEMY_XP_PER_LEVEL, FAILED, HINDERS_CHECKS, INCAPACITATING, LOOTING, MAX_CONDITION_CHANGES,
     MAX_DM_GOLD_CHANGE, MAX_GOLD_CHANGE, MAX_GRANT_QUANTITY, MAX_GRANTS_PER_TURN,
     MAX_ITEM_REMOVALS, MAX_LISTED_ENEMIES, MAX_LIVING_ENEMIES, NOT_THERE, ONLY_FROM_SEARCH,
-    Companion, Enemy, _combine,
+    PASSED, Companion, Enemy, _combine,
 )
 from app.rules import items
 from app.rules.character import MAX_ITEM_QUANTITY, RuleError
@@ -26,7 +26,8 @@ class DmActionsMixin:
         outcome = "success" if result.total >= dc else "failure"
         kind = "saving throw" if save else "check"
         return self.record(
-            f"{character.name} {name} {kind} vs DC {dc}: {result.breakdown}, {outcome}"
+            f"{character.name} {name} {kind} vs DC {dc}: {result.breakdown}, {outcome}",
+            PASSED if outcome == "success" else FAILED,
         )
 
     def party_check(
@@ -61,13 +62,13 @@ class DmActionsMixin:
             passed += success
             lines.append(self.record(
                 f"{character.name} {name} {kind} vs DC {dc}: {result.breakdown}, "
-                f"{'success' if success else 'failure'}"
+                f"{'success' if success else 'failure'}", PASSED if success else FAILED,
             ))
         if not save:
-            verdict = "succeeds" if passed * 2 >= len(rolling) else "fails"
+            won = passed * 2 >= len(rolling)
             lines.append(self.record(
                 f"Group {name} check: {passed} of {len(rolling)} succeed, so the party "
-                f"{verdict}"
+                f"{'succeeds' if won else 'fails'}", PASSED if won else FAILED,
             ))
         return ". ".join(lines)
 
@@ -182,7 +183,7 @@ class DmActionsMixin:
             using = f" ({attack.name})" if len(attacks) > 1 else ""
             prefix = f"{enemy.name} attacks {target.name}{using}: {roll_text}"
             if not hit:
-                messages.append(self.record(f"{prefix}, miss"))
+                messages.append(self.record(f"{prefix}, miss", PASSED))
                 continue
             if companion:
                 effect = self.hurt_companion(companion, [
@@ -197,7 +198,7 @@ class DmActionsMixin:
                 if "raging" in effects and physical:
                     damage //= 2
                 effect = target.take_damage(damage, critical)
-            messages.append(self.record(f"{prefix}, hit. {effect}"))
+            messages.append(self.record(f"{prefix}, hit. {effect}", FAILED))
         return " ".join(messages)
 
     def _breath_ready(self, enemy: Enemy, breath: Breath) -> bool:
@@ -229,7 +230,7 @@ class DmActionsMixin:
                 outcome = target.take_damage(damage)
             messages.append(self.record(
                 f"{target.name} {breath.ability} save {save.total} vs DC {breath.dc}: "
-                f"{'success' if saved else 'failure'}. {outcome}"
+                f"{'success' if saved else 'failure'}. {outcome}", PASSED if saved else FAILED,
             ))
         return " ".join(messages)
 

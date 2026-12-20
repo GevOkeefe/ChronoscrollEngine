@@ -41,6 +41,7 @@ CREATE TABLE sessions (                         -- "Session"
   join_code    varchar(12)  NOT NULL UNIQUE,
   provider_id  varchar(40)  NOT NULL,           -- current DM model, switchable
   model_id     varchar(200) NOT NULL,
+  reply_length varchar(10)  NOT NULL DEFAULT 'normal', -- short | normal | long (host)
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
   created_at   timestamptz  NOT NULL DEFAULT now()
@@ -105,10 +106,14 @@ CREATE TABLE turns (
   action_text      text  NOT NULL,
   intent           jsonb NOT NULL,
   log              jsonb NOT NULL,              -- dice and state changes
+  log_outcomes     jsonb NOT NULL DEFAULT '[]', -- per line: passed | failed | "" (party's side)
   narrative        text  NOT NULL,
   notices          jsonb NOT NULL,
   provider_id      varchar(40)  NOT NULL,
   model_id         varchar(200) NOT NULL,
+  input_tokens     integer NOT NULL DEFAULT 0,  -- model usage, for the host's token meter
+  output_tokens    integer NOT NULL DEFAULT 0,
+  cached_tokens    integer NOT NULL DEFAULT 0,
   created_at       timestamptz  NOT NULL DEFAULT now(),
   UNIQUE (session_id, client_action_id),
   UNIQUE (session_id, sequence)
