@@ -11,10 +11,12 @@ from difflib import SequenceMatcher
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.game import companions, prose, referee
+from app.game.reply_length import prompt_line, reply_cap
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.ledger import apply_story_changes
 from app.llm.base import (
-    CUT_SHORT_NOTICE, LLMError, Provider, Step, ToolCall, ToolResult, ToolSpec,
+    CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
+    ToolSpec,
 )
 from app.rules.character import Character, RuleError
 from app.rules.data import CONDITIONS, MONSTERS, SKILLS
@@ -360,6 +362,14 @@ class DMContext:
     # the model then only narrates.
     scene: str = ""
     unestablished: tuple[str, ...] = ()  # things the player spoke of that are not there
+    reply_length: str = "normal"  # the host's setting: short, normal or long
+
+    @property
+    def narration_cap(self) -> int | None:
+        """The output cap for narration, or None to keep the provider's own."""
+        return reply_cap(
+            self.reply_length, getattr(self.provider, "max_reply_tokens", DEFAULT_REPLY_TOKENS)
+        )
 
 
 @dataclass(frozen=True)
@@ -508,6 +518,8 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
             "player cannot make it exist. Unless any such place obviously has it, say "
             "in the story that it is not there and describe what is."
         )
+    if length := prompt_line(context.reply_length):
+        sections.append(length)
     return "\n\n".join(sections)
 
 
@@ -612,11 +624,22 @@ class _Usage:
         self.cached_tokens += step.cached_tokens
 
 
+def _start(context: DMContext, system: str, user: str, tools: list[ToolSpec]):
+    """Open the narration conversation, with the host's reply length as its cap.
+
+    The cap is passed only when the setting changes it, so Normal behaves exactly as before.
+    """
+    cap = context.narration_cap
+    if cap is None:
+        return context.provider.start(context.model, system, user, tools)
+    return context.provider.start(context.model, system, user, tools, max_tokens=cap)
+
+
 async def _converse(
     context: DMContext, action: str, notices: list[str], usage: _Usage
 ) -> str:
     system, user, tools = prompt_for(context, action)
-    conversation = context.provider.start(context.model, system, user, tools)
+    conversation = _start(context, system, user, tools)
     texts: list[str] = []
     for round_number in range(MAX_ROUNDS):
         allow_tools = bool(tools) and round_number < MAX_ROUNDS - 1
@@ -685,9 +708,8 @@ async def _spawn_told(
 
 async def _narrate_again(context: DMContext, action: str, usage: _Usage) -> str:
     """Retry narration only, with no history to copy. Tools have already run."""
-    conversation = context.provider.start(
-        context.model, NARRATOR_PROMPT,
-        build_prompt(context, action, include_story=False), [],
+    conversation = _start(
+        context, NARRATOR_PROMPT, build_prompt(context, action, include_story=False), [],
     )
     step = await conversation.step(False)
     usage.add(step)

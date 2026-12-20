@@ -39,6 +39,10 @@ class ModelSelection(_Body):
     model_id: _text(200)
 
 
+class ReplyLengthSelection(_Body):
+    reply_length: Literal["short", "normal", "long"]
+
+
 class CharacterCreate(Choices):
     """Rejects unknown fields, so ability scores cannot be sent at all."""
 

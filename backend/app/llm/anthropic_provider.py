@@ -122,7 +122,7 @@ class AnthropicProvider:
         if client is None and api_key:
             client = anthropic.AsyncAnthropic(api_key=api_key, timeout=180.0, max_retries=2)
         self._client = client
-        self._max_reply_tokens = max_reply_tokens
+        self.max_reply_tokens = max_reply_tokens
 
     async def list_models(self) -> list[ModelInfo]:
         if self._client is None:
@@ -136,11 +136,12 @@ class AnthropicProvider:
             raise _translate(exc) from exc
         return sorted(models, key=lambda m: m.id != PREFERRED_MODEL)
 
-    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
+    def start(self, model: str, system: str, user: str, tools: list[ToolSpec],
+              *, max_tokens: int | None = None):
         if self._client is None:
             raise LLMError("Claude is not configured", retryable=False)
         return AnthropicConversation(
-            self._client, model, system, user, tools, self._max_reply_tokens
+            self._client, model, system, user, tools, max_tokens or self.max_reply_tokens
         )
 
     async def read_json(

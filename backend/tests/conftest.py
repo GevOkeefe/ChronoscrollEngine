@@ -85,6 +85,7 @@ class FakeProvider:
         self.running = 0
         self.max_running = 0
         self.prompts: list[str] = []
+        self.caps: list[int | None] = []  # the max_tokens each conversation asked for
         self.results: list = []
         self.ledger: list | Exception = []  # entries the bookkeeping question returns
         self.ledger_questions: list[str] = []
@@ -98,8 +99,9 @@ class FakeProvider:
             raise self.ledger
         return JsonReply({"entries": self.ledger})
 
-    def start(self, model, system, user, tools):
+    def start(self, model, system, user, tools, *, max_tokens=None):
         self.prompts.append(user)
+        self.caps.append(max_tokens)
         return _FakeConversation(self, list(self.script))
 
     async def aclose(self):

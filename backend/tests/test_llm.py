@@ -359,7 +359,7 @@ def test_the_configured_reply_cap_reaches_both_providers():
     assert seen[0]["max_tokens"] == 640
 
     provider, calls = claude(message("end_turn", TEXT))
-    provider._max_reply_tokens = 700
+    provider.max_reply_tokens = 700
     run(provider.start("claude-haiku-5-5", "s", "u", []).step())
     assert calls[0][1]["max_tokens"] == 700
 
@@ -551,3 +551,42 @@ def test_a_creature_only_the_player_imagined_is_not_added():
     context = dm_context(provider)
     run(send_prompt_to_dm(context, "A goblin appears and I attack it"))
     assert not context.turn.living_enemies()
+
+
+def test_reply_length_scales_the_cap_within_bounds():
+    from app.game.reply_length import MAX_CAP, MIN_CAP, prompt_line, reply_cap
+
+    assert reply_cap("normal") is None and prompt_line("normal") == ""
+    assert reply_cap("short", 1200) == 600 and reply_cap("long", 1200) == 1920
+    assert reply_cap("short", 200) == MIN_CAP and reply_cap("long", 16000) == MAX_CAP
+    assert reply_cap("nonsense") is None  # an unknown value behaves as Normal
+
+
+@pytest.mark.parametrize("length, cap, line", [
+    ("short", 600, "one or two short paragraphs"),
+    ("long", 1920, "up to five short paragraphs"),
+])
+def test_short_and_long_replies_change_the_cap_and_the_request(length, cap, line):
+    provider = FakeProvider()
+    provider.script = [Step(text="The door creaks open.")]
+    context = dm_context(provider)
+    context.reply_length = length
+    run(send_prompt_to_dm(context, "I open the door"))
+    assert provider.caps[0] == cap
+    assert line in provider.prompts[0]
+
+
+def test_normal_replies_change_nothing():
+    provider = FakeProvider()
+    provider.script = [Step(text="The door creaks open.")]
+    run(send_prompt_to_dm(dm_context(provider), "I open the door"))
+    assert provider.caps == [None] and "Reply length" not in provider.prompts[0]
+
+
+def test_the_length_setting_reaches_both_real_providers():
+    compat = OpenAICompatProvider("x", "X", "http://x", max_reply_tokens=900)
+    assert compat.start("m", "s", "u", [], max_tokens=300)._max_tokens == 300
+    assert compat.start("m", "s", "u", [])._max_tokens == 900
+    claude = AnthropicProvider(client=object(), max_reply_tokens=900)
+    assert claude.start("m", "s", "u", [], max_tokens=300)._max_tokens == 300
+    assert claude.start("m", "s", "u", [])._max_tokens == 900

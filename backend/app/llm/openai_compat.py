@@ -44,8 +44,9 @@ def _error_message(response: httpx.Response) -> str:
 
 class OpenAICompatConversation:
     def __init__(self, provider: "OpenAICompatProvider", model: str, system: str, user: str,
-                 tools: list[ToolSpec]):
+                 tools: list[ToolSpec], max_tokens: int | None = None):
         self._provider = provider
+        self._max_tokens = max_tokens or provider.max_reply_tokens
         self._model = model
         self._tools = [
             {"type": "function", "function": {
@@ -62,7 +63,7 @@ class OpenAICompatConversation:
     async def _post(self, allow_tools: bool) -> dict:
         for _ in range(3):  # at most one retry per unsupported feature
             payload = {"model": self._model, "messages": self.messages,
-                       self._token_field: self._provider.max_reply_tokens, "stream": False}
+                       self._token_field: self._max_tokens, "stream": False}
             if self._tools:
                 payload["tools"] = self._tools
                 payload["tool_choice"] = "auto" if allow_tools else "none"
@@ -177,8 +178,9 @@ class OpenAICompatProvider:
             raise LLMError(f"{self.label} returned an unexpected model list") from exc
         return [ModelInfo(i, i) for i in ids if "embed" not in i.lower()]
 
-    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
-        return OpenAICompatConversation(self, model, system, user, tools)
+    def start(self, model: str, system: str, user: str, tools: list[ToolSpec],
+              *, max_tokens: int | None = None):
+        return OpenAICompatConversation(self, model, system, user, tools, max_tokens)
 
     async def read_json(
         self, model: str, system: str, turns: list[tuple[str, str]], schema: dict

@@ -953,3 +953,16 @@ def test_the_snapshot_totals_what_the_model_used(client, fake):
     assert state["usage"] == {"input": 1500, "output": 300, "cached": 600, "turns": 2}
     last = state["turns"][-1]
     assert (last["input_tokens"], last["output_tokens"], last["cached_tokens"]) == (500, 100, 0)
+
+
+def test_only_the_host_sets_the_reply_length(client, fake):
+    host = host_game(client)
+    guest = join(client, host)
+    url = f"/api/session/{host.session_id}/reply-length"
+    assert host.state()["session"]["reply_length"] == "normal"
+    assert guest.call("PATCH", url, json={"reply_length": "short"}).status_code == 403
+    assert host.call("PATCH", url, json={"reply_length": "huge"}).status_code == 422
+    assert host.call("PATCH", url, json={"reply_length": "short"}).status_code == 200
+    assert guest.state()["session"]["reply_length"] == "short"
+    host.act("I look around")
+    assert fake.caps[-1] == 600 and "one or two short paragraphs" in fake.prompts[-1]

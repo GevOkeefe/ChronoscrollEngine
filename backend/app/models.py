@@ -47,6 +47,8 @@ class SessionRow(Base):
     join_code: Mapped[str] = mapped_column(String(12), unique=True)
     provider_id: Mapped[str] = mapped_column(String(40))
     model_id: Mapped[str] = mapped_column(String(200))
+    # How long the AI's replies are: short, normal or long (the host's choice).
+    reply_length: Mapped[str] = mapped_column(String(10), server_default="normal", default="normal")
     encounter: Mapped[dict] = mapped_column(JSONB)
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)

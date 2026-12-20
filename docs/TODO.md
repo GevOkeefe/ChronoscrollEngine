@@ -35,7 +35,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Cap the reply length for real.** Lower the output cap (about 500 tokens for normal
       turns, a little more for events) in both providers, configurable in `.env`; trim an
       over-long reply back to the last full sentence instead of cutting mid-word.
-- [ ] **Host "reply length" setting:** Short / Normal / Long, stored on the session, changing
+- [x] **Host "reply length" setting (done: migration 0014, `reply_length.py`, header picker):** Short / Normal / Long, stored on the session, changing
       the prompt wording and the cap. Shown in the header next to the model picker. New
       migration plus `models.py`.
 - [x] **Shorter history.** Replace the 600-character reply excerpts with a stored one-line

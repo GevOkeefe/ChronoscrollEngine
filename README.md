@@ -430,6 +430,12 @@ default; the prompt asks for three short paragraphs, about 250). A reply stopped
 longer than 6000 characters, is trimmed back to its last full sentence and flagged "The narration
 was cut short". Models that think at length before answering may need a higher value (up to 16000).
 
+The host can change this per game with **Replies** in the header (AI DM only): **Short** halves
+the cap and asks for one or two short paragraphs, **Normal** is the default, **Long** raises the
+cap by 60 % and allows up to five. It applies from the next turn. The extra wording goes in the
+request, never the system prompt, so prompt caching keeps working. Small local models may not
+follow the wording; the cap is the hard limit. The token meter shows what each choice costs.
+
 ## Background feats
 
 | Background | Feat |

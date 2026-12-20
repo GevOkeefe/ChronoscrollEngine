@@ -4,6 +4,7 @@ import {
 } from "./api";
 import { ReaderSettings } from "./reader";
 import { TurnAlertToggle, turnAlertPreference, useTurnAlert } from "./useTurnAlert";
+import { ReplyLengthPicker } from "./components/ReplyLengthPicker";
 import { TokenMeter } from "./components/TokenMeter";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
@@ -214,6 +215,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         )}
         <DmPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
         {!dmId && <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
+        {!dmId && <ReplyLengthPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
         {isHost && <TokenMeter snapshot={snapshot} />}
         <span className={`status ${game.status}`} role="status">
           {offline ? "Reconnecting…" : "Connected"}

@@ -477,6 +477,14 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             session.model_id = model_id
         return await self._publish_snapshot(player.session_id)
 
+    async def set_reply_length(self, player: AuthPlayer, length: str) -> dict:
+        """Host only: how long the AI's replies are. Takes effect from the next turn."""
+        self._require_host(player)
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            session.reply_length = length
+        return await self._publish_snapshot(player.session_id)
+
     # --- the turn ---------------------------------------------------------
 
     async def submit_turn(
@@ -546,7 +554,7 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
         # A person narrates: the model is neither needed nor asked.
         context = None if human else DMContext(
             provider=self._registry.get(session.provider_id), model=session.model_id,
-            turn=turn, title=session.title, scene=scene,
+            turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
             history=[
                 HistoryEntry(
                     names.get(t.character_id, "Dungeon Master"), t.action_text, t.narrative

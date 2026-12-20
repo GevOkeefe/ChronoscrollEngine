@@ -79,7 +79,12 @@ class Provider(Protocol):
 
     async def list_models(self) -> list[ModelInfo]: ...
 
-    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]) -> Conversation: ...
+    def start(
+        self, model: str, system: str, user: str, tools: list[ToolSpec],
+        *, max_tokens: int | None = None,
+    ) -> Conversation:
+        """Begin a conversation. max_tokens overrides the provider's reply cap for it."""
+        ...
 
     async def read_json(
         self, model: str, system: str, turns: list[tuple[str, str]], schema: dict

@@ -129,6 +129,14 @@ async def set_model(
     return await manager.set_model(player, body.provider_id, body.model_id)
 
 
+@router.patch("/session/{session_id}/reply-length")
+async def set_reply_length(
+    session_id: UUID, body: schemas.ReplyLengthSelection, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_reply_length(player, body.reply_length)
+
+
 @router.delete("/session/{session_id}/players/{player_id}")
 async def remove_player(
     session_id: UUID, player_id: UUID, player: Player, manager: Manager

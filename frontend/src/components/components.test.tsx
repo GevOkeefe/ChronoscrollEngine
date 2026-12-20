@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog } from "./Adventure";
+import { ReplyLengthPicker } from "./ReplyLengthPicker";
 import { TokenMeter, compact } from "./TokenMeter";
 import { applyReader, readerStore, ReaderSettings } from "../reader";
 import { turnJustCame } from "../useTurnAlert";
@@ -700,6 +701,24 @@ test("the token meter shows totals, the cached share and the last turn", () => {
   expect(container.textContent).toContain("last turn 2.7k / 450");
   rerender(<TokenMeter snapshot={{ usage: { input: 0, output: 0, cached: 0, turns: 0 }, turns: [] } as unknown as Snapshot} />);
   expect(container.textContent).toBe(""); // nothing to show before the first model turn
+});
+
+test("only the host can pick the reply length, and the choice is sent", async () => {
+  const calls: { url: string; method?: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  const snapshot = { session: { id: "s1", reply_length: "normal" } } as unknown as Snapshot;
+  const { container, rerender } = render(<ReplyLengthPicker snapshot={snapshot} token="t" isHost={false} />);
+  expect(container.textContent).toBe("");
+  rerender(<ReplyLengthPicker snapshot={snapshot} token="t" isHost />);
+  await userEvent.selectOptions(screen.getByLabelText("Replies"), "short");
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toEqual({
+    url: "/api/session/s1/reply-length", method: "PATCH", body: { reply_length: "short" },
+  });
+  vi.unstubAllGlobals();
 });
 
 // --- lobby and remembered games -----------------------------------------------------

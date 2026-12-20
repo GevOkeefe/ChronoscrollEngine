@@ -56,7 +56,8 @@ class MockProvider:
     async def list_models(self) -> list[ModelInfo]:
         return [ModelInfo("scripted", "Scripted DM (no AI)")]
 
-    def start(self, model: str, system: str, user: str, tools: list[ToolSpec]):
+    def start(self, model: str, system: str, user: str, tools: list[ToolSpec],
+              *, max_tokens: int | None = None):
         return MockConversation(user)
 
     async def read_json(
