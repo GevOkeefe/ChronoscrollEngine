@@ -3,6 +3,7 @@ import {
   accountStore, activeTurnId, api, seatStore, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
 import { ReaderSettings } from "./reader";
+import { useEarlierTurns } from "./useEarlierTurns";
 import { TurnAlertToggle, turnAlertPreference, useTurnAlert } from "./useTurnAlert";
 import { ReplyLengthPicker } from "./components/ReplyLengthPicker";
 import { TokenMeter } from "./components/TokenMeter";
@@ -84,6 +85,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   const [shortcut, setShortcut] = useState<Shortcut | null>(null);
   const [alerts, setAlerts] = useState(turnAlertPreference.read);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const history = useEarlierTurns(seat, game.snapshot);
   const early = game.snapshot;
   useTurnAlert(
     early ? activeTurnId(early) : null,
@@ -292,7 +294,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         <div className="columns">
           <aside>{dmPanel}</aside>
           <main className="story">
-            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} />
+            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} history={history} />
           </main>
           <aside>
             <Party
@@ -358,7 +360,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             }}
           />
           <main className="story">
-            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} />
+            <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} history={history} />
             {game.failure && (
               <p className="error" role="alert">
                 The turn failed: {game.failure} Your action is still in the box: press Send to try again.

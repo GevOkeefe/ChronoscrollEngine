@@ -1,9 +1,12 @@
 """REST endpoints. They validate and authorize; GameTurnManager does the work."""
 
+import hashlib
+import json
+from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import schemas
@@ -77,9 +80,20 @@ async def health() -> dict:
     return {"status": "ok"}
 
 
+@lru_cache(maxsize=1)
+def _rules_payload() -> tuple[bytes, str]:
+    """The rules never change while the server runs, so they are rendered and tagged once."""
+    body = json.dumps(rules_catalog(), separators=(",", ":")).encode()
+    return body, f'"{hashlib.sha256(body).hexdigest()[:16]}"'
+
+
 @router.get("/rules")
-async def rules() -> dict:
-    return rules_catalog()
+async def rules(request: Request) -> Response:
+    body, tag = _rules_payload()
+    headers = {"ETag": tag, "Cache-Control": "no-cache"}  # always revalidated, then a 304
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
 
 
 @router.get("/reference")
@@ -127,6 +141,16 @@ async def set_model(
 ) -> dict:
     _same_session(player, session_id)
     return await manager.set_model(player, body.provider_id, body.model_id)
+
+
+@router.get("/session/{session_id}/turns")
+async def earlier_turns(
+    session_id: UUID, player: Player, manager: Manager,
+    before: Annotated[int, Query(ge=1, le=10_000_000)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.earlier_turns(player, before, limit)
 
 
 @router.patch("/session/{session_id}/reply-length")
@@ -279,12 +303,14 @@ async def retire_character(player: Player, manager: Manager) -> dict:
 
 
 @router.get("/models")
-async def list_models(player: Player, request: Request) -> dict:
+async def list_models(player: Player, request: Request, manager: Manager) -> dict:
+    manager.throttle(player, "models")  # every call asks each provider
     return {"providers": await request.app.state.registry.catalog()}
 
 
 @router.post("/dice/roll")
-async def dice_roll(body: schemas.DiceRoll, player: Player) -> dict:
+async def dice_roll(body: schemas.DiceRoll, player: Player, manager: Manager) -> dict:
+    manager.throttle(player, "dice")
     return roll_dice(body.notation).to_dict()
 
 

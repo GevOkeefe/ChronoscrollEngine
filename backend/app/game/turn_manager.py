@@ -44,6 +44,10 @@ JOIN_CODE_LENGTH = 8
 TABLE_SUGGESTIONS = 12  # and per game
 CHAT_PER_WINDOW = 15  # messages per player
 CHAT_WINDOW_SECONDS = 20
+DICE_PER_WINDOW = 30  # free rolls per player
+DICE_WINDOW_SECONDS = 10
+LOOKUPS_PER_WINDOW = 10  # model lists per player; each one asks every provider
+LOOKUP_WINDOW_SECONDS = 30
 
 
 def _new_join_code() -> str:
@@ -72,6 +76,14 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
         self._chat_limit = ProposalLimiter(
             0.001, max_per_window=CHAT_PER_WINDOW, window=CHAT_WINDOW_SECONDS,
             complaint="You are sending messages too quickly",
+        )
+        self._dice_limit = ProposalLimiter(
+            0.001, max_per_window=DICE_PER_WINDOW, window=DICE_WINDOW_SECONDS,
+            complaint="You are rolling too quickly",
+        )
+        self._lookup_limit = ProposalLimiter(
+            0.001, max_per_window=LOOKUPS_PER_WINDOW, window=LOOKUP_WINDOW_SECONDS,
+            complaint="You are asking for the model list too often",
         )
         self._publishing: dict[str, asyncio.Lock] = {}
         # The model call of the turn in progress, so the host can stop it.
@@ -109,6 +121,13 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
                 if viewer is None or viewer.removed_at is not None:
                     raise GameError("Missing or invalid player token", 401)
             return await repository.build_snapshot(db, session_id)
+
+    async def earlier_turns(self, player: AuthPlayer, before: int, limit: int) -> dict:
+        """Older story for a reader who scrolled past the turns a snapshot carries."""
+        async with self._sessions() as db:
+            rows = await repository.turns_before(db, player.session_id, before, limit)
+        return {"turns": [repository.turn_view(r) for r in rows],
+                "more": bool(rows) and rows[0].sequence > 1}
 
     # --- lobby ------------------------------------------------------------
 
@@ -476,6 +495,12 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             session.provider_id = provider_id
             session.model_id = model_id
         return await self._publish_snapshot(player.session_id)
+
+    def throttle(self, player: AuthPlayer, kind: str) -> None:
+        """Count one free roll ("dice") or model-list request ("models"); 429 when too many."""
+        limiter = self._dice_limit if kind == "dice" else self._lookup_limit
+        limiter.check(player.id)
+        limiter.record(player.id)
 
     async def set_reply_length(self, player: AuthPlayer, length: str) -> dict:
         """Host only: how long the AI's replies are. Takes effect from the next turn."""

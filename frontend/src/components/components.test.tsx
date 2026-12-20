@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog } from "./Adventure";
+import { mergeTurns, useEarlierTurns } from "../useEarlierTurns";
 import { ReplyLengthPicker } from "./ReplyLengthPicker";
 import { TokenMeter, compact } from "./TokenMeter";
 import { applyReader, readerStore, ReaderSettings } from "../reader";
@@ -719,6 +720,48 @@ test("only the host can pick the reply length, and the choice is sent", async ()
     url: "/api/session/s1/reply-length", method: "PATCH", body: { reply_length: "short" },
   });
   vi.unstubAllGlobals();
+});
+
+const storyTurn = (sequence: number) => ({
+  id: `t${sequence}`, sequence, client_action_id: `a${sequence}`, character_id: "c1",
+  action_text: `Action ${sequence}`, intent: { type: "free" }, log: [], narrative: `Story ${sequence}`,
+  notices: [], provider_id: "p", model_id: "m", created_at: "",
+});
+
+test("turns merge by sequence without duplicates or gaps", () => {
+  const merged = mergeTurns([storyTurn(3), storyTurn(4)], [storyTurn(2), storyTurn(3)]);
+  expect(merged.map((t) => t.sequence)).toEqual([2, 3, 4]);
+});
+
+test("earlier turns load on request and stay when the snapshot window moves on", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify({ turns: [storyTurn(1), storyTurn(2)], more: false }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  )));
+  const seat = { token: "t", playerId: "p", sessionId: "s1", title: "x" };
+  const at = (...sequences: number[]) =>
+    ({ turns: sequences.map(storyTurn) }) as unknown as Snapshot;
+  const { result, rerender } = renderHook(
+    ({ snapshot }) => useEarlierTurns(seat, snapshot), { initialProps: { snapshot: at(3, 4) } },
+  );
+  expect(result.current.canLoad).toBe(true);
+  act(() => result.current.load());
+  await waitFor(() => expect(result.current.turns.map((t) => t.sequence)).toEqual([1, 2, 3, 4]));
+  expect(result.current.canLoad).toBe(false); // the server said there is no more
+  rerender({ snapshot: at(4, 5) }); // turn 3 slid out of the snapshot
+  expect(result.current.turns.map((t) => t.sequence)).toEqual([1, 2, 3, 4, 5]);
+  vi.unstubAllGlobals();
+});
+
+test("the story offers earlier turns only when there are some", async () => {
+  const load = vi.fn();
+  const snapshot = { characters: [hero], former_characters: [], turns: [] } as unknown as Snapshot;
+  const history = { turns: [storyTurn(5)], canLoad: true, loading: false, error: null, load };
+  const { rerender } = render(<NarrativeLog snapshot={snapshot} activeTurn={null} history={history} />);
+  await userEvent.click(screen.getByRole("button", { name: "Load earlier turns" }));
+  expect(load).toHaveBeenCalledOnce();
+  rerender(<NarrativeLog snapshot={snapshot} activeTurn={null} history={{ ...history, canLoad: false }} />);
+  expect(screen.queryByRole("button", { name: "Load earlier turns" })).toBeNull();
 });
 
 // --- lobby and remembered games -----------------------------------------------------

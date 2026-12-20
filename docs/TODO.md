@@ -80,7 +80,9 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       `Sidebar.tsx`, `Chat.tsx`.
 - [ ] **Server-tagged dice lines** (passed/failed) instead of the regex in `outcome()`.
 - [x] **Hide the per-turn model id** (or show on hover).
-- [ ] **Load earlier turns** (only the last 50 are sent: `SNAPSHOT_TURNS`).
+- [x] **Load earlier turns** (only the last 50 are sent: `SNAPSHOT_TURNS`). `GET
+      /session/{id}/turns?before=&limit=`, button at the top of the story; turns that slide out
+      of the snapshot are kept on the client.
 
 ## Step 3: Lobby and character creation
 
@@ -132,9 +134,12 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 9: Architecture and tests
 
-- [ ] **Snapshot deltas** using the existing `version`; ETag on `/rules`.
-- [ ] *(verify)* rate limits on `/dice/roll` and `/models`; do provider errors leak
-      internal URLs?
+- [ ] **Snapshot deltas** using the existing `version`.
+- [x] ETag on `/rules` (rendered and tagged once; `If-None-Match` gets a 304).
+- [x] *(verified)* `/dice/roll` and `/models` had no limit and `/models` asks every provider on
+      each call. Now 30 rolls per 10 s and 10 model lists per 30 s, per player (429 beyond).
+      Provider errors do not leak internal URLs: connection failures say only "Cannot reach
+      <label>", and the other messages are the server's own text cut to 200-300 characters.
 - [ ] Optional TLS profile (Caddy) in `docker-compose.yml`.
 - [ ] **Playwright smoke test** using the offline mock provider: create game, create
       character, take an action, fight, rest, loot.

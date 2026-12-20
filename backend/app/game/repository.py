@@ -229,6 +229,19 @@ async def recent_turns(db: AsyncSession, session_id: str, limit: int) -> list[Tu
     return list(reversed((await db.scalars(query)).all()))
 
 
+async def turns_before(
+    db: AsyncSession, session_id: str, before: int, limit: int
+) -> list[TurnRow]:
+    """The turns just older than sequence `before`, oldest first."""
+    query = (
+        select(TurnRow)
+        .where(TurnRow.session_id == session_id, TurnRow.sequence < before)
+        .order_by(TurnRow.sequence.desc())
+        .limit(limit)
+    )
+    return list(reversed((await db.scalars(query)).all()))
+
+
 def companion_view(companion: Companion) -> dict:
     creature = ALL_MONSTERS[companion.monster]
     return {

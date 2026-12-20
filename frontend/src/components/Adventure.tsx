@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ABILITIES, ApiError, activeTurnId, api, label, newActionId,
   type Character, type Intent, type Rules, type Seat, type Snapshot,
 } from "../api";
+import type { EarlierTurns } from "../useEarlierTurns";
 import type { ActiveTurn } from "../useGameSocket";
 
 /** How a dice line went, for its colour. */
@@ -11,9 +12,11 @@ function outcome(line: string): string {
   return /\b(critical hit|hit|success|succeeds|regains|clear)\b/.test(line) ? "passed" : "";
 }
 
-export function NarrativeLog({ snapshot, activeTurn, onStop }: {
+export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
   snapshot: Snapshot;
   activeTurn: ActiveTurn | null;
+  /** Older turns, loaded on request; without it only the snapshot's turns are shown. */
+  history?: EarlierTurns;
   /** Given to the host only: stops an answer that is taking too long. */
   onStop?: () => void;
 }) {
@@ -21,6 +24,9 @@ export function NarrativeLog({ snapshot, activeTurn, onStop }: {
   // Follow new text only while the reader is at the bottom; otherwise leave them be.
   const following = useRef(true);
   const [behind, setBehind] = useState(false);
+  const turns = history?.turns ?? snapshot.turns;
+  // Where the reader was, measured from the bottom, so older text added above does not move them.
+  const anchor = useRef<number | null>(null);
   const nameOf = (id: string) =>
     [...snapshot.characters, ...(snapshot.former_characters ?? [])].find((c) => c.id === id)
       ?.name ?? "Someone";
@@ -39,17 +45,35 @@ export function NarrativeLog({ snapshot, activeTurn, onStop }: {
     following.current = atBottom;
     if (atBottom) setBehind(false);
   };
+  const newest = turns[turns.length - 1]?.sequence;
   useEffect(() => {
     if (following.current) toLatest();
     else setBehind(true);
-  }, [snapshot.turns.length, activeTurn]);
+  }, [newest, activeTurn]);
+  const oldest = turns[0]?.sequence;
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (el && anchor.current !== null) el.scrollTop = el.scrollHeight - anchor.current;
+    anchor.current = null;
+  }, [oldest]);
+  const loadEarlier = () => {
+    const el = log.current;
+    if (el) anchor.current = el.scrollHeight - el.scrollTop;
+    history?.load();
+  };
 
   return (
     <div className="log panel" ref={log} onScroll={onScroll} aria-live="polite">
-      {snapshot.turns.length === 0 && !activeTurn && (
+      {history?.canLoad && (
+        <button type="button" className="quiet" disabled={history.loading} onClick={loadEarlier}>
+          {history.loading ? "Loading…" : "Load earlier turns"}
+        </button>
+      )}
+      {history?.error && <p className="error" role="alert">{history.error}</p>}
+      {turns.length === 0 && !activeTurn && (
         <p className="subtitle">Your story begins with your first action.</p>
       )}
-      {snapshot.turns.map((turn, index) => (
+      {turns.map((turn, index) => (
         <article key={turn.id}>
           {turn.character_id && (
             <p className="action">
@@ -73,7 +97,7 @@ export function NarrativeLog({ snapshot, activeTurn, onStop }: {
           )}
           {turn.notices.map((notice) => <p key={notice} className="notice">{notice}</p>)}
           {/* Named once, and again only when the model changes. */}
-          {turn.model_id !== snapshot.turns[index - 1]?.model_id && (
+          {turn.model_id !== turns[index - 1]?.model_id && (
             <small>DM: {turn.model_id}</small>
           )}
         </article>

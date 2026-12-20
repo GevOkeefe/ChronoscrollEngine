@@ -317,6 +317,8 @@ this game's Dexterity value for them.
   output tokens, the share read from the prompt cache, and the last turn). It counts the narration,
   tool rounds, the story ledger and the helper call that adds missing creatures. Providers that
   do not report usage show nothing.
+- **Earlier turns:** a game sends its last 50 turns. **Load earlier turns** at the top of the
+  story fetches 50 more each time, without moving your place in the text.
 - **Reading:** the header's **Reading** menu sets theme (dark or light), story text size and
   text width. It is saved in this browser only. On touch screens and narrow windows, buttons and
   fields are at least 2.75 rem tall.
@@ -536,3 +538,13 @@ Rules content mixes 2014-style races with 2024-style weapon mastery. It is loose
 on SRD concepts (published by Wizards of the Coast under CC BY 4.0) with simplified
 numbers, plus original subclasses, subraces and backgrounds. It is not an exact
 reproduction of any edition.
+
+## License
+
+The code is released under the [MIT License](LICENSE), copyright 2026 Gevorg Arshakyan.
+
+The game data in `backend/app/var/srd` is separate material: it comes from the System
+Reference Document published by Wizards of the Coast under CC-BY-4.0 (SRD 5.1 and 5.2) and the
+Open Gaming License 1.0a, and keeps its own notice in
+[its README](backend/app/var/srd/README.md). Keep that notice with the data if you share the app.
+This project is not affiliated with or endorsed by Wizards of the Coast.

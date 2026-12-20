@@ -966,3 +966,42 @@ def test_only_the_host_sets_the_reply_length(client, fake):
     assert guest.state()["session"]["reply_length"] == "short"
     host.act("I look around")
     assert fake.caps[-1] == 600 and "one or two short paragraphs" in fake.prompts[-1]
+
+
+def test_the_rules_are_tagged_so_clients_can_skip_the_download(client):
+    first = client.get("/api/rules")
+    tag = first.headers["etag"]
+    assert first.status_code == 200 and isinstance(first.json(), dict) and first.json()
+    again = client.get("/api/rules", headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.content == b""
+    assert client.get("/api/rules", headers={"If-None-Match": '"other"'}).status_code == 200
+
+
+def test_free_rolls_and_model_lists_are_rate_limited_per_player(client):
+    host = host_game(client)
+    guest = join(client, host)
+    roll = lambda seat: seat.call("POST", "/api/dice/roll", json={"notation": "1d20"})  # noqa: E731
+    assert all(roll(host).status_code == 200 for _ in range(30))
+    assert roll(host).status_code == 429
+    assert roll(guest).status_code == 200  # someone else's rolls do not count
+    models = lambda seat: seat.call("GET", "/api/models")  # noqa: E731
+    assert all(models(host).status_code == 200 for _ in range(10))
+    assert models(host).status_code == 429
+    assert models(guest).status_code == 200
+
+
+def test_earlier_turns_can_be_read_in_pages(client, fake):
+    host = host_game(client)
+    for number in range(1, 6):
+        fake.script = [Step(text=f"Turn {number}.")]
+        host.act(f"Action {number}")
+    url = f"/api/session/{host.session_id}/turns"
+    page = host.call("GET", url, params={"before": 5, "limit": 2}).json()
+    assert [t["sequence"] for t in page["turns"]] == [3, 4] and page["more"] is True
+    last = host.call("GET", url, params={"before": 3, "limit": 5}).json()
+    assert [t["sequence"] for t in last["turns"]] == [1, 2] and last["more"] is False
+    assert host.call("GET", url, params={"before": 1}).json() == {"turns": [], "more": False}
+    assert host.call("GET", url, params={"before": 0}).status_code == 422
+    assert host.call("GET", url, params={"before": 5, "limit": 500}).status_code == 422
+    other = host_game(client)
+    assert other.call("GET", url, params={"before": 5}).status_code == 403
