@@ -2,6 +2,8 @@ import { useState, type FormEvent, type ReactElement } from "react";
 import {
   ABILITIES, api, label, useRequest, type Rules, type Snapshot, type Turn,
 } from "../api";
+import { CharacterSheet } from "./CharacterSheet";
+import { MonsterPicker } from "./MonsterPicker";
 
 type Field =
   | "character" | "enemy" | "creature" | "ally" | "name" | "count" | "skill" | "dc" | "save"
@@ -36,6 +38,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
   const [story, setStory] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [finish, setFinish] = useState(true);
+  // Sheets are drawn only while their section is open.
+  const [sheetsOpen, setSheetsOpen] = useState(false);
   const base = `/session/${snapshot.session.id}/dm`;
   const { characters, encounter, turns } = snapshot;
 
@@ -85,12 +89,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
     character: () => select("character", "Character", characters.map((c) => [c.id, c.name])),
     enemy: () => select("enemy", "Monster", living.map((e) => [e.id, e.name])),
     creature: () => (
-      <span key="creature">
-        {input("creature", "Creature", "goblin", { list: "dm-creatures" })}
-        <datalist id="dm-creatures">
-          {Object.values(rules.monsters ?? {}).map((m) => <option key={m} value={m} />)}
-        </datalist>
-      </span>
+      <MonsterPicker key="creature" monsters={rules.monsters ?? {}} stats={rules.monster_stats}
+        value={values.creature ?? "goblin"} onChange={(key) => set("creature", key)} />
     ),
     ally: () => select("ally", "Creature", (rules.allies ?? []).map((a) => [a.key, a.name])),
     name: () => input("name", "Name (optional)", "", { maxLength: 40 }),
@@ -178,6 +178,18 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
     });
   };
 
+  /** Take or give back a fixed number of hit points, straight from the monster's row. */
+  const adjust = (enemyId: string, tool: "damage_enemy" | "heal_enemy") => {
+    const amount = Math.max(1, Math.min(999, Math.round(Number(values[`hp:${enemyId}`] ?? 5)) || 1));
+    run(() => api(`${base}/act`, {
+      token,
+      body: {
+        tool,
+        args: tool === "damage_enemy" ? { enemy_id: enemyId, dice: String(amount) } : { enemy_id: enemyId, amount },
+      },
+    }));
+  };
+
   const play = (kind: "attack" | "auto" | "hold") => run(() => api(`${base}/monster`, {
     token,
     body: {
@@ -195,6 +207,14 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
           {living.map((e) => (
             <li key={e.id}>
               {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{" "}
+              <span className="hp-edit">
+                <input type="number" min={1} max={999} aria-label={`Hit points to change for ${e.name}`}
+                  value={values[`hp:${e.id}`] ?? "5"} onChange={(ev) => set(`hp:${e.id}`, ev.target.value)} />
+                <button type="button" className="quiet" disabled={busy} aria-label={`Harm ${e.name}`}
+                  onClick={() => adjust(e.id, "damage_enemy")}>&minus;</button>
+                <button type="button" className="quiet" disabled={busy} aria-label={`Heal ${e.name}`}
+                  onClick={() => adjust(e.id, "heal_enemy")}>+</button>
+              </span>{" "}
               {onLookUp && (
                 <button className="quiet" aria-label={`Stat block of ${e.name}`}
                   onClick={() => onLookUp(e.monster)}>
@@ -204,6 +224,24 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
             </li>
           ))}
         </ul>
+      )}
+
+      {characters.length > 0 && (
+        <details className="dm-sheets" onToggle={(e) => setSheetsOpen(e.currentTarget.open)}>
+          <summary>Character sheets</summary>
+          {sheetsOpen && (() => {
+            const shown = characters.find(
+              (c) => c.id === pick("sheet", characters.map((x) => x.id)),
+            );
+            return (
+              <>
+                {select("sheet", "Sheet of", characters.map((c) => [c.id, c.name]))}
+                {/* No drop, ability or shortcut handlers: the DM can read, not change. */}
+                {shown && <CharacterSheet character={shown} rules={rules} />}
+              </>
+            );
+          })()}
+        </details>
       )}
 
       {monster && encounter.manual && (

@@ -109,9 +109,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 5: Human DM tools
 
-- [ ] Searchable monster picker with CR and HP (replace the free-text datalist).
-- [ ] Inline ±HP on each monster row.
-- [ ] Read-only view of any character's sheet for the DM.
+- [x] Searchable monster picker with CR and HP (replace the free-text datalist).
+- [x] Inline ±HP on each monster row (`heal_enemy` is human-DM only, outside the AI tools).
+- [x] Read-only view of any character's sheet for the DM ("Character sheets" in the DM panel;
+      the data was already in the snapshot).
 - [ ] Whisper / secret message to one player.
 
 ## Step 6: Campaign memory

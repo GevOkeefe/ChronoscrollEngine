@@ -15,6 +15,7 @@ import { CharacterSheet } from "./CharacterSheet";
 import { Chat } from "./Chat";
 import { Companions } from "./Companions";
 import { DmPanel } from "./DmPanel";
+import { MonsterPicker, crLabel } from "./MonsterPicker";
 import { LevelUp } from "./LevelUp";
 import { Lobby, codeFromAddress } from "./Lobby";
 import { LootPanel } from "./LootPanel";
@@ -122,6 +123,51 @@ test("the DM adds monsters from the toolbox", async () => {
   expect(calls).toEqual([["/api/session/s1/dm/act", "POST", {
     tool: "spawn_enemy", args: { monster: "goblin", count: 3, name: "" },
   }]]);
+});
+
+test("the DM harms and heals a monster from its row", async () => {
+  const calls = stubCalls();
+  render(<DmPanel snapshot={dmTable} rules={dmRules} token="t" />);
+  const amount = screen.getByLabelText("Hit points to change for Goblin 1");
+  await userEvent.clear(amount);
+  await userEvent.type(amount, "4");
+  await userEvent.click(screen.getByRole("button", { name: "Harm Goblin 1" }));
+  await userEvent.click(screen.getByRole("button", { name: "Heal Goblin 1" }));
+  expect(calls).toEqual([
+    ["/api/session/s1/dm/act", "POST", { tool: "damage_enemy", args: { enemy_id: "goblin-1", dice: "4" } }],
+    ["/api/session/s1/dm/act", "POST", { tool: "heal_enemy", args: { enemy_id: "goblin-1", amount: 4 } }],
+  ]);
+});
+
+test("the monster picker searches by name and shows challenge and hit points", async () => {
+  expect([0.125, 0.25, 0.5, 2].map(crLabel)).toEqual(["1/8", "1/4", "1/2", "2"]);
+  const picked = vi.fn();
+  render(<MonsterPicker
+    monsters={{ goblin: "Goblin", ogre: "Ogre", wolf: "Wolf" }}
+    stats={{ goblin: { cr: 0.25, hp: 7, ac: 15 }, ogre: { cr: 2, hp: 59, ac: 11 }, wolf: { cr: 0.25, hp: 11, ac: 13 } }}
+    value="goblin" onChange={picked} />);
+  const list = screen.getByLabelText("Creature") as HTMLSelectElement;
+  expect([...list.options].map((o) => o.text)).toEqual([
+    "Goblin · CR 1/4 · 7 HP · AC 15", "Wolf · CR 1/4 · 11 HP · AC 13", "Ogre · CR 2 · 59 HP · AC 11",
+  ]);
+  await userEvent.type(screen.getByLabelText("Find a creature"), "og");
+  expect([...list.options].map((o) => o.value)).toEqual(["ogre"]);
+  await userEvent.selectOptions(list, "ogre");
+  expect(picked).toHaveBeenCalledWith("ogre");
+});
+
+test("the DM can read any character's sheet but not change it", async () => {
+  const other = { ...hero, id: "c2", name: "Bryn" };
+  const table = { ...dmTable, characters: [hero, other], encounter: { ...dmTable.encounter, enemies: [] } } as unknown as Snapshot;
+  const rules = { ...dmRules, spells: {}, masteries: {} } as unknown as Rules;
+  render(<DmPanel snapshot={table} rules={rules} token="t" />);
+  expect(screen.queryByLabelText("Sheet of")).toBeNull(); // nothing drawn while closed
+  const summary = screen.getByText("Character sheets");
+  (summary.parentElement as HTMLDetailsElement).open = true;
+  summary.parentElement!.dispatchEvent(new Event("toggle"));
+  await userEvent.selectOptions(await screen.findByLabelText("Sheet of"), "c2");
+  expect(screen.getByRole("heading", { name: "Bryn" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /throw away|drop|^use/i })).toBeNull();
 });
 
 test("the DM is told what is waiting", () => {

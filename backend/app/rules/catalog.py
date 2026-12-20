@@ -64,6 +64,11 @@ def rules_catalog() -> dict:
         "budget_cp": STARTING_BUDGET_CP,
         "spells": _table(SPELLS),
         "monsters": {key: m.name for key, m in MONSTERS.items()},
+        # For the human Dungeon Master's monster picker.
+        "monster_stats": {
+            key: {"cr": m.challenge, "hp": m.hp, "ac": m.armor_class}
+            for key, m in MONSTERS.items()
+        },
         "summons": {
             key: {
                 "note": summon.note,

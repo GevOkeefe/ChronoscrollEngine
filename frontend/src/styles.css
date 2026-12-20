@@ -262,6 +262,9 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .dm select, .dm input:not([type="checkbox"]) { width: 100%; }
 .dm label.check { flex-direction: row; align-items: center; gap: 0.4rem; }
 .dm-enemies { list-style: none; padding: 0; margin: 0 0 0.5rem; }
+.dm .hp-edit { display: inline-flex; gap: 0.25rem; align-items: center; }
+.dm .hp-edit input { width: 4rem; }
+.monster-picker select { font-size: 0.85rem; }
 .dm-monster { border: 2px solid var(--accent); border-radius: 8px; padding: 0.5rem; margin-bottom: 0.5rem; background: #e0ac4a12; }
 
 /* --- banners ----------------------------------------------------------- */

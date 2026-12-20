@@ -274,6 +274,7 @@ export interface Rules {
   }>;
   allies?: { key: string; name: string }[];
   monsters?: Record<string, string>;
+  monster_stats?: Record<string, { cr: number; hp: number; ac: number }>;
   conditions?: string[];
   skill_descriptions?: Record<string, string>;
   condition_descriptions?: Record<string, string>;

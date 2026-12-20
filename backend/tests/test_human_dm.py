@@ -229,3 +229,33 @@ def test_the_dm_sits_out_the_party_and_returns_with_the_ai(client, fake):
     assert guest_id not in [c["player_id"] for c in host.state()["characters"]]
     back = host.call("POST", _url(host), json={"player_id": None})
     assert guest_id in [c["player_id"] for c in back.json()["characters"]]
+
+
+def test_the_dm_harms_and_heals_a_monster_by_a_fixed_amount(table):
+    host, dm = table
+    state = _tool(dm, "spawn_enemy", monster="ogre").json()
+    ogre = state["encounter"]["enemies"][0]
+    harmed = _tool(dm, "damage_enemy", enemy_id=ogre["id"], dice="10")
+    assert harmed.status_code == 200, harmed.text
+    assert harmed.json()["encounter"]["enemies"][0]["hp"] == ogre["max_hp"] - 10
+    healed = _tool(dm, "heal_enemy", enemy_id=ogre["id"], amount=50).json()
+    assert healed["encounter"]["enemies"][0]["hp"] == ogre["max_hp"]  # never beyond the max
+    assert "recovers 10 HP" in healed["turns"][-1]["log"][-1]
+    assert _tool(dm, "heal_enemy", enemy_id=ogre["id"], amount=0).status_code == 422
+    assert _tool(host, "heal_enemy", enemy_id=ogre["id"], amount=5).status_code == 403
+
+
+def test_only_a_person_can_heal_monsters():
+    from app.game.dm import TOOL_SPECS
+    from app.rules.character import RuleError
+
+    assert "heal_enemy" not in {t.name for t in TOOL_SPECS}  # never offered to the AI
+    turn = context(hero())
+    turn.spawn_enemy("goblin")
+    with pytest.raises(RuleError):
+        turn.heal_enemy("goblin-1", 3)
+
+
+def test_the_rules_give_each_monster_its_challenge_and_hit_points(client):
+    stats = client.get("/api/rules").json()["monster_stats"]
+    assert stats["goblin"] == {"cr": 0.25, "hp": 7, "ac": 15}

@@ -258,6 +258,19 @@ class DmActionsMixin:
         total = max(0, self._bounded_roll(notation).total)
         return self.record(self._hurt_enemy(enemy, total))
 
+    def heal_enemy(self, enemy_id: str, amount: int) -> str:
+        """Human Dungeon Master only: a creature recovers hit points (never beyond its max)."""
+        if not self.human_dm:
+            raise RuleError("Only a human Dungeon Master can heal monsters")
+        enemy = self.enemy(enemy_id)
+        if enemy.hp <= 0:
+            raise RuleError(f"{enemy.name} is defeated and cannot be healed")
+        before = enemy.hp
+        enemy.hp = min(enemy.max_hp, enemy.hp + amount)
+        return self.record(
+            f"{enemy.name} recovers {enemy.hp - before} HP ({enemy.hp}/{enemy.max_hp})"
+        )
+
     def grant_item(self, character_id: str, name: str, quantity: int, item_type: str) -> str:
         if self._grants >= MAX_GRANTS_PER_TURN:
             raise RuleError("No more items can be granted this turn")

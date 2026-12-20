@@ -120,7 +120,7 @@ class DmNarration(_Body):
 class DmAction(_Body):
     tool: Literal[
         "ability_check", "party_check", "spawn_enemy", "damage_character",
-        "heal_character", "damage_enemy", "grant_item", "remove_item", "change_gold",
+        "heal_character", "damage_enemy", "heal_enemy", "grant_item", "remove_item", "change_gold",
         "set_condition", "add_companion",
     ]
     args: dict[str, str | int | bool] = Field(max_length=8)

@@ -1,5 +1,6 @@
 """A person as Dungeon Master: switching the DM, narrating, and the DM's toolbox."""
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +10,7 @@ from app.game.dm import execute_tool
 from app.game.engine import GameState, TurnContext
 from app.llm.base import ToolCall
 from app.models import PlayerRow, SessionRow, TurnRow, new_id
+from app.rules.character import RuleError
 
 
 class HumanDmMixin:
@@ -88,9 +90,12 @@ class HumanDmMixin:
                 raise GameError("Nobody has made a character yet", 409)
             scratch = TurnContext(state, next(iter(state.characters)), self._rng)
             scratch.human_dm = True
-            result = execute_tool(scratch, ToolCall("dm", tool, args))
-            if result.is_error:
-                raise GameError(result.content)
+            if tool == "heal_enemy":  # a person's tool only: the AI is never offered it
+                _heal_enemy(scratch, args)
+            else:
+                result = execute_tool(scratch, ToolCall("dm", tool, args))
+                if result.is_error:
+                    raise GameError(result.content)
             combat.sync(scratch)  # a fight may have begun, grown or finished
             scratch.end_if_won()
             await self._keep(db, session, state, scratch, dm)
@@ -168,3 +173,19 @@ class HumanDmMixin:
             narrative=narrative, notices=[], provider_id="human",
             model_id=dm.display_name if dm else "the game", sequence=(last or 0) + 1,
         ))
+
+
+class _HealEnemyArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enemy_id: str = Field(max_length=60)
+    amount: int = Field(ge=1, le=1000)
+
+
+def _heal_enemy(turn: TurnContext, args: dict) -> None:
+    try:
+        parsed = _HealEnemyArgs.model_validate(args)
+        turn.atomically(lambda: turn.heal_enemy(parsed.enemy_id, parsed.amount))
+    except ValidationError as exc:
+        raise GameError("Give a creature and an amount between 1 and 1000", 422) from exc
+    except RuleError as exc:
+        raise GameError(str(exc)) from exc

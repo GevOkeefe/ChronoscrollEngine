@@ -108,6 +108,12 @@ While a person is DM, the AI is not asked anything:
 - **The DM panel** has a box for replying to an action or narrating freely, and a
   toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
   take items and gold, set conditions and add companions.
+- **Monster picker:** search the creatures by name; each shows its challenge rating, hit
+  points and armour class.
+- **Character sheets:** the DM panel's **Character sheets** section shows any player's full sheet,
+  read-only.
+- **Monster hit points:** each monster row has an amount with **−** (harm) and **+** (heal, never
+  above its maximum). Only a human DM can heal monsters; the AI is never offered it.
 - **No AI limits:** any monster that has an attack, at any strength (still at most eight
   standing), up to 100,000 gp at once and any damage dice the game can roll.
 - **Monster turns:** the DM chooses a target, uses **Auto attack**, or has it hold back.
