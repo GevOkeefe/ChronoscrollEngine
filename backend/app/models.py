@@ -180,13 +180,21 @@ class InventoryItemRow(Base):
 
 
 class ChatRow(Base):
-    """A message between players. The Dungeon Master never sees these."""
+    """A message between seats. The AI never sees these.
+
+    With no recipient it is party chat, shown to every seat. With one it is a whisper
+    between a human Dungeon Master and one player, shown to those two only.
+    """
 
     __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_messages_whispers", "session_id", "to_player_id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     session_id: Mapped[str] = _fk("sessions.id", index=True)
     player_id: Mapped[str] = _fk("players.id")
+    to_player_id: Mapped[str | None] = mapped_column(
+        Uuid(as_uuid=False), ForeignKey("players.id", ondelete="CASCADE"), nullable=True
+    )
     text: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = _created_at()
 

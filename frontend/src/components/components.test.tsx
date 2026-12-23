@@ -15,6 +15,7 @@ import { CharacterSheet } from "./CharacterSheet";
 import { Chat } from "./Chat";
 import { Companions } from "./Companions";
 import { DmPanel } from "./DmPanel";
+import { Whispers } from "./Whispers";
 import { MonsterPicker, crLabel } from "./MonsterPicker";
 import { LevelUp } from "./LevelUp";
 import { Lobby, codeFromAddress } from "./Lobby";
@@ -168,6 +169,49 @@ test("the DM can read any character's sheet but not change it", async () => {
   await userEvent.selectOptions(await screen.findByLabelText("Sheet of"), "c2");
   expect(screen.getByRole("heading", { name: "Bryn" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /throw away|drop|^use/i })).toBeNull();
+});
+
+const whisper = (id: number, from: string, to: string) => ({
+  id, player_id: from, name: from === "p2" ? "Dana" : "Ada", text: `secret ${id}`, created_at: "",
+  to_player_id: to, to_name: to === "p2" ? "Dana" : "Ada",
+});
+
+test("whispers stay apart from party chat and are merged once each", () => {
+  let state = gameReducer(initialState, { type: "snapshot", state: { version: 1, chat: [] } as unknown as Snapshot });
+  state = gameReducer(state, { type: "whisper", message: whisper(2, "p2", "p1") });
+  state = gameReducer(state, { type: "whispers", list: [whisper(1, "p1", "p2"), whisper(2, "p2", "p1")] });
+  expect(state.whispers.map((w) => w.id)).toEqual([1, 2]);
+  expect(state.snapshot!.chat).toEqual([]);
+});
+
+const whisperTable = {
+  session: { id: "s1", dm_player_id: "p2" },
+  players: [{ id: "p1", display_name: "Ada" }, { id: "p2", display_name: "Dana" }, { id: "p3", display_name: "Bo" }],
+} as unknown as Snapshot;
+
+test("the DM chooses who to whisper; a player always whispers the DM", async () => {
+  const calls = stubCalls();
+  const { rerender } = render(
+    <Whispers snapshot={whisperTable} whispers={[]} token="t" playerId="p2" disabled={false} />,
+  );
+  await userEvent.selectOptions(screen.getByLabelText("To"), "p3");
+  await userEvent.type(screen.getByLabelText("Whisper"), "Bo is cursed");
+  await userEvent.click(screen.getByRole("button", { name: "Whisper" }));
+  rerender(<Whispers snapshot={whisperTable} whispers={[whisper(5, "p2", "p1")]} token="t" playerId="p1" disabled={false} />);
+  expect(screen.queryByLabelText("To")).toBeNull();
+  expect(screen.getByText("Dana → you:")).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Whisper"), "ok");
+  await userEvent.click(screen.getByRole("button", { name: "Whisper" }));
+  expect(calls).toEqual([
+    ["/api/session/s1/whispers", "POST", { to_player_id: "p3", message: "Bo is cursed" }],
+    ["/api/session/s1/whispers", "POST", { to_player_id: "p2", message: "ok" }],
+  ]);
+});
+
+test("there are no whispers while the AI is the Dungeon Master", () => {
+  const ai = { ...whisperTable, session: { id: "s1", dm_player_id: null } } as unknown as Snapshot;
+  const { container } = render(<Whispers snapshot={ai} whispers={[]} token="t" playerId="p1" disabled={false} />);
+  expect(container.textContent).toBe("");
 });
 
 test("the DM is told what is waiting", () => {

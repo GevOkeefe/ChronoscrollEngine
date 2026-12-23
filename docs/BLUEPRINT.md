@@ -430,7 +430,10 @@ file goes unread.
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
-queue and never part of a DM prompt.
+queue and never part of a DM prompt. A row with `to_player_id` set (migration 0016) is a
+whisper between a human DM and one player: it is left out of the shared snapshot, sent with
+`Hub.publish_to` as a `whisper` event to those two seats only, and read back with
+`GET /session/{id}/whispers`.
 
 A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
 commit with an empty narrative until answered, the DM's tools reuse `execute_tool`

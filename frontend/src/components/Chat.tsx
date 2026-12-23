@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, useRequest, type Snapshot } from "../api";
 
-/** Talk among the players. The Dungeon Master never sees these messages. */
+/** Talk among the players. A human Dungeon Master sees it too; the AI never does. */
 export function Chat({ snapshot, token, playerId, disabled }: {
   snapshot: Snapshot;
   token: string;
@@ -32,7 +32,7 @@ export function Chat({ snapshot, token, playerId, disabled }: {
   return (
     <section className="panel chat" aria-label="Party chat">
       <h2>Party chat</h2>
-      <small>Only players see this, not the Dungeon Master.</small>
+      <small>Players and a human Dungeon Master see this; the AI never does.</small>
       <ul ref={list} aria-live="polite">
         {messages.length === 0 && <li className="subtitle">No messages yet.</li>}
         {messages.map((m) => (

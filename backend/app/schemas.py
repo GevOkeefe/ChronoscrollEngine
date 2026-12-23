@@ -69,12 +69,20 @@ class TakeLoot(_Body):
     what: _text(40)  # an item id, "gold" or "split-gold"
 
 
+_MESSAGE = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=500,
+    pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]+$",
+)]
+
+
 class ChatMessage(_Body):
     # Called "message" so the request log redacts it: chat is between players.
-    message: Annotated[str, StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=500,
-        pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]+$",
-    )]
+    message: _MESSAGE
+
+
+class Whisper(_Body):
+    to_player_id: UUID
+    message: _MESSAGE  # redacted in the request log, like chat
 
 
 class DropItem(_Body):

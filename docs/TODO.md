@@ -113,7 +113,8 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] Inline ±HP on each monster row (`heal_enemy` is human-DM only, outside the AI tools).
 - [x] Read-only view of any character's sheet for the DM ("Character sheets" in the DM panel;
       the data was already in the snapshot).
-- [ ] Whisper / secret message to one player.
+- [x] Whisper / secret message to one player (DM to a player and back; never in the snapshot,
+      migration 0016).
 
 ## Step 6: Campaign memory
 

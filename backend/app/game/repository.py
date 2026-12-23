@@ -1,7 +1,8 @@
 """Mapping between database rows, engine state and client snapshots."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.game import combat
 from app.game.engine import (
@@ -268,11 +269,34 @@ async def recent_chat(db: AsyncSession, session_id: str) -> list[dict]:
     query = (
         select(ChatRow, PlayerRow.display_name)
         .join(PlayerRow, PlayerRow.id == ChatRow.player_id)
-        .where(ChatRow.session_id == session_id)
+        # Whispers never enter the snapshot, which every seat receives.
+        .where(ChatRow.session_id == session_id, ChatRow.to_player_id.is_(None))
         .order_by(ChatRow.id.desc())
         .limit(SNAPSHOT_MESSAGES)
     )
     return [chat_view(row, name) for row, name in reversed((await db.execute(query)).all())]
+
+
+def whisper_view(row: ChatRow, name: str, to_name: str) -> dict:
+    return {**chat_view(row, name), "to_player_id": row.to_player_id, "to_name": to_name}
+
+
+async def recent_whispers(db: AsyncSession, session_id: str, player_id: str) -> list[dict]:
+    """The whispers this seat sent or received, oldest first."""
+    sender, recipient = aliased(PlayerRow), aliased(PlayerRow)
+    query = (
+        select(ChatRow, sender.display_name, recipient.display_name)
+        .join(sender, sender.id == ChatRow.player_id)
+        .join(recipient, recipient.id == ChatRow.to_player_id)
+        .where(
+            ChatRow.session_id == session_id,
+            or_(ChatRow.player_id == player_id, ChatRow.to_player_id == player_id),
+        )
+        .order_by(ChatRow.id.desc())
+        .limit(SNAPSHOT_MESSAGES)
+    )
+    rows = reversed((await db.execute(query)).all())
+    return [whisper_view(row, name, to_name) for row, name, to_name in rows]
 
 
 async def token_usage(db: AsyncSession, session_id: str) -> dict:

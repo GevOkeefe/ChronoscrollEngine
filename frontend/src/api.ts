@@ -206,6 +206,12 @@ export interface ChatMessage {
   created_at: string;
 }
 
+/** A private message between the human Dungeon Master and one player. */
+export interface Whisper extends ChatMessage {
+  to_player_id: string;
+  to_name: string;
+}
+
 type Bonuses = Partial<Record<Ability, number>>;
 
 interface Origin {

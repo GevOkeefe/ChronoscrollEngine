@@ -4,7 +4,7 @@ import pytest
 
 from app.game import combat
 from app.llm.base import Step, ToolCall
-from tests.test_game import client, fake, host_game, join  # noqa: F401 (fixtures)
+from tests.test_game import client, fake, host_game, join, receive_until  # noqa: F401
 from tests.test_rules import context, hero
 
 
@@ -259,3 +259,64 @@ def test_only_a_person_can_heal_monsters():
 def test_the_rules_give_each_monster_its_challenge_and_hit_points(client):
     stats = client.get("/api/rules").json()["monster_stats"]
     assert stats["goblin"] == {"cr": 0.25, "hp": 7, "ac": 15}
+
+
+def _whisper(seat, to, message="Psst"):
+    return seat.call("POST", f"/api/session/{seat.session_id}/whispers",
+                     json={"to_player_id": to.player_id, "message": message})
+
+
+def _whispers(seat):
+    return seat.call("GET", f"/api/session/{seat.session_id}/whispers").json()
+
+
+def test_the_dm_and_one_player_whisper_and_nobody_else_sees_it(client, fake):
+    host = host_game(client)
+    dm = join(client, host)
+    third = join(client, host, "cleric")
+    _hand_over(host, dm)
+    sent = _whisper(dm, host, "The idol is a fake")
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["to_player_id"] == host.player_id and sent.json()["to_name"] == "Host"
+    assert [w["text"] for w in _whispers(host)] == ["The idol is a fake"]
+    assert _whisper(host, dm, "Thanks").status_code == 201  # a player answers the DM
+    assert [w["text"] for w in _whispers(dm)] == ["The idol is a fake", "Thanks"]
+    assert _whispers(third) == []
+    for seat in (host, dm, third):  # never part of the shared snapshot
+        assert seat.state()["chat"] == []
+
+
+def test_whispers_go_only_between_the_dm_and_a_player(client, fake):
+    host = host_game(client)
+    guest = join(client, host)
+    third = join(client, host, "cleric")
+    assert _whisper(host, guest).status_code == 409  # the AI is DM: no whispers
+    _hand_over(host, guest)
+    assert _whisper(host, third).status_code == 403  # player to player
+    assert _whisper(guest, guest).status_code == 403  # to oneself
+    assert _whisper(guest, host, "").status_code == 422
+    assert _whisper(guest, host, "x" * 501).status_code == 422
+    assert _whisper(guest, host, "bad\x07bell").status_code == 422
+    other = host_game(client)
+    assert guest.call("POST", f"/api/session/{guest.session_id}/whispers", json={
+        "to_player_id": other.player_id, "message": "hi"}).status_code == 404
+
+
+def test_the_socket_delivers_a_whisper_to_its_two_seats_only(client, fake):
+    host = host_game(client)
+    dm = join(client, host)
+    third = join(client, host, "cleric")
+    _hand_over(host, dm)
+    url = f"/api/ws/session/{host.session_id}"
+    with client.websocket_connect(url) as listener, client.websocket_connect(url) as outsider:
+        listener.send_json({"type": "auth", "token": host.token})
+        outsider.send_json({"type": "auth", "token": third.token})
+        receive_until(listener, "presence")
+        receive_until(outsider, "presence")
+        assert _whisper(dm, host, "Behind you").status_code == 201
+        whisper, _ = receive_until(listener, "whisper")
+        assert whisper["message"]["text"] == "Behind you"
+        client.post(f"/api/session/{host.session_id}/chat", headers=third.headers,
+                    json={"message": "public"})
+        _, seen = receive_until(outsider, "chat")
+        assert "whisper" not in [m["type"] for m in seen]

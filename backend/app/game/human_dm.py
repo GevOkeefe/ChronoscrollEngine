@@ -9,7 +9,7 @@ from app.game.common import AuthPlayer, GameError
 from app.game.dm import execute_tool
 from app.game.engine import GameState, TurnContext
 from app.llm.base import ToolCall
-from app.models import PlayerRow, SessionRow, TurnRow, new_id
+from app.models import ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import RuleError
 
 
@@ -80,6 +80,45 @@ class HumanDmMixin:
                 row.model_id = dm.display_name
 
         return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def send_whisper(self, player: AuthPlayer, to_player_id: str, message: str) -> dict:
+        """A private message between the human Dungeon Master and one player.
+
+        The DM may whisper any player; a player may whisper only the DM. It never enters
+        the shared snapshot, and only the two of them receive it.
+        """
+        self._chat_limit.check(player.id)
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            sender = await db.get_one(PlayerRow, player.id)
+            self._require_present(sender)
+            dm = session.dm_player_id
+            if dm is None:
+                raise GameError("Whispers need a human Dungeon Master", 409)
+            if to_player_id == player.id or (player.id != dm and to_player_id != dm):
+                raise GameError("You can only whisper between the Dungeon Master and a player", 403)
+            recipient = await db.get(PlayerRow, to_player_id)
+            if (recipient is None or recipient.session_id != session.id
+                    or recipient.removed_at is not None):
+                raise GameError("That player is not in this game", 404)
+            chat = ChatRow(
+                session_id=session.id, player_id=player.id, to_player_id=recipient.id,
+                text=message,
+            )
+            db.add(chat)
+            await db.flush()
+            await db.refresh(chat)
+            to_name = recipient.display_name
+        self._chat_limit.record(player.id)
+        view = repository.whisper_view(chat, player.display_name, to_name)
+        self._hub.publish_to(
+            player.session_id, {player.id, to_player_id}, {"type": "whisper", "message": view}
+        )
+        return view
+
+    async def whispers(self, player: AuthPlayer) -> list[dict]:
+        async with self._sessions() as db:
+            return await repository.recent_whispers(db, player.session_id, player.id)
 
     async def dm_act(self, player: AuthPlayer, tool: str, args: dict) -> dict:
         """The Dungeon Master uses the same tools as the AI, without its limits."""

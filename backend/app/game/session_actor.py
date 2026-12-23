@@ -105,6 +105,12 @@ class Hub:
         for subscriber in self._rooms.get(session_id, set()):
             subscriber.send(message)
 
+    def publish_to(self, session_id: str, player_ids: set[str], message: dict) -> None:
+        """Send to those seats only; everyone else in the room never receives it."""
+        for subscriber in self._rooms.get(session_id, set()):
+            if subscriber.player_id in player_ids:
+                subscriber.send(message)
+
     def publish_presence(self, session_id: str) -> None:
         online = sorted({s.player_id for s in self._rooms.get(session_id, set())})
         self.publish(session_id, {"type": "presence", "online": online})

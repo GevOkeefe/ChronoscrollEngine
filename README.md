@@ -110,6 +110,10 @@ While a person is DM, the AI is not asked anything:
   take items and gold, set conditions and add companions.
 - **Monster picker:** search the creatures by name; each shows its challenge rating, hit
   points and armour class.
+- **Whispers:** while a person is DM, the **Whispers** panel carries private messages between
+  the DM and one player. The DM picks the player; a player can only whisper the DM, not other
+  players. Only those two seats receive a whisper: it is never in the shared game state, the
+  server log or any AI prompt, and it uses the party chat's rate limit.
 - **Character sheets:** the DM panel's **Character sheets** section shows any player's full sheet,
   read-only.
 - **Monster hit points:** each monster row has an amount with **−** (harm) and **+** (heal, never
@@ -148,8 +152,8 @@ log above each reply.
 
 ## Party chat, join code and belongings
 
-- **Party chat** is between players. The Dungeon Master never sees it, it works while the
-  DM is thinking, and message text is left out of the server log. Messages are saved
+- **Party chat** is between players. The AI Dungeon Master never sees it (a human DM, who
+  holds a seat, does). It works while the DM is thinking, and message text is left out of the server log. Messages are saved
   with the game; the latest 100 are shown. Each player can send 15 in 20 seconds.
 - **New code** (host) replaces the join code. The old one stops admitting people, and
   players already in the game stay.

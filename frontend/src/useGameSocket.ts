@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from "react";
-import type { ChatMessage, Snapshot } from "./api";
+import { api, type ChatMessage, type Snapshot, type Whisper } from "./api";
 
 export interface ActiveTurn {
   client_action_id: string;
@@ -14,6 +14,7 @@ export type ServerMessage =
   | { type: "turn_finished"; turn: ActiveTurn }
   | { type: "turn_failed"; turn: ActiveTurn; error: string }
   | { type: "chat"; message: ChatMessage }
+  | { type: "whisper"; message: Whisper }
   | { type: "pong" };
 
 export type ConnectionStatus = "connecting" | "open" | "closed" | "unauthorized" | "removed";
@@ -24,6 +25,8 @@ export interface GameState {
   online: string[];
   activeTurn: ActiveTurn | null;
   failure: string | null;
+  /** Kept apart from the snapshot, which every seat receives. */
+  whispers: Whisper[];
 }
 
 export const initialState: GameState = {
@@ -32,14 +35,18 @@ export const initialState: GameState = {
   online: [],
   activeTurn: null,
   failure: null,
+  whispers: [],
 };
 
-type Action = ServerMessage | { type: "status"; status: ConnectionStatus };
+type Action =
+  | ServerMessage
+  | { type: "status"; status: ConnectionStatus }
+  | { type: "whispers"; list: Whisper[] };
 
 const SHOWN_MESSAGES = 100;
 
 /** Both lists together, each message once, oldest first. */
-function mergeChat(held: ChatMessage[] = [], news: ChatMessage[] = []): ChatMessage[] {
+function mergeChat<T extends { id: number }>(held: T[] = [], news: T[] = []): T[] {
   const byId = new Map([...held, ...news].map((m) => [m.id, m]));
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-SHOWN_MESSAGES);
 }
@@ -68,6 +75,10 @@ export function gameReducer(state: GameState, action: Action): GameState {
           chat: mergeChat(state.snapshot.chat, [action.message]),
         },
       };
+    case "whisper":
+      return { ...state, whispers: mergeChat(state.whispers, [action.message]) };
+    case "whispers":
+      return { ...state, whispers: mergeChat(state.whispers, action.list) };
     case "presence":
       return { ...state, online: action.online };
     case "turn_started":
@@ -106,6 +117,8 @@ export function useGameSocket(sessionId: string, token: string): GameState {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       socket = new WebSocket(`${scheme}://${window.location.host}/api/ws/session/${sessionId}`);
       let lastMessage = Date.now();
+      // After each (re)connect, fetch this seat's whispers once: none may be missed.
+      let fetchWhispers = true;
 
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: "auth", token }));
@@ -120,6 +133,12 @@ export function useGameSocket(sessionId: string, token: string): GameState {
         const message = JSON.parse(event.data) as ServerMessage;
         if (message.type === "snapshot") backoff = 500;
         dispatch(message);
+        if (message.type === "snapshot" && fetchWhispers) {
+          fetchWhispers = false;
+          api<Whisper[]>(`/session/${sessionId}/whispers`, { token })
+            .then((list) => { if (!disposed) dispatch({ type: "whispers", list }); })
+            .catch(() => undefined); // the next reconnect tries again
+        }
       };
       socket.onclose = (event: CloseEvent) => {
         clearInterval(ping);

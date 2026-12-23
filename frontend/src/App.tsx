@@ -4,6 +4,7 @@ import {
 } from "./api";
 import { ReaderSettings } from "./reader";
 import { useEarlierTurns } from "./useEarlierTurns";
+import { Whispers } from "./components/Whispers";
 import { TurnAlertToggle, turnAlertPreference, useTurnAlert } from "./useTurnAlert";
 import { ReplyLengthPicker } from "./components/ReplyLengthPicker";
 import { TokenMeter } from "./components/TokenMeter";
@@ -310,6 +311,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               playerId={seat.playerId}
               disabled={offline}
             />
+            <Whispers snapshot={snapshot} whispers={game.whispers} token={seat.token}
+              playerId={seat.playerId} disabled={offline} />
           </aside>
         </div>
       ) : !mine ? (
@@ -320,6 +323,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             </button>
           )}
           <Chat snapshot={snapshot} token={seat.token} playerId={seat.playerId} disabled={offline} />
+          <Whispers snapshot={snapshot} whispers={game.whispers} token={seat.token}
+            playerId={seat.playerId} disabled={offline} />
           <CharacterCreator rules={rules} token={seat.token} />
         </div>
       ) : (
@@ -393,6 +398,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               playerId={seat.playerId}
               disabled={offline}
             />
+            <Whispers snapshot={snapshot} whispers={game.whispers} token={seat.token}
+              playerId={seat.playerId} disabled={offline} />
             <Companions
               snapshot={snapshot}
               rules={rules}

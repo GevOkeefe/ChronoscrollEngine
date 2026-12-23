@@ -481,6 +481,12 @@ def test_changing_requests_are_logged_without_secrets(database_url, tmp_path):
         c.post("/api/session/join",
                json={"join_code": host.join_code, "player_name": "Guest"})
         host.act("I whisper a secret plan")
+        guest = Seat(c, c.post("/api/session/join", json={
+            "join_code": host.join_code, "player_name": "Spy"}).json())
+        host.call("POST", f"/api/session/{host.session_id}/dm",
+                  json={"player_id": guest.player_id})
+        guest.call("POST", f"/api/session/{host.session_id}/whispers",
+                   json={"to_player_id": host.player_id, "message": "meet at the crypt"})
         c.get("/api/health")
     text = (tmp_path / "server.log").read_text()
     entries = [json.loads(line.split("chronoscroll.requests ", 1)[1])
@@ -488,13 +494,14 @@ def test_changing_requests_are_logged_without_secrets(database_url, tmp_path):
     assert [e["path"] for e in entries][:2] == ["/api/session/new", "/api/character/rolls"]
     assert all(e["method"] != "GET" for e in entries)
     assert host.join_code not in text and host.token not in text
-    rejected, accepted = [e for e in entries if e["path"] == "/api/session/join"]
+    rejected, accepted = [e for e in entries if e["path"] == "/api/session/join"][:2]
     assert rejected["status"] == 422 and rejected["body"].endswith("bytes]")
     assert accepted["body"]["join_code"] == "[redacted]" and accepted["status"] == 201
     turn = next(e for e in entries if e["path"] == "/api/action/submit_turn")
     assert turn["player_id"] == host.player_id and turn["status"] == 200
     assert turn["body"]["action_text"] == "I whisper a secret plan"
     assert "chronoscroll.llm " in text and '"input_tokens"' in text
+    assert "meet at the crypt" not in text  # whispers are redacted like chat
 
 
 def remove(by: Seat, target: Seat):

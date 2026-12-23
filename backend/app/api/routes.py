@@ -231,6 +231,20 @@ async def dm_monster(
     return await manager.dm_monster(player, body.enemy_id, body.action, body.target_id)
 
 
+@router.post("/session/{session_id}/whispers", status_code=201)
+async def send_whisper(
+    session_id: UUID, body: schemas.Whisper, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.send_whisper(player, str(body.to_player_id), body.message)
+
+
+@router.get("/session/{session_id}/whispers")
+async def whispers(session_id: UUID, player: Player, manager: Manager) -> list[dict]:
+    _same_session(player, session_id)
+    return await manager.whispers(player)
+
+
 @router.post("/session/{session_id}/chat", status_code=201)
 async def send_chat(
     session_id: UUID, body: schemas.ChatMessage, player: Player, manager: Manager
