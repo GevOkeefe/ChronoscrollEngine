@@ -1,9 +1,21 @@
 """Experience points and level advancement (D&D Beyond free rules, levels 1-5)."""
 
 from app.rules.character import Character, RuleError, SlotPool
-from app.rules.data import MAX_LEVEL, max_spell_level, spell_slots
+from app.rules.data import ABILITIES, MAX_LEVEL, max_spell_level, spell_slots
 from app.rules.origins import RACES
 from app.rules.spells import SPELLS
+
+# Ability Score Improvement (2014 Basic Rules): every class gets it at 4th level, and none
+# earlier, so within levels 1-5 it is this one. "+2 to one score or +1 to two; you can't
+# increase an ability score above 20."
+ASI_LEVEL = 4
+ASI_POINTS = 2
+ASI_MAX_SCORE = 20
+ABILITY_NAMES = {
+    "str": "Strength", "dex": "Dexterity", "con": "Constitution",
+    "int": "Intelligence", "wis": "Wisdom", "cha": "Charisma",
+}
+ASI_HINT = "Choose +2 to one ability or +1 to two (no score above 20)"
 
 # Total XP needed to reach each level.
 XP_THRESHOLDS = {1: 0, 2: 300, 3: 900, 4: 2700, 5: 6500}
@@ -35,6 +47,7 @@ def level_up_choices(character: Character) -> dict:
 
     return {
         "level": new,
+        "ability_points": _ability_points(character, new),
         "cantrips": gained(rules.cantrips, cantrips),
         "spells": gained(rules.prepared, levelled),
         "cantrip_options": cantrips,
@@ -42,8 +55,38 @@ def level_up_choices(character: Character) -> dict:
     }
 
 
-def level_up(character: Character, spells: list[str]) -> list[str]:
-    """Advance one level, taking the fixed hit point value for the class."""
+def _ability_points(character: Character, new_level: int) -> int:
+    """Points of Ability Score Improvement the next level brings (fewer only near 20)."""
+    if new_level != ASI_LEVEL:
+        return 0
+    room = sum(max(0, ASI_MAX_SCORE - score) for score in character.abilities.values())
+    return min(ASI_POINTS, room)
+
+
+def _check_increases(character: Character, points: int, abilities: dict[str, int]) -> None:
+    if not points:
+        if abilities:
+            raise RuleError("This level brings no Ability Score Improvement")
+        return
+    if (
+        not 1 <= len(abilities) <= 2
+        or any(a not in ABILITIES for a in abilities)
+        or any(value not in (1, 2) for value in abilities.values())
+        or (len(abilities) == 2 and set(abilities.values()) != {1})
+        or sum(abilities.values()) != points
+        or any(character.abilities[a] + v > ASI_MAX_SCORE for a, v in abilities.items())
+    ):
+        raise RuleError(ASI_HINT)
+
+
+def level_up(
+    character: Character, spells: list[str], abilities: dict[str, int] | None = None
+) -> list[str]:
+    """Advance one level, taking the fixed hit point value for the class.
+
+    At 4th level the player also raises one ability by 2 or two by 1. A higher
+    Constitution modifier raises the hit point maximum by 1 per level, retroactively.
+    """
     if not can_level_up(character):
         raise RuleError(f"{character.name} does not have the experience to level up")
     choices = level_up_choices(character)
@@ -58,6 +101,9 @@ def level_up(character: Character, spells: list[str]) -> list[str]:
         raise RuleError(
             f"Choose {choices['cantrips']} new cantrips and {choices['spells']} new spells"
         )
+
+    abilities = abilities or {}
+    _check_increases(character, choices["ability_points"], abilities)
 
     rules = character.rules
     subclass = character.subclass_rules
@@ -85,4 +131,23 @@ def level_up(character: Character, spells: list[str]) -> list[str]:
             *(s for s in subclass.spells
               if s not in character.spells and SPELLS[s].level <= highest),
         ]
-    return [f"{character.name} reaches level {character.level} and gains {gain} HP"]
+    raised = _raise_abilities(character, abilities)
+    gain += raised["hp"]
+    told = " and ".join(f"{ABILITY_NAMES[a]} to {character.abilities[a]}" for a in abilities)
+    line = f"{character.name} reaches level {character.level} and gains {gain} HP"
+    return [f"{line}, raising {told}" if told else line]
+
+
+def _raise_abilities(character: Character, abilities: dict[str, int]) -> dict[str, int]:
+    """Apply the increases; a better Constitution modifier adds 1 HP per level attained."""
+    before = character.modifier("con")
+    scores = dict(character.abilities)
+    for ability, amount in abilities.items():
+        scores[ability] += amount
+    character.abilities = scores
+    extra = (character.modifier("con") - before) * character.level
+    if extra:
+        character.max_hp += extra
+        if character.hp > 0:
+            character.hp += extra
+    return {"hp": extra}

@@ -125,8 +125,9 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 7: Rules
 
-- [ ] **Ability Score Improvement** at level 4 in `LevelUp.tsx` and
-      `rules/progression.py`. Check dndbeyond.com first (CLAUDE.md principle 5).
+- [x] **Ability Score Improvement** at level 4 in `LevelUp.tsx` and
+      `rules/progression.py`. Checked on dndbeyond.com (2014 Basic Rules): +2 to one or +1 to two,
+      max 20, retroactive Constitution hit points; no feats.
 
 ## Step 8: Pacing and polish
 

@@ -214,6 +214,39 @@ test("there are no whispers while the AI is the Dungeon Master", () => {
   expect(container.textContent).toBe("");
 });
 
+const atFour = (points: number) => ({
+  ...hero,
+  abilities: { str: 19, dex: 14, con: 15, int: 10, wis: 12, cha: 8 },
+  level_up: { level: points ? 4 : 3, ability_points: points, cantrips: 0, spells: 0, cantrip_options: [], spell_options: [] },
+}) as unknown as Character;
+
+test("level four asks for an ability score improvement and never above 20", async () => {
+  const calls = stubCalls();
+  render(<LevelUp character={atFour(2)} rules={{ spells: {} } as unknown as Rules} token="t" disabled={false} />);
+  const button = screen.getByRole("button", { name: "Level up" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true); // nothing chosen yet
+  const strength = screen.getByRole("option", { name: "Strength 19 → 20" }) as HTMLOptionElement;
+  expect(strength.disabled).toBe(true); // +2 would pass 20
+  await userEvent.selectOptions(screen.getByLabelText("Ability"), "dex");
+  await userEvent.click(button);
+  expect(calls).toEqual([["/api/character/level-up", "POST", { spells: [], abilities: { dex: 2 } }]]);
+});
+
+test("the improvement can be split over two abilities", async () => {
+  const calls = stubCalls();
+  render(<LevelUp character={atFour(2)} rules={{ spells: {} } as unknown as Rules} token="t" disabled={false} />);
+  await userEvent.click(screen.getByLabelText("+1 to two abilities"));
+  await userEvent.selectOptions(screen.getByLabelText("First ability"), "str");
+  await userEvent.selectOptions(screen.getByLabelText("Second ability"), "con");
+  await userEvent.click(screen.getByRole("button", { name: "Level up" }));
+  expect(calls).toEqual([["/api/character/level-up", "POST", { spells: [], abilities: { str: 1, con: 1 } }]]);
+});
+
+test("other levels show no ability score improvement", () => {
+  render(<LevelUp character={atFour(0)} rules={{ spells: {} } as unknown as Rules} token="t" disabled={false} />);
+  expect(screen.queryByText("Ability Score Improvement")).toBeNull();
+});
+
 test("the DM is told what is waiting", () => {
   expect(dmNoticesFor(dmTable).map((n) => n.id)).toEqual(["dm-reply", "dm-monster"]);
 });

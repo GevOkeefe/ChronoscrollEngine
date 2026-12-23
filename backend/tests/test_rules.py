@@ -558,10 +558,11 @@ def test_every_class_can_climb_to_level_five():
         character.xp = 6500
         while can_level_up(character):
             offer = level_up_choices(character)
+            raise_by = {"str": 2} if offer["ability_points"] else {}
             level_up(character, [
                 *offer["cantrip_options"][:offer["cantrips"]],
                 *offer["spell_options"][:offer["spells"]],
-            ])
+            ], raise_by)
         assert character.level == 5 and next_level_xp(5) is None
 
 
@@ -1188,3 +1189,61 @@ def test_a_rejected_change_takes_its_tags_back_too():
     with pytest.raises(RuleError):
         turn.atomically(half_done)
     assert turn.log == [] and turn.outcomes == []
+
+
+def _ready_for_four(**scores):
+    character = create_character(
+        character_id="c1", player_id="p1", name="Ada",
+        choices=Choices(**auto_choices("fighter", 3)), rolled=[12] * 6)
+    character.abilities = {**character.abilities, **scores}
+    character.xp = 2700
+    return character
+
+
+def test_level_four_brings_an_ability_score_improvement():
+    two = _ready_for_four(str=15)
+    assert level_up_choices(two)["ability_points"] == 2
+    told = level_up(two, [], {"str": 2})
+    assert two.abilities["str"] == 17 and "raising Strength to 17" in told[0]
+    split = _ready_for_four(str=15, dex=13)
+    level_up(split, [], {"str": 1, "dex": 1})
+    assert (split.abilities["str"], split.abilities["dex"]) == (16, 14)
+
+
+@pytest.mark.parametrize("choice", [
+    {}, {"str": 3}, {"str": 1}, {"str": 1, "dex": 1, "con": 1}, {"str": 2, "dex": 1},
+    {"luck": 2}, {"str": 1, "dex": 2},
+])
+def test_a_wrong_improvement_is_refused_and_changes_nothing(choice):
+    character = _ready_for_four(str=15)
+    before = (dict(character.abilities), character.level, character.max_hp)
+    with pytest.raises(RuleError, match="no score above 20"):
+        level_up(character, [], choice)
+    assert (character.abilities, character.level, character.max_hp) == before
+
+
+def test_no_score_goes_above_twenty():
+    character = _ready_for_four(str=19)
+    with pytest.raises(RuleError):
+        level_up(character, [], {"str": 2})
+    level_up(character, [], {"str": 1, "con": 1})
+    assert character.abilities["str"] == 20
+
+
+def test_a_better_constitution_raises_hit_points_for_every_level():
+    plain = _ready_for_four(con=15, str=14)
+    tougher = _ready_for_four(con=15, str=14)
+    level_up(plain, [], {"str": 2})
+    level_up(tougher, [], {"con": 1, "str": 1})  # 15 -> 16: modifier +2 -> +3
+    assert tougher.max_hp - plain.max_hp == 4  # +1 for each level attained, this one included
+    odd = _ready_for_four(con=14, str=14)
+    level_up(odd, [], {"con": 1, "str": 1})  # 14 -> 15: the modifier stays +2
+    assert odd.max_hp == plain.max_hp
+
+
+def test_other_levels_bring_no_improvement():
+    fighter = hero()
+    fighter.xp = 300
+    assert level_up_choices(fighter)["ability_points"] == 0
+    with pytest.raises(RuleError, match="no Ability Score Improvement"):
+        level_up(fighter, [], {"str": 2})

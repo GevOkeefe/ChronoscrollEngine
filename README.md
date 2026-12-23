@@ -374,7 +374,10 @@ Each monster's XP comes from the reference data. Some examples:
 
 When you have enough, a **Level up** panel appears (outside combat): pick any new spells.
 You gain the class's fixed hit points plus Constitution, a hit die, and that level's spell
-slots and features. Thresholds, rests and hit points follow the
+slots and features. At **level 4** every class gets an **Ability Score Improvement**: +2 to one
+ability or +1 to two, with no score above 20. If that raises your Constitution modifier, your
+maximum hit points go up by 1 for every level you have, as the 2014 rules say. Taking a feat
+instead is an optional rule and is not offered. Thresholds, rests and hit points follow the
 [D&D Beyond free rules](https://www.dndbeyond.com/sources/dnd/free-rules/rules-glossary).
 Splitting XP equally is this game's choice.
 
@@ -541,7 +544,7 @@ simplified (for example, rage is a permanent +2 to Strength attacks). Combat has
 initiative but no movement. Spells marked
 "story effect" spend a slot and are left to the DM's narration. The push and slow
 masteries are narrated only. Movement, concentration, reactions, bonus actions,
-multiclassing and ability score improvements are not modelled. A player has one active character per game; rejoining as a
+multiclassing and feats in place of ability score improvements are not modelled. A player has one active character per game; rejoining as a
 new player would give fresh dice rolls. One API instance only.
 
 Rules content mixes 2014-style races with 2024-style weapon mastery. It is loosely based

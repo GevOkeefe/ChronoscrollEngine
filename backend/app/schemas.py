@@ -63,6 +63,10 @@ class RestRespond(_Body):
 
 class LevelUp(_Body):
     spells: list[_text(40)] = Field(default_factory=list, max_length=10)
+    # Ability Score Improvement at 4th level: {"str": 2} or {"str": 1, "con": 1}.
+    abilities: dict[
+        Literal["str", "dex", "con", "int", "wis", "cha"], Annotated[int, Field(ge=1, le=2)]
+    ] = Field(default_factory=dict, max_length=2)
 
 
 class TakeLoot(_Body):

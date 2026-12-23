@@ -308,7 +308,7 @@ async def dismiss_companion(
 
 @router.post("/character/level-up")
 async def level_up(body: schemas.LevelUp, player: Player, manager: Manager) -> dict:
-    return await manager.level_up(player, body.spells)
+    return await manager.level_up(player, body.spells, dict(body.abilities))
 
 
 @router.post("/character/retire")

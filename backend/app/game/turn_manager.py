@@ -319,14 +319,16 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             self._hub.remove_player(player.session_id, target_id)
         return await self._publish_snapshot(player.session_id)
 
-    async def level_up(self, player: AuthPlayer, spells: list[str]) -> dict:
+    async def level_up(
+        self, player: AuthPlayer, spells: list[str], abilities: dict[str, int] | None = None
+    ) -> dict:
         """Advance the player's character a level once it has the experience."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
             if any(e.hp > 0 for e in state.encounter.enemies):
                 raise GameError("Finish the fight before levelling up", 409)
-            level_up(character, spells)
+            level_up(character, spells, abilities)
 
         return await self._mutate(player.session_id, change, owner=player.id)
 

@@ -10,6 +10,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
+from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.websockets import WebSocketDisconnect
 
@@ -1025,3 +1026,27 @@ def test_a_turn_keeps_one_tag_per_dice_line(client, fake):
     turn = host.state()["turns"][-1]
     assert len(turn["log_outcomes"]) == len(turn["log"]) >= 1
     assert turn["log_outcomes"][0] in ("passed", "failed")
+
+
+def test_the_level_up_endpoint_takes_an_ability_score_improvement(client, fake, database_url):
+    host = host_game(client)
+    url = "/api/character/level-up"
+    assert host.call("POST", url, json={"spells": [], "abilities": {"str": 3}}).status_code == 422
+    assert host.call("POST", url, json={"abilities": {"a": 1, "b": 1, "c": 1}}).status_code == 422
+
+    async def ready_for_four():  # three levels of experience, straight into the saved state
+        engine = create_async_engine(database_url)
+        async with engine.begin() as connection:
+            await connection.execute(sql_text(
+                "UPDATE characters SET level = 3, xp = 2700 WHERE id = :id"
+            ), {"id": host.character_id})
+        await engine.dispose()
+
+    asyncio.run(ready_for_four())
+    assert host.character()["level_up"]["ability_points"] == 2
+    refused = host.call("POST", url, json={"abilities": {"str": 1}})  # a rule, not a shape
+    assert refused.status_code == 422 and "+2 to one" in refused.json()["detail"]
+    done = host.call("POST", url, json={"abilities": {"str": 1, "con": 1}})
+    assert done.status_code == 200, done.text
+    sheet = host.character()
+    assert sheet["level"] == 4 and sheet["level_up"] is None

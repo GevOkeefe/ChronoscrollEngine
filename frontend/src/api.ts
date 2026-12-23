@@ -89,6 +89,8 @@ export interface Character {
   next_level_xp: number | null;
   level_up: {
     level: number;
+    /** Ability Score Improvement points this level brings (2 at level 4). */
+    ability_points?: number;
     cantrips: number;
     spells: number;
     cantrip_options: string[];
