@@ -3,7 +3,7 @@
 import hashlib
 import json
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -165,6 +165,23 @@ async def set_reply_length(
 ) -> dict:
     _same_session(player, session_id)
     return await manager.set_reply_length(player, body.reply_length)
+
+
+@router.patch("/session/{session_id}/journal")
+async def set_journal(
+    session_id: UUID, body: schemas.JournalSwitch, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_journal(player, body.on)
+
+
+@router.delete("/session/{session_id}/journal/{kind}")
+async def remove_journal_entry(
+    session_id: UUID, kind: Literal["summary", "people", "places", "quests"],
+    player: Player, manager: Manager, name: Annotated[str, Query(max_length=80)] = "",
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.remove_journal_entry(player, kind, name)
 
 
 @router.delete("/session/{session_id}/players/{player_id}")

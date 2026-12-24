@@ -30,6 +30,7 @@ from app.game.engine import (
     Encounter, GameState, Intent, TurnContext,
 )
 from app.game.human_dm import HumanDmMixin
+from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.party_events import PartyEventsMixin
 from app.game.session_actor import Hub, SessionCoordinator
@@ -58,7 +59,7 @@ def _new_join_code() -> str:
 Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 
-class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin):
+class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin):
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -93,6 +94,9 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin):
         self._publishing: dict[str, asyncio.Lock] = {}
         # The model call of the turn in progress, so the host can stop it.
         self._model_calls: dict[str, asyncio.Task] = {}
+        # Journal updates running in the background, and (failures in a row, last turn).
+        self._journals: dict[str, asyncio.Task] = {}
+        self._journal_failures: dict[str, tuple[int, int]] = {}
         self._sessions = sessions
         self._registry = registry
         self._hub = hub
@@ -519,6 +523,7 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin):
         context = None if human else DMContext(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
+            journal=session.journal if session.journal_on else {},
             history=[
                 HistoryEntry(
                     names.get(t.character_id, "Dungeon Master"), t.action_text, t.narrative
@@ -574,6 +579,8 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin):
             await self._publish_snapshot(session.id)
         finally:
             self._hub.turn_finished(session.id)
+        if context:
+            self._keep_journal(session.id, row.sequence)
         return row
 
     async def _ask_model(

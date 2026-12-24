@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  accountStore, activeTurnId, api, downloadText, seatStore, useRequest, type Joined, type Rules, type Seat,
+  activeTurnId, api, seatStore, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
-import { ReaderSettings } from "./reader";
 import { useEarlierTurns } from "./useEarlierTurns";
 import { Whispers } from "./components/Whispers";
 import {
-  TurnAlertToggle, turnAlertPreference, useNudgeAlert, useTurnAlert,
+  turnAlertPreference, useNudgeAlert, useTurnAlert,
 } from "./useTurnAlert";
-import { ReplyLengthPicker } from "./components/ReplyLengthPicker";
-import { TokenMeter } from "./components/TokenMeter";
+import { Journal } from "./components/Journal";
+import { Settings } from "./components/Settings";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -24,7 +23,7 @@ import { DmPanel } from "./components/DmPanel";
 import { Notifications, dmNoticesFor, noticesFor } from "./components/Notifications";
 import { Reference, type Lookup } from "./components/Reference";
 import {
-  DiceRoller, DmPicker, Encounter, ModelPicker, Party, RestPanel,
+  DiceRoller, Encounter, Party, RestPanel,
 } from "./components/Sidebar";
 import { useGameSocket } from "./useGameSocket";
 
@@ -80,6 +79,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   const [rules, setRules] = useState<Rules | null>(null);
   const { busy, error, run } = useRequest();
   const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const closeLookup = useCallback(() => setLookup(null), []);
   const [makingCharacter, setMakingCharacter] = useState(false);
   // Narrow screens show one column at a time.
@@ -213,62 +213,15 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             {copied === "link" ? "Copied" : "Invite link"}
           </button>
         )}
-        {isHost && (
-          <button
-            className="quiet"
-            disabled={busy || offline}
-            onClick={async () => {
-              if (!(await confirm(
-                "Make a new join code? The old one stops working. Players already in stay.",
-                "New code",
-              ))) return;
-              run(() => api(`/session/${snapshot.session.id}/join-code`, {
-                token: seat.token, method: "POST",
-              }));
-            }}
-          >
-            New code
-          </button>
-        )}
-        <DmPicker snapshot={snapshot} token={seat.token} isHost={isHost} />
-        {!dmId && <ModelPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
-        {!dmId && <ReplyLengthPicker snapshot={snapshot} token={seat.token} isHost={isHost} />}
-        {isHost && <TokenMeter snapshot={snapshot} />}
         <span className={`status ${game.status}`} role="status">
           {offline ? "Reconnecting…" : "Connected"}
         </span>
-        <ReaderSettings />
-        <TurnAlertToggle
-          enabled={alerts}
-          onChange={(on) => { turnAlertPreference.write(on); setAlerts(on); }}
-        />
         <button className="quiet" onClick={() => setLookup({ section: "rules" })}>
           Rulebook
         </button>
-        <button
-          className="quiet"
-          disabled={busy}
-          title="The whole story with its dice, as a Markdown file. No chat or whispers."
-          onClick={() => run(async () => {
-            const story = await api<{ filename: string; markdown: string }>(
-              `/session/${snapshot.session.id}/export`, { token: seat.token },
-            );
-            downloadText(story.filename, story.markdown);
-          })}
-        >
-          Export story
+        <button className="quiet" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+          Settings
         </button>
-        {me && !me.linked && accountStore.read() && (
-          <button
-            className="quiet"
-            disabled={busy || offline}
-            onClick={() => run(() => api("/account/claim", {
-              token: seat.token, method: "POST",
-            }))}
-          >
-            Save to my account
-          </button>
-        )}
         <button
           className="quiet"
           onClick={async () => {
@@ -280,6 +233,14 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         </button>
       </header>
       {lookup && <Reference start={lookup} onClose={closeLookup} />}
+      {settingsOpen && (
+        <Settings
+          snapshot={snapshot} token={seat.token} playerId={seat.playerId} disabled={offline}
+          alerts={alerts}
+          onAlerts={(on) => { turnAlertPreference.write(on); setAlerts(on); }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       {dialog}
       {error && <p className="error" role="alert">{error}</p>}
       {(mine || isDm) && (
@@ -340,6 +301,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             />
             <Whispers snapshot={snapshot} whispers={game.whispers} token={seat.token}
               playerId={seat.playerId} disabled={offline} />
+            <Journal snapshot={snapshot} token={seat.token} isHost={isHost} disabled={offline} />
           </aside>
         </div>
       ) : !mine ? (
@@ -454,6 +416,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                 disabled={offline || Boolean(game.activeTurn)}
               />
             </Fold>
+            <Journal snapshot={snapshot} token={seat.token} isHost={isHost} disabled={offline} />
             <DiceRoller token={seat.token} sessionId={seat.sessionId} />
           </aside>
         </div>

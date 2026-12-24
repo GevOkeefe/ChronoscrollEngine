@@ -155,7 +155,7 @@ log above each reply.
 - **Party chat** is between players. The AI Dungeon Master never sees it (a human DM, who
   holds a seat, does). It works while the DM is thinking, and message text is left out of the server log. Messages are saved
   with the game; the latest 100 are shown. Each player can send 15 in 20 seconds.
-- **New code** (host) replaces the join code. The old one stops admitting people, and
+- **New code** (host, under **Settings**) replaces the join code. The old one stops admitting people, and
   players already in the game stay.
 - **Drop** beside an item throws it away for good, after you confirm. Your character
   must be conscious.
@@ -331,24 +331,27 @@ this game's Dexterity value for them.
   hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
   needs advantage, or a conscious ally and no disadvantage.
 - A fight the DM starts rolls initiative before anyone attacks.
-- **Token meter (host):** the header shows what the DM model has used in this game (input and
+- **Settings:** the header button opens one window for the Dungeon Master (who, model, reply length,
+  journal, token use; only the host can change these), this browser (theme, text, turn alerts) and
+  the game (export, new join code, saving to an account).
+- **Token meter (host):** **Settings** shows what the DM model has used in this game (input and
   output tokens, the share read from the prompt cache, and the last turn). It counts the narration,
   tool rounds, the story ledger and the helper call that adds missing creatures. Providers that
   do not report usage show nothing.
-- **Export story:** the header button saves the whole game as a Markdown file: every action,
+- **Export story:** the button in **Settings** saves the whole game as a Markdown file: every action,
   the narration and its dice lines, in order. Party chat, whispers and notices are left out.
 - **Earlier turns:** a game sends its last 50 turns. **Load earlier turns** at the top of the
   story fetches 50 more each time, without moving your place in the text.
-- **Reading:** the header's **Reading** menu sets theme (dark or light), story text size and
+- **Reading:** **Settings** also sets the theme (dark or light), story text size and
   text width. It is saved in this browser only. On touch screens and narrow windows, buttons and
   fields are at least 2.75 rem tall.
 - **Nudge:** in a fight, the combat strip offers **Nudge <name>** while it is another player's
   turn. Only that player is told (a notice, and a browser notification if their turn alerts are
   on). Each player can nudge once every 30 seconds.
-- **Turn alerts:** the header switch "Turn alerts" asks the browser for permission once, then
+- **Turn alerts:** the switch in **Settings** asks the browser for permission once, then
   shows a notification when the turn passes to you while the tab is in the background.
 - **Dice:** each free roll in the Dice panel has a **Share** button that posts it to the party
-  chat. It never reaches the DM or the story.
+  chat. It is not part of the story, and the AI DM never sees it.
 - A fight exists only once the engine has the creatures. If you go for a fight in your own
   words and the DM describes creatures ("two goblins leap out") without adding them, the server
   asks the model once more to register exactly those, and the turn says so in a notice. Creatures
@@ -438,6 +441,24 @@ Join codes in request bodies are redacted, and tokens (sent in headers) are neve
 logged. Request bodies include what players typed; set `LOG_REQUEST_BODIES=false` in
 `.env` to leave bodies out.
 
+## The journal
+
+The AI is sent only the last few turns, so on its own it would forget the innkeeper from an hour
+ago. The **Journal** in the Party column is its memory: a short summary and the people, places and
+quests met so far (up to six of each). Everyone can read it.
+
+- **When:** the AI model updates it in the background after every five turns; nobody waits for it.
+  An older game catches up over its next few turns. If the model fails, nothing is lost and it is
+  asked again later.
+- **Corrections:** the host can **Remove** an entry that is wrong, and it does not come back under
+  that name. Nobody can write in the journal, so it cannot be used to invent facts, and the check on
+  things a player only claims to see does not trust it.
+- **Cost:** up to about 400 more tokens in each DM prompt, and one more model call every five turns.
+  Both are in the token meter. The host can switch it off in **Settings**; it is then kept but not sent or updated.
+- **Not used** while a person is Dungeon Master or with the offline scripted DM. Party chat and
+  whispers never reach it.
+- A small model may remember badly: check the journal now and then.
+
 ## Prompt size
 
 To save tokens and fit small local models, the DM is sent: the last two sentences of each
@@ -458,7 +479,7 @@ default; the prompt asks for three short paragraphs, about 250). A reply stopped
 longer than 6000 characters, is trimmed back to its last full sentence and flagged "The narration
 was cut short". Models that think at length before answering may need a higher value (up to 16000).
 
-The host can change this per game with **Replies** in the header (AI DM only): **Short** halves
+The host can change this per game with **Replies** in **Settings** (AI DM only): **Short** halves
 the cap and asks for one or two short paragraphs, **Normal** is the default, **Long** raises the
 cap by 60 % and allows up to five. It applies from the next turn. The extra wording goes in the
 request, never the system prompt, so prompt caching keeps working. Small local models may not
@@ -495,7 +516,7 @@ interrupted rest restores nothing. Surprised sleepers roll initiative with disad
 
 ## Choosing the Dungeon Master model
 
-The host picks a model from the **DM model** menu at any time; it applies from the next turn.
+The host picks a model from the **DM model** menu in **Settings** at any time; it applies from the next turn.
 
 | Provider | Setup |
 |---|---|

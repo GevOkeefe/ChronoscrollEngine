@@ -118,9 +118,15 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 6: Campaign memory
 
-- [ ] **Rolling Journal** written by the server (summary, NPCs, quests, places), refreshed
-      every N turns, sent with each DM prompt, shown to players. `game/dm.py`,
-      `repository.py`, new migration and model.
+- [x] **Rolling Journal** (summary, people, places, quests), updated in the background every five
+      turns, sent with each DM prompt, shown to players; the host can remove entries or switch it
+      off (migration 0017, `journal.py`, `journal_keeper.py`). Measured: prompts 3044 / 3123
+      tokens without one, 3427 with a full one.
+      Tried with `google/gemma-4-e4b` in LM Studio (8,192-token context): names, places and the
+      quest were right, a chest of gold only the player claimed stayed out, 6-7 s per update, and
+      the largest catch-up request used 3,856 tokens. Asked ten turns later who had first asked for
+      help, the DM named her in 2 of 3 tries with the journal and in 0 of 3 without it, when it
+      invented someone else. A small sample of one story.
 - [x] **Story export** (Markdown or text). Header **Export story**: actions, narration and dice
       lines as Markdown, escaped; no chat or whispers.
 

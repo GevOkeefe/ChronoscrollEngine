@@ -33,12 +33,14 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
 backend/app/
   main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
   models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-00XX migrations
-  game/                 turn_manager (orchestration; mixes in characters, human_dm and
-                        party_events), common
+  game/                 turn_manager (orchestration; mixes in characters, human_dm,
+                        party_events and journal_keeper), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
-                        loot, ledger, referee, prose, repository (rows <-> state), session_actor
+                        loot, ledger, referee, prose, story (recent turns for the prompt), journal
+                        (what the DM remembers) and its background journal_keeper,
+                        repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, equipment, items,
                         monsters, progression, presets, resources, sheet, reference, catalog, srd

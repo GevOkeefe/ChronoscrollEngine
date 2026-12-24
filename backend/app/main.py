@@ -89,6 +89,7 @@ def create_app(
         try:
             yield
         finally:
+            await app.state.manager.stop_journals()
             await app.state.registry.aclose()
             await engine.dispose()
 

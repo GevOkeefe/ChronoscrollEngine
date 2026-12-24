@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
+import { Modal } from "./Modal";
 
 interface Pending {
   message: string;
@@ -11,49 +12,16 @@ function ConfirmDialog({ pending, onAnswer }: {
   pending: Pending;
   onAnswer: (ok: boolean) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    // Hand focus back to whatever had it, so keyboard users keep their place.
-    const before = document.activeElement as HTMLElement | null;
-    cancel.current?.focus(); // the safe answer is the one under the cursor
-    return () => before?.focus?.();
-  }, []);
-
-  const onKey = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onAnswer(false);
-    } else if (event.key === "Tab") {
-      // Keep Tab inside the dialog.
-      const buttons = Array.from(box.current?.querySelectorAll("button") ?? []);
-      const first = buttons[0];
-      const last = buttons[buttons.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    }
-  };
-
   return (
-    <div className="modal-backdrop" onClick={() => onAnswer(false)}>
-      <div
-        ref={box} className="panel modal" role="alertdialog" aria-modal="true"
-        aria-label="Please confirm" aria-describedby="confirm-message"
-        onKeyDown={onKey} onClick={(e) => e.stopPropagation()}
-      >
-        <p id="confirm-message">{pending.message}</p>
-        <div className="row">
-          <button ref={cancel} className="quiet" onClick={() => onAnswer(false)}>Cancel</button>
-          <button onClick={() => onAnswer(true)}>{pending.confirmLabel}</button>
-        </div>
+    <Modal label="Please confirm" role="alertdialog" describedBy="confirm-message"
+      onClose={() => onAnswer(false)}>
+      <p id="confirm-message">{pending.message}</p>
+      <div className="row">
+        {/* First, so the safe answer is the one that has the focus. */}
+        <button className="quiet" onClick={() => onAnswer(false)}>Cancel</button>
+        <button onClick={() => onAnswer(true)}>{pending.confirmLabel}</button>
       </div>
-    </div>
+    </Modal>
   );
 }
 

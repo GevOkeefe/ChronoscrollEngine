@@ -153,12 +153,19 @@ export interface RestProposal {
   plans: Record<string, { activity: string; hit_dice: number; ready: boolean }>;
 }
 
+export type JournalKind = "people" | "places" | "quests";
+
+/** What the story established, kept by the server and read by the AI Dungeon Master. */
+export type Journal = { summary: string }
+  & Record<JournalKind, { name: string; note: string; done: boolean }[]>;
+
 export interface Snapshot {
   version: number;
   session: {
     id: string; title: string; join_code: string; provider_id: string; model_id: string;
     dm_player_id?: string | null;
     reply_length?: "short" | "normal" | "long";
+    journal_on?: boolean;
   };
   players: Player[];
   characters: Character[];
@@ -181,6 +188,7 @@ export interface Snapshot {
   turns: Turn[];
   /** What the model has used in this game so far. */
   usage?: { input: number; output: number; cached: number; turns: number };
+  journal?: Journal;
   companions?: Companion[];
   chat?: ChatMessage[];
 }

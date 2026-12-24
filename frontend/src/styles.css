@@ -268,6 +268,11 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .dm { border-color: var(--accent); }
 .dm label, .dm textarea, .dm button { margin-bottom: 0.35rem; }
 .dm select, .dm input:not([type="checkbox"]) { width: 100%; }
+.journal h3 { margin: 0.5rem 0 0.2rem; }
+.journal ul { list-style: none; margin: 0; padding: 0; }
+.journal li { display: flex; gap: 0.5rem; align-items: baseline; justify-content: space-between; padding: 0.15rem 0; }
+.journal li span { min-width: 0; overflow-wrap: anywhere; }
+.journal details button { flex: none; padding: 0.1rem 0.5rem; font-size: 0.8rem; }
 .dm label.check { flex-direction: row; align-items: center; gap: 0.4rem; }
 .dm-enemies { list-style: none; padding: 0; margin: 0 0 0.5rem; }
 .dm .hp-edit { display: inline-flex; gap: 0.25rem; align-items: center; }
@@ -283,8 +288,18 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 
 /* --- confirm dialog ---------------------------------------------------- */
 .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.7); display: grid; place-items: center; padding: 1rem; }
-.modal { max-width: 26rem; border-color: var(--accent); }
-.modal .row { justify-content: flex-end; }
+.modal { max-width: 26rem; max-height: 100%; overflow-y: auto; border-color: var(--accent); }
+.settings { width: min(38rem, 100%); max-width: none; }
+.settings-bar { display: flex; align-items: center; justify-content: space-between; }
+.settings-bar h2 { margin: 0; }
+.settings section { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.8rem; }
+.settings h3 { margin: 0; }
+.settings .model { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
+.settings .model label { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.settings .model select { width: 100%; max-width: none; }
+.settings .reader { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; }
+.settings label.check { flex-direction: row; align-items: center; gap: 0.5rem; color: var(--ink); }
+.modal[role="alertdialog"] .row { justify-content: flex-end; }
 
 /* --- rulebook ---------------------------------------------------------- */
 .reference { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.75); display: flex; justify-content: center; padding: 2vh 1rem; }
@@ -332,9 +347,6 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
   summary { padding-block: 0.7rem; } /* flex would drop the arrow */
 }
 
-.reader summary { cursor: pointer; }
-.reader .reader-menu { position: absolute; right: 0.5rem; z-index: 6; display: grid; gap: 0.4rem; padding: 0.7rem; background: var(--panel); border: 1px solid var(--accent-deep); border-radius: 10px; box-shadow: 0 6px 18px #0007; min-width: 14rem; }
-.reader { position: relative; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

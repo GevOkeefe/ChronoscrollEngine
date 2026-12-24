@@ -43,6 +43,10 @@ class ReplyLengthSelection(_Body):
     reply_length: Literal["short", "normal", "long"]
 
 
+class JournalSwitch(_Body):
+    on: bool
+
+
 class CharacterCreate(Choices):
     """Rejects unknown fields, so ability scores cannot be sent at all."""
 

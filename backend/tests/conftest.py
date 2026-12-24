@@ -89,11 +89,23 @@ class FakeProvider:
         self.results: list = []
         self.ledger: list | Exception = []  # entries the bookkeeping question returns
         self.ledger_questions: list[str] = []
+        # The journal's answer: a dict, an exception, or a list of them used in turn.
+        self.journal: dict | Exception | list = {
+            "summary": "", "people": [], "places": [], "quests": []}
+        self.journal_questions: list[str] = []
+        self.journal_delay = 0.0
 
     async def list_models(self):
         return [ModelInfo("one", "One"), ModelInfo("two", "Two")]
 
     async def read_json(self, model, system, turns, schema):
+        if "summary" in schema["properties"]:
+            self.journal_questions.append(turns[-1][1])
+            await asyncio.sleep(self.journal_delay)
+            answer = self.journal.pop(0) if isinstance(self.journal, list) else self.journal
+            if isinstance(answer, Exception):
+                raise answer
+            return JsonReply(answer, 700, 90)
         self.ledger_questions.append(turns[-1][1])
         if isinstance(self.ledger, Exception):
             raise self.ledger

@@ -11,6 +11,7 @@ from app.game import combat
 from app.game.engine import (
     Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
+from app.game.journal import Journal
 from app.game.loot import search_blocker
 from app.models import (
     CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
@@ -335,6 +336,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             "model_id": session.model_id,
             "dm_player_id": session.dm_player_id,
             "reply_length": session.reply_length,
+            "journal_on": session.journal_on,
         },
         "players": [
             {"id": p.id, "display_name": p.display_name, "is_host": p.is_host,
@@ -358,6 +360,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "companions": [companion_view(c) for c in state.companions],
         "chat": await recent_chat(db, session_id),
         "usage": await token_usage(db, session_id),
+        "journal": Journal.model_validate(session.journal).view(),
     }
 
 

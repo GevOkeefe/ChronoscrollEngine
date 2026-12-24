@@ -42,6 +42,9 @@ CREATE TABLE sessions (                         -- "Session"
   provider_id  varchar(40)  NOT NULL,           -- current DM model, switchable
   model_id     varchar(200) NOT NULL,
   reply_length varchar(10)  NOT NULL DEFAULT 'normal', -- short | normal | long (host)
+  journal      jsonb        NOT NULL DEFAULT '{}',     -- summary, people, places, quests
+  journal_through integer   NOT NULL DEFAULT 0,        -- last turn the journal covers
+  journal_on   boolean      NOT NULL DEFAULT true,     -- the host's switch
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
   created_at   timestamptz  NOT NULL DEFAULT now()
@@ -434,6 +437,12 @@ queue and never part of a DM prompt. A row with `to_player_id` set (migration 00
 whisper between a human DM and one player: it is left out of the shared snapshot, sent with
 `Hub.publish_to` as a `whisper` event to those two seats only, and read back with
 `GET /session/{id}/whispers`.
+
+The campaign journal (migration 0017) is the model's long-term memory. After every five
+turns `journal_keeper` starts a background task, outside the session queue, that asks the
+model for updates; the server merges them by name into the row as it then stands, without
+bumping `version`, so neither a turn in progress nor the host's removals are lost. The
+prompt carries at most 1,600 characters of it, for player actions only.
 
 A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
 commit with an empty narrative until answered, the DM's tools reuse `execute_tool`

@@ -46,7 +46,7 @@ const choices = {
 
 const titles = { theme: "Theme", size: "Text size", width: "Text width" } as const;
 
-/** A small menu for the way the story is shown; kept in this browser only. */
+/** How the story is shown; kept in this browser only. */
 export function ReaderSettings() {
   const [reader, setReader] = useState(readerStore.read);
   useEffect(() => {
@@ -54,18 +54,15 @@ export function ReaderSettings() {
     readerStore.write(reader);
   }, [reader]);
   return (
-    <details className="reader">
-      <summary>Reading</summary>
-      <div className="reader-menu">
-        {(Object.keys(choices) as (keyof Reader)[]).map((key) => (
-          <label key={key}>
-            {titles[key]}
-            <select value={reader[key]} onChange={(e) => setReader({ ...reader, [key]: e.target.value })}>
-              {choices[key].map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select>
-          </label>
-        ))}
-      </div>
-    </details>
+    <div className="reader">
+      {(Object.keys(choices) as (keyof Reader)[]).map((key) => (
+        <label key={key}>
+          {titles[key]}
+          <select value={reader[key]} onChange={(e) => setReader({ ...reader, [key]: e.target.value })}>
+            {choices[key].map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+      ))}
+    </div>
   );
 }

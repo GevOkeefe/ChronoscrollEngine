@@ -4,8 +4,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
-    BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, MetaData,
-    String, Text, UniqueConstraint, Uuid, func, text,
+    BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, MetaData,
+    String, Text, UniqueConstraint, Uuid, func, text, true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -53,6 +53,12 @@ class SessionRow(Base):
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)
     companions: Mapped[list] = mapped_column(JSONB, default=list)
+    # The campaign journal (game/journal.py), the last turn it covers, and the host's switch.
+    journal: Mapped[dict] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb"), default=dict
+    )
+    journal_through: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
+    journal_on: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
     # The player running the game in the AI's place, or None while the AI does.
     dm_player_id: Mapped[str | None] = mapped_column(
         Uuid(as_uuid=False), nullable=True

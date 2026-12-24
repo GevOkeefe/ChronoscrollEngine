@@ -9,6 +9,7 @@ import json
 
 from app.game.dm import DMContext, HistoryEntry, _state_json, prompt_for
 from app.game.engine import GameState, TurnContext
+from app.game.journal import Entry, Journal
 from tests.conftest import FakeProvider, ScriptedRng
 from tests.test_rules import hero
 
@@ -33,19 +34,26 @@ def party(size: int = 4) -> dict:
     return members
 
 
-def context(fight: bool, history_turns: int = 8) -> DMContext:
+def full_journal() -> dict:
+    entries = [Entry(name=f"Someone Notable {n}", note="b" * 78) for n in range(6)]
+    return Journal(
+        summary="c" * 500, people=entries, places=entries, quests=entries).model_dump()
+
+
+def context(fight: bool, history_turns: int = 8, journal: dict | None = None) -> DMContext:
     turn = TurnContext(GameState(characters=party()), "c1", ScriptedRng())
     if fight:
         turn.spawn_group("goblin", None, 3)
     turn.record("Ada attacks Goblin 1: 14 vs AC 15, miss")
     return DMContext(
         provider=FakeProvider(), model="one", turn=turn, title="The Sunken Vault",
+        journal=journal or {},
         history=[HistoryEntry("Brenna", ACTION, REPLY)] * history_turns,
     )
 
 
-def sizes(fight: bool) -> dict:
-    system, user, tools = prompt_for(context(fight), ACTION)
+def sizes(fight: bool, journal: dict | None = None) -> dict:
+    system, user, tools = prompt_for(context(fight, journal=journal), ACTION)
     schemas = sum(len(t.name) + len(t.description) + len(json.dumps(t.schema)) for t in tools)
     total = len(system) + len(user) + schemas
     state = len(_state_json(context(fight).turn))
@@ -55,10 +63,13 @@ def sizes(fight: bool) -> dict:
 
 def test_prompt_sizes_are_within_budget(capsys):
     quiet, fighting = sizes(fight=False), sizes(fight=True)
+    remembering = sizes(fight=False, journal=full_journal())
     with capsys.disabled():
         print(f"\nprompt size, exploring: {quiet}")
         print(f"prompt size, fighting:  {fighting}")
+        print(f"prompt size, full journal: {remembering}")
     # Ceilings in approximate tokens; see docs/TODO.md for the measured history.
     # Measured 2026-12-17: before the history/hint trimming 3223 and 3360; after 2970 and 3050.
     assert quiet["approx_tokens"] <= 3100
     assert fighting["approx_tokens"] <= 3200
+    assert 200 < remembering["approx_tokens"] - quiet["approx_tokens"] <= 450
