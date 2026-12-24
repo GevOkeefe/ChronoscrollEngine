@@ -121,7 +121,8 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] **Rolling Journal** written by the server (summary, NPCs, quests, places), refreshed
       every N turns, sent with each DM prompt, shown to players. `game/dm.py`,
       `repository.py`, new migration and model.
-- [ ] **Story export** (Markdown or text).
+- [x] **Story export** (Markdown or text). Header **Export story**: actions, narration and dice
+      lines as Markdown, escaped; no chat or whispers.
 
 ## Step 7: Rules
 
@@ -131,7 +132,9 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 8: Pacing and polish
 
-- [ ] Optional turn timer that auto-holds back; "nudge" the player whose turn it is.
+- [x] "Nudge" the player whose turn it is (combat strip; only that seat is told; once per 30 s).
+- [ ] Optional turn timer that auto-holds back. Needs a server-side timer outside the session
+      queue (or the host's browser calling skip); the host's manual **Skip** already exists.
 - [x] Browser notification for "your turn" (opt-in header switch, background tabs only; no sound).
 - [x] Share a free dice roll to the party chat.
 - [x] Larger touch targets on narrow screens and touch devices; reader settings (text size,

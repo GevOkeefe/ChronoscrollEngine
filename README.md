@@ -327,11 +327,16 @@ this game's Dexterity value for them.
   output tokens, the share read from the prompt cache, and the last turn). It counts the narration,
   tool rounds, the story ledger and the helper call that adds missing creatures. Providers that
   do not report usage show nothing.
+- **Export story:** the header button saves the whole game as a Markdown file: every action,
+  the narration and its dice lines, in order. Party chat, whispers and notices are left out.
 - **Earlier turns:** a game sends its last 50 turns. **Load earlier turns** at the top of the
   story fetches 50 more each time, without moving your place in the text.
 - **Reading:** the header's **Reading** menu sets theme (dark or light), story text size and
   text width. It is saved in this browser only. On touch screens and narrow windows, buttons and
   fields are at least 2.75 rem tall.
+- **Nudge:** in a fight, the combat strip offers **Nudge <name>** while it is another player's
+  turn. Only that player is told (a notice, and a browser notification if their turn alerts are
+  on). Each player can nudge once every 30 seconds.
 - **Turn alerts:** the header switch "Turn alerts" asks the browser for permission once, then
   shows a notification when the turn passes to you while the tab is in the background.
 - **Dice:** each free roll in the Dice panel has a **Share** button that posts it to the party

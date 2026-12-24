@@ -1,5 +1,8 @@
 """Mapping between database rows, engine state and client snapshots."""
 
+import re
+from datetime import UTC, datetime
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -356,3 +359,44 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "chat": await recent_chat(db, session_id),
         "usage": await token_usage(db, session_id),
     }
+
+
+EXPORT_TURNS = 5000  # a safety cap for one file
+_MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]<>#|])")
+_UNNAMED = {"rest", "encounter", "skip"}  # told without a speaker, as the story shows them
+
+
+def _markdown_text(text: str) -> str:
+    """Player and model text, made inert: no formatting, links or HTML in a viewer."""
+    return _MARKDOWN_SPECIAL.sub(r"\\\1", text)
+
+
+async def story_markdown(db: AsyncSession, session: SessionRow) -> str:
+    """The whole story as Markdown: each action, its narration and its dice lines.
+
+    Only what every seat already sees in the story: no chat, whispers or notices.
+    """
+    names = await character_names(db, session.id)
+    rows = list(await db.scalars(
+        select(TurnRow).where(TurnRow.session_id == session.id)
+        .order_by(TurnRow.sequence).limit(EXPORT_TURNS + 1)
+    ))
+    parts = [
+        f"# {_markdown_text(session.title)}",
+        f"Exported {datetime.now(UTC):%Y-%m-%d}",
+    ]
+    for row in rows[:EXPORT_TURNS]:
+        unnamed = (row.intent or {}).get("type") in _UNNAMED
+        speaker = names.get(row.character_id or "", "Dungeon Master")
+        parts.append(f"## {row.sequence}." + ("" if unnamed else f" {_markdown_text(speaker)}"))
+        if row.action_text:
+            parts.append("\n".join(
+                f"> {_markdown_text(line)}" for line in row.action_text.splitlines() or [""]
+            ))
+        if row.narrative:
+            parts.append(_markdown_text(row.narrative))
+        if row.log:
+            parts.append("\n".join(f"- {_markdown_text(line)}" for line in row.log))
+    if len(rows) > EXPORT_TURNS:
+        parts.append(f"_The story continues: only the first {EXPORT_TURNS} turns fit in one file._")
+    return "\n\n".join(parts) + "\n"

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  accountStore, activeTurnId, api, seatStore, useRequest, type Joined, type Rules, type Seat,
+  accountStore, activeTurnId, api, downloadText, seatStore, useRequest, type Joined, type Rules, type Seat,
 } from "./api";
 import { ReaderSettings } from "./reader";
 import { useEarlierTurns } from "./useEarlierTurns";
 import { Whispers } from "./components/Whispers";
-import { TurnAlertToggle, turnAlertPreference, useTurnAlert } from "./useTurnAlert";
+import {
+  TurnAlertToggle, turnAlertPreference, useNudgeAlert, useTurnAlert,
+} from "./useTurnAlert";
 import { ReplyLengthPicker } from "./components/ReplyLengthPicker";
 import { TokenMeter } from "./components/TokenMeter";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
@@ -87,6 +89,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   const [alerts, setAlerts] = useState(turnAlertPreference.read);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const history = useEarlierTurns(seat, game.snapshot);
+  useNudgeAlert(game.nudge, alerts);
   const early = game.snapshot;
   useTurnAlert(
     early ? activeTurnId(early) : null,
@@ -149,7 +152,18 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
     />
   );
   const isDm = dmId === seat.playerId;
+  const turnOf = activeTurnId(snapshot);
+  const turnPlayer = snapshot.characters.find((c) => c.id === turnOf)?.player_id;
+  const nudgeTurn = mine && turnPlayer && turnPlayer !== seat.playerId && !offline
+    ? () => run(() => api(`/session/${snapshot.session.id}/combat/nudge`, {
+      token: seat.token, method: "POST",
+    }))
+    : undefined;
   const notices = [
+    ...(game.nudge && mine && turnOf === mine.id ? [{
+      id: "nudge", text: `${game.nudge.from} nudges you: the party is waiting.`,
+      panel: "Your action",
+    }] : []),
     ...(mine ? noticesFor(snapshot, mine.id) : []),
     ...(isDm ? dmNoticesFor(snapshot) : []),
   ];
@@ -230,6 +244,19 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         />
         <button className="quiet" onClick={() => setLookup({ section: "rules" })}>
           Rulebook
+        </button>
+        <button
+          className="quiet"
+          disabled={busy}
+          title="The whole story with its dice, as a Markdown file. No chat or whispers."
+          onClick={() => run(async () => {
+            const story = await api<{ filename: string; markdown: string }>(
+              `/session/${snapshot.session.id}/export`, { token: seat.token },
+            );
+            downloadText(story.filename, story.markdown);
+          })}
+        >
+          Export story
         </button>
         {me && !me.linked && accountStore.read() && (
           <button
@@ -371,7 +398,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                 The turn failed: {game.failure} Your action is still in the box: press Send to try again.
               </p>
             )}
-            <CombatStrip snapshot={snapshot} />
+            <CombatStrip snapshot={snapshot} onNudge={nudgeTurn} />
             <ActionBar
               seat={seat}
               rules={rules}

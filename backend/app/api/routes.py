@@ -143,6 +143,12 @@ async def set_model(
     return await manager.set_model(player, body.provider_id, body.model_id)
 
 
+@router.get("/session/{session_id}/export")
+async def export_story(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.export_story(player)
+
+
 @router.get("/session/{session_id}/turns")
 async def earlier_turns(
     session_id: UUID, player: Player, manager: Manager,
@@ -167,6 +173,12 @@ async def remove_player(
 ) -> dict:
     _same_session(player, session_id)
     return await manager.remove_player(player, str(player_id))
+
+
+@router.post("/session/{session_id}/combat/nudge")
+async def nudge(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.nudge(player)
 
 
 @router.post("/session/{session_id}/combat/skip")

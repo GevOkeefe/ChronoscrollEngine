@@ -10,6 +10,7 @@ row FOR UPDATE and refuses to write if its version moved.
 """
 
 import asyncio
+import re
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -46,6 +47,7 @@ CHAT_PER_WINDOW = 15  # messages per player
 CHAT_WINDOW_SECONDS = 20
 DICE_PER_WINDOW = 30  # free rolls per player
 DICE_WINDOW_SECONDS = 10
+NUDGE_COOLDOWN_SECONDS = 30  # one nudge per player this often
 LOOKUPS_PER_WINDOW = 10  # model lists per player; each one asks every provider
 LOOKUP_WINDOW_SECONDS = 30
 
@@ -84,6 +86,10 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
         self._lookup_limit = ProposalLimiter(
             0.001, max_per_window=LOOKUPS_PER_WINDOW, window=LOOKUP_WINDOW_SECONDS,
             complaint="You are asking for the model list too often",
+        )
+        self._nudge_limit = ProposalLimiter(
+            NUDGE_COOLDOWN_SECONDS, max_per_window=20, window=600,
+            complaint="You nudged a moment ago",
         )
         self._publishing: dict[str, asyncio.Lock] = {}
         # The model call of the turn in progress, so the host can stop it.
@@ -128,6 +134,14 @@ class GameTurnManager(PartyEventsMixin, HumanDmMixin):
             rows = await repository.turns_before(db, player.session_id, before, limit)
         return {"turns": [repository.turn_view(r) for r in rows],
                 "more": bool(rows) and rows[0].sequence > 1}
+
+    async def export_story(self, player: AuthPlayer) -> dict:
+        """The whole story as a Markdown file, for any seat to keep."""
+        async with self._sessions() as db:
+            session = await db.get_one(SessionRow, player.session_id)
+            markdown = await repository.story_markdown(db, session)
+        slug = re.sub(r"[^a-z0-9]+", "-", session.title.lower()).strip("-")[:60] or "story"
+        return {"filename": f"{slug}.md", "markdown": markdown}
 
     # --- lobby ------------------------------------------------------------
 

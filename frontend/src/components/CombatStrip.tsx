@@ -5,7 +5,11 @@ import { activeTurnId, type Snapshot } from "../api";
  * side column to see whose turn it is or how the enemies are doing. The Encounter panel
  * still holds the ways out of the fight.
  */
-export function CombatStrip({ snapshot }: { snapshot: Snapshot }) {
+export function CombatStrip({ snapshot, onNudge }: {
+  snapshot: Snapshot;
+  /** Given while another player's turn is up: reminds them, and only them. */
+  onNudge?: () => void;
+}) {
   const turnOf = activeTurnId(snapshot);
   if (!turnOf) return null;
 
@@ -23,6 +27,14 @@ export function CombatStrip({ snapshot }: { snapshot: Snapshot }) {
         <strong>Round {round ?? 1}</strong>
         {" · "}
         {nameOf(turnOf) ?? "…"}&rsquo;s turn
+        {onNudge && (
+          <>
+            {" "}
+            <button type="button" className="quiet" onClick={onNudge}>
+              Nudge {nameOf(turnOf)}
+            </button>
+          </>
+        )}
       </p>
       <ol className="turn-chips" aria-label="Turn order">
         {queue.map((entry) => (

@@ -1050,3 +1050,47 @@ def test_the_level_up_endpoint_takes_an_ability_score_improvement(client, fake, 
     assert done.status_code == 200, done.text
     sheet = host.character()
     assert sheet["level"] == 4 and sheet["level_up"] is None
+
+
+def test_the_whole_story_exports_as_markdown_without_chat(client, fake):
+    host = host_game(client)
+    fake.script = [damage(host.character_id), Step(text="Spikes rise from the floor.")]
+    host.act("I step <b>*carefully*</b> forward")
+    fake.script = [Step(text="The hall falls quiet.")]
+    host.act("I listen")
+    host.call("POST", f"/api/session/{host.session_id}/chat", json={"message": "party secret"})
+    exported = host.call("GET", f"/api/session/{host.session_id}/export")
+    assert exported.status_code == 200, exported.text
+    body = exported.json()
+    text = body["markdown"]
+    assert body["filename"] == "crypt.md" and text.startswith("# Crypt\n")
+    assert r"> I step \<b\>\*carefully\*\</b\> forward" in text  # inert in a viewer
+    assert "<b>" not in text
+    assert "- Trap: Ada fighter takes 3 damage" in text  # the dice line
+    assert text.index("Spikes rise") < text.index("I listen") < text.index("The hall falls quiet")
+    assert "party secret" not in text
+    other = host_game(client)
+    assert other.call("GET", f"/api/session/{host.session_id}/export").status_code == 403
+
+
+def test_a_nudge_reaches_only_the_player_whose_turn_it_is(client, fake):
+    url = lambda seat: f"/api/session/{seat.session_id}/combat/nudge"  # noqa: E731
+    quiet = host_game(client)
+    assert quiet.call("POST", url(quiet)).status_code == 409  # no fight, nobody's turn
+    host, guest, _ = start_fight(client, fake)
+    assert turn_of(host) == host.character_id
+    assert host.call("POST", url(host)).status_code == 409  # one's own turn
+    ws = f"/api/ws/session/{host.session_id}"
+    with client.websocket_connect(ws) as hosts, client.websocket_connect(ws) as guests:
+        hosts.send_json({"type": "auth", "token": host.token})
+        guests.send_json({"type": "auth", "token": guest.token})
+        receive_until(hosts, "presence")
+        receive_until(guests, "presence")
+        done = guest.call("POST", url(guest))
+        assert done.status_code == 200 and done.json() == {"nudged": "Ada fighter"}
+        nudge, _ = receive_until(hosts, "nudge")
+        assert nudge["from"] == "Guest"
+        assert guest.call("POST", url(guest)).status_code == 429  # once in a while
+        guest.call("POST", f"/api/session/{host.session_id}/chat", json={"message": "hi"})
+        _, seen = receive_until(guests, "chat")
+        assert "nudge" not in [m["type"] for m in seen]

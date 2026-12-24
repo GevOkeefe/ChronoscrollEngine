@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from "react";
-import { api, type ChatMessage, type Snapshot, type Whisper } from "./api";
+import { activeTurnId, api, type ChatMessage, type Snapshot, type Whisper } from "./api";
 
 export interface ActiveTurn {
   client_action_id: string;
@@ -15,6 +15,7 @@ export type ServerMessage =
   | { type: "turn_failed"; turn: ActiveTurn; error: string }
   | { type: "chat"; message: ChatMessage }
   | { type: "whisper"; message: Whisper }
+  | { type: "nudge"; from: string; character: string }
   | { type: "pong" };
 
 export type ConnectionStatus = "connecting" | "open" | "closed" | "unauthorized" | "removed";
@@ -27,6 +28,8 @@ export interface GameState {
   failure: string | null;
   /** Kept apart from the snapshot, which every seat receives. */
   whispers: Whisper[];
+  /** The last reminder that it is this seat's turn; count tells a new one from the last. */
+  nudge: { from: string; count: number } | null;
 }
 
 export const initialState: GameState = {
@@ -36,6 +39,7 @@ export const initialState: GameState = {
   activeTurn: null,
   failure: null,
   whispers: [],
+  nudge: null,
 };
 
 type Action =
@@ -51,6 +55,8 @@ function mergeChat<T extends { id: number }>(held: T[] = [], news: T[] = []): T[
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-SHOWN_MESSAGES);
 }
 
+const turnIn = (snapshot: Snapshot) => (snapshot.encounter ? activeTurnId(snapshot) : null);
+
 export function gameReducer(state: GameState, action: Action): GameState {
   switch (action.type) {
     case "status":
@@ -64,7 +70,12 @@ export function gameReducer(state: GameState, action: Action): GameState {
       if (state.snapshot && action.state.version < state.snapshot.version) return state;
       // A snapshot read just before a message was sent must not make it disappear.
       const chat = mergeChat(state.snapshot?.chat, action.state.chat);
-      return { ...state, status: "open", snapshot: { ...action.state, chat } };
+      // A nudge is about one turn; once the turn moves on it no longer applies.
+      const moved = state.snapshot && turnIn(state.snapshot) !== turnIn(action.state);
+      return {
+        ...state, status: "open", snapshot: { ...action.state, chat },
+        nudge: moved ? null : state.nudge,
+      };
     }
     case "chat":
       if (!state.snapshot) return state; // the coming snapshot will include it
@@ -77,6 +88,8 @@ export function gameReducer(state: GameState, action: Action): GameState {
       };
     case "whisper":
       return { ...state, whispers: mergeChat(state.whispers, [action.message]) };
+    case "nudge":
+      return { ...state, nudge: { from: action.from, count: (state.nudge?.count ?? 0) + 1 } };
     case "whispers":
       return { ...state, whispers: mergeChat(state.whispers, action.list) };
     case "presence":

@@ -37,6 +37,24 @@ class PartyEventsMixin:
         self._table_suggestions.record(player.session_id)
         return snapshot
 
+    async def nudge(self, player: AuthPlayer) -> dict:
+        """Remind the player whose turn it is in a fight. Only that seat is told."""
+        self._nudge_limit.check(player.id)
+        async with self._sessions() as db:
+            session = await db.get_one(SessionRow, player.session_id)
+            state = await repository.load_state(db, session)
+        active = state.encounter.active_id
+        character = state.characters.get(active) if active else None
+        if character is None:
+            raise GameError("It is not a player's turn", 409)
+        if character.player_id == player.id:
+            raise GameError("It is your own turn", 409)
+        self._nudge_limit.record(player.id)
+        self._hub.publish_to(session.id, {character.player_id}, {
+            "type": "nudge", "from": player.display_name, "character": character.name,
+        })
+        return {"nudged": character.name}
+
     async def skip_turn(self, player: AuthPlayer, character_id: str) -> dict:
         """The host moves combat past a player who is not answering."""
         self._require_host(player)

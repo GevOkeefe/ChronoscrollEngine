@@ -1,7 +1,7 @@
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { seatStore, type Character, type Rules, type Snapshot } from "../api";
+import { downloadText, seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog, lineOutcome } from "./Adventure";
 import { mergeTurns, useEarlierTurns } from "../useEarlierTurns";
 import { ReplyLengthPicker } from "./ReplyLengthPicker";
@@ -727,6 +727,29 @@ test("the combat strip is absent outside a fight", () => {
   expect(container.firstChild).toBeNull();
 });
 
+test("another player's turn can be nudged from the combat strip", async () => {
+  const boTurn = { ...fightOn, encounter: { ...fightOn.encounter, current: 3 } } as unknown as Snapshot;
+  const nudge = vi.fn();
+  const { rerender } = render(<CombatStrip snapshot={boTurn} />);
+  expect(screen.queryByRole("button", { name: /Nudge/ })).toBeNull();
+  rerender(<CombatStrip snapshot={boTurn} onNudge={nudge} />);
+  await userEvent.click(screen.getByRole("button", { name: "Nudge Bo" }));
+  expect(nudge).toHaveBeenCalledOnce();
+});
+
+test("a nudge is kept until the turn moves on", () => {
+  const turn = (current: number) =>
+    ({ ...fightOn, version: current, encounter: { ...fightOn.encounter, current } }) as unknown as Snapshot;
+  let state = gameReducer(initialState, { type: "snapshot", state: turn(0) });
+  state = gameReducer(state, { type: "nudge", from: "Bo", character: "Ada" });
+  state = gameReducer(state, { type: "nudge", from: "Bo", character: "Ada" });
+  expect(state.nudge).toEqual({ from: "Bo", count: 2 });
+  state = gameReducer(state, { type: "snapshot", state: { ...turn(0), version: 5 } as Snapshot });
+  expect(state.nudge).not.toBeNull(); // same turn: still waiting
+  state = gameReducer(state, { type: "snapshot", state: { ...turn(1), version: 6 } as Snapshot });
+  expect(state.nudge).toBeNull();
+});
+
 test("the party list shows health, conditions and whose turn it is", () => {
   const hurt = { ...friend, hp: 3, conditions: ["poisoned"], status: "dying" as const };
   const snapshot = {
@@ -892,6 +915,23 @@ test("dice lines take the server's tag, and old turns fall back to the wording",
   expect(lineOutcome({ log: [line], log_outcomes: ["failed"] }, 0)).toBe("failed"); // bad for us
   expect(lineOutcome({ log: [line, "x"], log_outcomes: ["", ""] }, 0)).toBe("");
   expect(lineOutcome({ log: [line] }, 0)).toBe("passed"); // an old turn: the wording guess
+});
+
+test("the story downloads as a named Markdown file", () => {
+  const create = vi.fn(() => "blob:story");
+  const revoke = vi.fn();
+  vi.stubGlobal("URL", { ...URL, createObjectURL: create, revokeObjectURL: revoke });
+  const clicked: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    clicked.push(this.download);
+  });
+  downloadText("crypt.md", "# Crypt\n");
+  expect(clicked).toEqual(["crypt.md"]);
+  expect(create).toHaveBeenCalledOnce();
+  expect(revoke).toHaveBeenCalledWith("blob:story");
+  expect(document.querySelector("a[download]")).toBeNull(); // the temporary link is gone
+  click.mockRestore();
+  vi.unstubAllGlobals();
 });
 
 // --- lobby and remembered games -----------------------------------------------------

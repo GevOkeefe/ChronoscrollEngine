@@ -24,6 +24,17 @@ export function useTurnAlert(turnId: string | null, mineId: string | undefined, 
   }, [turnId, previous, mineId, enabled]);
 }
 
+/** A nudge from another player also reaches a background tab, if turn alerts are on. */
+export function useNudgeAlert(nudge: { from: string; count: number } | null, enabled: boolean) {
+  const count = nudge?.count ?? 0;
+  const from = nudge?.from ?? "";
+  useEffect(() => {
+    if (count && enabled && supported() && Notification.permission === "granted" && document.hidden) {
+      new Notification("Your turn", { body: `${from} is waiting for you.`, tag: "chronoscroll-turn" });
+    }
+  }, [count, from, enabled]);
+}
+
 /** Opt-in switch; the browser asks for permission only when it is turned on. */
 export function TurnAlertToggle({ enabled, onChange }: {
   enabled: boolean;
