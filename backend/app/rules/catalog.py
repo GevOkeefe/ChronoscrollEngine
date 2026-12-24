@@ -13,6 +13,7 @@ from app.rules.equipment import MASTERIES, SHOP, STARTING_BUDGET_CP
 from app.rules.origins import (
     ALIGNMENTS, BACKGROUNDS, FEAT_ABILITIES, FEATS, LANGUAGES, RACES, SECRET_LANGUAGES,
 )
+from app.rules.presets import PRESETS
 from app.rules.reference import character_notes
 from app.rules.spells import SPELLS
 from app.rules.srd import key_for
@@ -38,6 +39,7 @@ def rules_catalog() -> dict:
             item.key for item in SHOP.values()
             if item.item_type == "weapon" and rules.is_proficient(item.properties)
         ]
+        classes[key]["preset"] = asdict(PRESETS[key])
         classes[key]["max_spell_level"] = [
             max_spell_level(rules.caster, level) for level in range(1, MAX_LEVEL + 1)
         ]

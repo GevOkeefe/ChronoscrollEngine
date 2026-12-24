@@ -100,6 +100,14 @@ form.panel { display: flex; flex-direction: column; gap: 0.7rem; }
 .account .row > label { flex: 1; min-width: 12rem; }
 .games li { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; padding: 0.4rem 0.6rem; margin-bottom: 0.35rem; background: #0004; border: 1px solid var(--line); border-radius: 8px; }
 .creator { width: min(56rem, 100% - 2rem); margin: 1.5rem auto; }
+.creator form { display: flex; flex-direction: column; gap: 0.7rem; }
+.creator h3:focus { outline: none; }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; margin: 0 0 0.8rem; }
+.steps li { flex: 1 1 8rem; }
+.steps button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; }
+.steps button[aria-current="step"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.step-buttons button:last-child { margin-left: auto; }
+.creator .preview { margin-top: 1rem; }
 .creator .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; }
 .picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.3rem; }
 .picker label, .roll-set { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
@@ -321,7 +329,7 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
   button, input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-height: 2.75rem; }
   input[type="checkbox"], input[type="radio"] { width: 1.3rem; height: 1.3rem; }
   .tabs button { min-height: 2.75rem; }
-  summary { min-height: 2.75rem; display: flex; align-items: center; }
+  summary { padding-block: 0.7rem; } /* flex would drop the arrow */
 }
 
 .reader summary { cursor: pointer; }

@@ -360,6 +360,14 @@ async def create_character(
     return await manager.create_character(player, body.name, choices)
 
 
+@router.post("/character/preview")
+async def preview_character(
+    body: schemas.CharacterCreate, player: Player, manager: Manager
+) -> dict:
+    choices = Choices(**body.model_dump(exclude={"name"}))
+    return await manager.preview_character(player, body.name, choices)
+
+
 @router.get("/character/{character_id}")
 async def get_character(character_id: UUID, player: Player, manager: Manager) -> dict:
     snapshot = await manager.snapshot(player.session_id, player.id)

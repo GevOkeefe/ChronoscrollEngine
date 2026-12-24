@@ -92,7 +92,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       and a seat the server rejects is dropped from the list), `?code=` prefill, and busy
       labels on Create and Join. The **Invite link** button shows only when the app was opened
       by a non-`localhost` address, because a link made from `localhost` is useless to friends.
-- [ ] **Creator as a stepper:** Identity, Abilities, Choices, Equipment, Review; live sheet
+- [x] **Creator as a stepper** (preview from the server on Review; `rules/presets.py`): Identity, Abilities, Choices, Equipment, Review; live sheet
       preview; "suggested for this class" preset; shop search and filter.
       `CharacterCreator.tsx`.
 

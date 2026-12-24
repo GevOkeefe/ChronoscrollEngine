@@ -284,6 +284,14 @@ the reply) on turns whose reply mentions something changing hands.
 
 ## Creating a character
 
+The creator has five steps: **Identity, Abilities, Choices, Equipment, Review**. Open them in
+any order; each shows what it still needs, and nothing is saved until **Enter the adventure**.
+
+- **Suggested for a …** fills the Abilities, Choices or Equipment step for your class, replacing
+  what was chosen there. The two most important abilities follow the "Quick Build" advice of the
+  2014 Basic Rules; the skills, spells and gear are this game's own picks.
+- **Review** shows the finished character sheet, worked out by the server, before you commit.
+
 Pick race and subrace, class and subclass (12 classes), level 1-5, background,
 alignment, skills, languages, weapon masteries and spells.
 

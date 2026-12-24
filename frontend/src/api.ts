@@ -251,6 +251,11 @@ export interface Rules {
     max_spell_level: number[];
     mastery_count: number;
     languages: string[];
+    /** Suggested picks, in order of preference. */
+    preset?: {
+      abilities: Ability[]; skills: string[]; masteries: string[];
+      cantrips: string[]; spells: string[]; gear: Record<string, number>;
+    };
   }>;
   subclasses: Record<string, {
     key: string; label: string; class_name: string; feature: string; skills: string[];

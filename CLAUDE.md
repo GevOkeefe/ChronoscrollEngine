@@ -18,8 +18,9 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
    resolved by the engine before the model is asked, so behaviour is the same with every model.
 2. **`GameTurnManager` (`game/turn_manager.py`) is the single point of truth** for every change to
    game state. Routes validate and authorize, then delegate to it; they do not mutate state.
-3. **No endpoint edits a character.** Abilities come from server rolls at creation; afterwards HP,
-   items and gold change only through turns, rests, the ledger and the human DM's toolbox.
+3. **No endpoint edits a character.** Ability scores come from server rolls at creation. Afterwards
+   scores, HP, items and gold change only through game actions the server resolves: turns, rests,
+   level-ups, class abilities, loot, dropping an item, the ledger and the human DM's toolbox.
 4. **Validate model output.** Tool arguments are checked and rejected when invalid; `referee.py`
    and `ledger.py` guard against invented items, creatures and money. Never trust model text.
 5. **Game rules are 2014 SRD data in `backend/app/var/srd`** (plus a little 2024 equipment), levels
@@ -32,14 +33,15 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
 backend/app/
   main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
   models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-00XX migrations
-  game/                 turn_manager (orchestration; mixes in human_dm and party_events), common
+  game/                 turn_manager (orchestration; mixes in characters, human_dm and
+                        party_events), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, equipment, items,
-                        monsters, progression, resources, sheet, reference, catalog, srd
+                        monsters, progression, presets, resources, sheet, reference, catalog, srd
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py
@@ -74,14 +76,17 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
 - **One API worker only.** Turn ordering locks and WebSocket rooms live in process memory
   (`session_actor.py`). Scaling out needs Redis or Postgres advisory locks + `LISTEN/NOTIFY` first.
 - **REST carries commands, the WebSocket carries state.** The socket is push-only (clients just
-  authenticate and ping). The client updates its UI only from server snapshots, which carry a
-  per-session `version`. Turns are idempotent via `client_action_id`.
+  authenticate and ping). Game state in the client comes only from server snapshots, which carry a
+  per-session `version`; there are no optimistic updates. Chat, whispers, nudges, presence and turn
+  progress are separate events. Turns are idempotent via `client_action_id`.
 - **Auth:** per-seat bearer token (`Authorization: Bearer`, only its SHA-256 is stored); optional
   account token in `X-Account-Token` (scrypt hashes, 90-day logins). Game creation is limited to the
   host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP: trusted networks only.
 - **The DM can be switched live** between AI (any provider/model) and a human (host or a player);
   while a human is DM the AI is never called and the server still rolls declared actions.
-- **Party chat never reaches the DM** and its text stays out of the logs.
+- **Party chat and whispers never reach the AI DM**, and their text stays out of the logs. A human
+  DM holds a seat, so sees party chat. A whisper goes only to its sender and recipient, never into
+  the shared snapshot.
 - **Prompt economy:** narration carries no dice or hit points; numbers live in the dice log.
 
 ## Conventions
