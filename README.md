@@ -55,8 +55,8 @@ return to your characters from any browser or device.
 
 **Security:** passwords are stored as salted scrypt hashes, and repeated wrong guesses
 are blocked for ten minutes. The app is served over plain HTTP, so on a local network a
-password can be read by someone watching the traffic: use one you use nowhere else, and
-do not expose the app to the internet without HTTPS.
+password can be read by someone watching the traffic: use one you use nowhere else, or
+switch on [HTTPS](#https-for-friends-on-your-network). The app is not made for the open internet.
 
 **Network trust:** the API believes the `X-Real-IP` header, which the bundled nginx
 always overwrites, and listens only on `127.0.0.1`. That header decides who may start games
@@ -326,6 +326,17 @@ this game's Dexterity value for them.
 - A dying character makes a death saving throw on their turn. Stable and dead
   characters are skipped.
 - **Hold back** ends your turn without acting. The host can **skip** an absent player.
+- **Turn timer** (off by default): in **Settings** the host can limit a player's turn to 1, 2
+  or 5 minutes. The time left is shown above the action box. When it is up, the turn is skipped
+  just as the host's **Skip** does it: the Dungeon Master tells it (one reply of the model), and
+  a dying character still rolls their death save. Good to know:
+  - Acting without ending your turn, or suggesting a way out of the fight, gives you the full
+    time again. So does a reply that failed.
+  - It stands still while the Dungeon Master answers, during monsters' turns, with fewer than
+    two living characters, and while nobody is connected.
+  - After a whole round in which nobody acted it pauses until somebody does, so a break cannot
+    cost the party its life.
+  - Restarting the server gives the current turn its full time again.
 - Players cannot choose advantage. Attacks gain it from vex or a prone target and lose
   it to blinded, frightened, poisoned, prone or restrained; frightened and poisoned also
   hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
@@ -539,9 +550,51 @@ Set `BIND_ADDRESS=0.0.0.0` in `.env`, run `docker compose up -d`, and give frien
 `http://<your-ip>:8080` plus the join code. Create the game from `http://localhost:8080`.
 You may need to allow the port in your firewall.
 
-Traffic is unencrypted and there are no user accounts. Anyone on that network who has a
-join code can join. Do not expose this to the internet without TLS, rate limiting and
-real authentication.
+Anyone on that network who has a join code can join, and the traffic is unencrypted. Do not
+expose this to the internet. Browsers also switch off turn alerts and the copy buttons on such
+an address; both need HTTPS or `localhost`.
+
+### HTTPS for friends on your network
+
+This puts [Caddy](https://caddyserver.com) in front of the app, with a certificate it makes itself.
+
+1. In `.env`, leave `BIND_ADDRESS` unset (or `127.0.0.1`), so that only the encrypted address is
+   open to the network, and add:
+
+   ```ini
+   COMPOSE_PROFILES=https
+   HTTPS_HOST=192.168.1.20
+   ```
+
+   Use this computer's own address on your network; a fixed one is best, since the certificate is
+   made for it. `HTTPS_PORT` is 8443 unless you set it.
+2. Run `docker compose up -d --build` and allow the port in your firewall.
+3. Friends open `https://192.168.1.20:8443` and enter the join code. You keep using
+   `http://localhost:8080`, the only address that can create games.
+
+No public authority can vouch for a home address, so browsers warn about it at first. A friend can:
+
+- **continue past the warning** ("Advanced"). This is enough for most browsers, and may be asked
+  again now and then; or
+- **install your certificate**, which ends the warnings. Save it with the command below and send
+  them the file:
+
+  ```bash
+  docker compose cp https:/data/caddy/pki/authorities/local/root.crt chronoscroll-ca.crt
+  ```
+
+  | Device | Where |
+  |---|---|
+  | Windows | Open the file, **Install Certificate**, store **Trusted Root Certification Authorities** |
+  | macOS | Open it in Keychain Access, then set it to **Always Trust** |
+  | Android | Security settings, **Install a certificate**, **CA certificate** |
+  | iPhone, iPad | Install the profile, then switch it on under General, About, **Certificate Trust Settings** |
+  | Firefox | Settings, **Certificates**, **Import** (it may not use the system's list) |
+
+**Only install it if you trust whoever runs the game.** A device that trusts this certificate
+believes any site signed with its key, which is kept in the `caddydata` volume on the host's
+computer. Remove it from your device when you stop playing. `docker compose down -v` deletes the
+key along with the saved games, and the next start makes a new certificate.
 
 ## Development
 
@@ -580,6 +633,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 | A port is already in use | Change `WEB_PORT`, `API_PORT` or `DB_PORT` in `.env`. |
 | "New games can only be started from the host computer" | Open the app as `http://localhost:8080`. |
 | The Dungeon Master keeps "thinking" | The model is slow or stuck (a turn is abandoned after 10 minutes). The host can press **Stop this answer**; nothing changes, and the player sends the same action again (their text is kept). |
+| The `https` address does not answer | See `docker compose logs https`. `HTTPS_HOST` must be this computer's address on the network, and the port must be free and allowed in the firewall. |
 | You lost your seat | The lobby lists the games this browser holds a seat in (up to 8, newest first); **Resume** returns to one. **Forget** removes it from the list, and without an account that seat cannot be recovered. Clearing site data loses them all. |
 
 ## Limits

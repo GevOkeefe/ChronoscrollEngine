@@ -360,7 +360,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                 The turn failed: {game.failure} Your action is still in the box: press Send to try again.
               </p>
             )}
-            <CombatStrip snapshot={snapshot} onNudge={nudgeTurn} />
+            <CombatStrip snapshot={snapshot} clock={game.clock} onNudge={nudgeTurn} />
             <ActionBar
               seat={seat}
               rules={rules}

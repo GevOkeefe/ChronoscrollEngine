@@ -141,8 +141,8 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 ## Step 8: Pacing and polish
 
 - [x] "Nudge" the player whose turn it is (combat strip; only that seat is told; once per 30 s).
-- [ ] Optional turn timer that auto-holds back. Needs a server-side timer outside the session
-      queue (or the host's browser calling skip); the host's manual **Skip** already exists.
+- [x] Optional turn timer (host, off by default: 1, 2 or 5 minutes). Skips like the host's **Skip**;
+      pauses after a round in which nobody acts, and stands still with nobody connected.
 - [x] Browser notification for "your turn" (opt-in header switch, background tabs only; no sound).
 - [x] Share a free dice roll to the party chat.
 - [x] Larger touch targets on narrow screens and touch devices; reader settings (text size,
@@ -150,13 +150,16 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 
 ## Step 9: Architecture and tests
 
-- [ ] **Snapshot deltas** using the existing `version`.
+- [x] *(measured, not built)* **Snapshot deltas:** a turn averages 1.3 KB in a real 25-turn game, so
+      the 50 turns of a full snapshot are about 66 KB, a few times per turn on a home network.
+      Deltas would add a second way for clients to fall out of step, for no gain anyone would see.
 - [x] ETag on `/rules` (rendered and tagged once; `If-None-Match` gets a 304).
 - [x] *(verified)* `/dice/roll` and `/models` had no limit and `/models` asks every provider on
       each call. Now 30 rolls per 10 s and 10 model lists per 30 s, per player (429 beyond).
       Provider errors do not leak internal URLs: connection failures say only "Cannot reach
       <label>", and the other messages are the server's own text cut to 200-300 characters.
-- [ ] Optional TLS profile (Caddy) in `docker-compose.yml`.
+- [x] Optional TLS profile (Caddy) in `docker-compose.yml`: `COMPOSE_PROFILES=https` and
+      `HTTPS_HOST` in `.env`. Visitors keep their real address, so they still cannot create games.
 - [x] **Playwright smoke test:** `./e2e/run.sh` plays a throwaway copy of the app in the installed
       Chromium (about 25 s): creator, fight, loot, rest, reload; two players; a streaming stand-in
       model with the journal. Each main screen is checked wide and narrow, dark and light, for

@@ -167,6 +167,14 @@ async def set_reply_length(
     return await manager.set_reply_length(player, body.reply_length)
 
 
+@router.patch("/session/{session_id}/turn-timer")
+async def set_turn_timer(
+    session_id: UUID, body: schemas.TurnTimerSelection, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_turn_timer(player, body.seconds)
+
+
 @router.patch("/session/{session_id}/journal")
 async def set_journal(
     session_id: UUID, body: schemas.JournalSwitch, player: Player, manager: Manager

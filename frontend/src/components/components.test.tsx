@@ -23,6 +23,7 @@ import { LootPanel } from "./LootPanel";
 import { Notifications, dmNoticesFor, noticesFor } from "./Notifications";
 import { Markdown, Reference } from "./Reference";
 import { CombatStrip } from "./CombatStrip";
+import { TurnTimerPicker } from "./TurnTimerPicker";
 import { Encounter, Party, RestPanel } from "./Sidebar";
 
 const stubCalls = () => {
@@ -1020,4 +1021,48 @@ test("creating a game shows what is happening and is not clickable twice", async
   expect((working as HTMLButtonElement).disabled).toBe(true);
   finish({ ok: false, status: 500, json: async () => ({ detail: "nope" }) });
   expect(await screen.findByRole("alert")).toBeTruthy();
+});
+
+test("the time left is counted down, and read out only once", () => {
+  vi.useFakeTimers();
+  try {
+    const clock = { seconds: 60, left: 60, paused: false, until: Date.now() + 60_000 };
+    const { rerender } = render(<CombatStrip snapshot={fightOn} clock={clock} />);
+    const time = screen.getByRole("timer");
+    expect(time.textContent).toBe("1:00");
+    act(() => vi.advanceTimersByTime(44_000));
+    expect(time.textContent).toBe("0:16");
+    expect(screen.getByRole("status").textContent).toBe("");
+    act(() => vi.advanceTimersByTime(1_000));
+    const said = screen.getByRole("status").textContent;
+    expect(said).toBe("15 seconds left for this turn");
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(time.textContent).toBe("0:00"); // never below: the server decides when it is over
+    expect(screen.getByRole("status").textContent).toBe(said);
+    rerender(<CombatStrip snapshot={fightOn} clock={{ ...clock, paused: true }} />);
+    expect(screen.getByText("Timer paused")).toBeTruthy();
+    expect(screen.queryByRole("timer")).toBeNull();
+    rerender(<CombatStrip snapshot={fightOn} clock={null} />);
+    expect(screen.queryByText("Timer paused")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a lost connection takes the clock away until the server says more", () => {
+  const clock = { seconds: 60, left: 60, paused: false, until: 1 };
+  const ticking = gameReducer(initialState, { type: "turn_clock", clock });
+  expect(ticking.clock).toBe(clock);
+  expect(gameReducer(ticking, { type: "status", status: "closed" }).clock).toBeNull();
+  expect(gameReducer(ticking, { type: "turn_clock", clock: null }).clock).toBeNull();
+});
+
+test("only the host sets the turn timer", async () => {
+  const calls = stubCalls();
+  const snapshot = { session: { id: "s1", turn_seconds: 0 } } as unknown as Snapshot;
+  const { container, rerender } = render(<TurnTimerPicker snapshot={snapshot} token="t" isHost={false} />);
+  expect(container.firstChild).toBeNull();
+  rerender(<TurnTimerPicker snapshot={snapshot} token="t" isHost />);
+  await userEvent.selectOptions(screen.getByLabelText("Turn timer"), "2 minutes");
+  expect(calls).toEqual([["/api/session/s1/turn-timer", "PATCH", { seconds: 120 }]]);
 });

@@ -8,6 +8,7 @@ import { Modal } from "./Modal";
 import { ModelPicker } from "./ModelPicker";
 import { ReplyLengthPicker } from "./ReplyLengthPicker";
 import { TokenMeter } from "./TokenMeter";
+import { TurnTimerPicker } from "./TurnTimerPicker";
 
 /** Everything that is set now and then: who and what the DM is, this browser, and the game. */
 export function Settings({ snapshot, token, playerId, disabled, alerts, onAlerts, onClose }: {
@@ -65,6 +66,7 @@ export function Settings({ snapshot, token, playerId, disabled, alerts, onAlerts
 
         <section aria-label="Game">
           <h3>Game</h3>
+          <TurnTimerPicker {...parts} />
           <div className="row">
             <button className="quiet" disabled={busy} onClick={exportStory}
               title="The whole story with its dice, as a Markdown file. No chat or whispers.">

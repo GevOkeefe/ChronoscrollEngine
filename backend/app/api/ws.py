@@ -64,7 +64,11 @@ async def session_socket(websocket: WebSocket, session_id: UUID) -> None:
         active = hub.active_turn(room)
         if active:
             await websocket.send_json({"type": "turn_started", "turn": active})
+        clock = websocket.app.state.manager.turn_clock(room)
+        if clock:
+            await websocket.send_json({"type": "turn_clock", "clock": clock})
         hub.publish_presence(room)
+        websocket.app.state.manager.presence_changed(room)
         while True:
             await websocket.send_json(await subscriber.queue.get())
 
@@ -91,6 +95,7 @@ async def session_socket(websocket: WebSocket, session_id: UUID) -> None:
     finally:
         hub.unsubscribe(room, subscriber)
         hub.publish_presence(room)
+        websocket.app.state.manager.presence_changed(room)
     if subscriber.removed.is_set():
         await websocket.close(CLOSE_UNAUTHORIZED if subscriber.replaced else CLOSE_REMOVED)
     elif subscriber.overflowed.is_set():

@@ -1,0 +1,30 @@
+# HTTPS in front of the app, for friends on your network. See "HTTPS" in the README.
+{
+	admin off
+	auto_https disable_redirects
+	# Nothing outside this container is touched; friends install the certificate themselves.
+	skip_install_trust
+	# Browsers send no name for a bare address such as https://192.168.1.20
+	default_sni {$HTTPS_HOST}
+	servers {
+		protocols h1 h2
+	}
+	pki {
+		ca local {
+			name "Chronoscroll local CA"
+			intermediate_lifetime 365d
+		}
+	}
+}
+
+https://{$HTTPS_HOST}:{$HTTPS_PORT} {
+	tls {
+		issuer internal {
+			lifetime 90d
+		}
+	}
+	reverse_proxy 127.0.0.1:{$WEB_PORT} {
+		# Replaces whatever a visitor sent: nginx and the API decide by it who is the host.
+		header_up X-Forwarded-For {remote_host}
+	}
+}

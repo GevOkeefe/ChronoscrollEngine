@@ -163,6 +163,9 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 @keyframes breathe { 50% { opacity: 0.4; } }
 .combat-strip { border-color: #a63a2a; padding: 0.5rem 0.8rem; }
 .combat-strip p { margin: 0 0 0.3rem; }
+.turn-clock { font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.6rem; font-size: 0.85rem; white-space: nowrap; }
+.turn-clock.hurry { color: var(--danger); border-color: var(--danger); font-weight: 700; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .turn-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0; padding: 0; }
 .turn-chips li { border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.65rem; font-size: 0.82rem; color: var(--muted); }
 .turn-chips li.enemy { border-color: #a63a2a88; }

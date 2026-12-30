@@ -1,12 +1,15 @@
 import { activeTurnId, type Snapshot } from "../api";
+import { TurnClock, type TurnTime } from "./TurnClock";
 
 /**
  * A compact view of the fight, kept next to the action bar so nobody has to scroll the
  * side column to see whose turn it is or how the enemies are doing. The Encounter panel
  * still holds the ways out of the fight.
  */
-export function CombatStrip({ snapshot, onNudge }: {
+export function CombatStrip({ snapshot, clock, onNudge }: {
   snapshot: Snapshot;
+  /** The time left for this turn, when the host has set a limit. */
+  clock?: TurnTime | null;
   /** Given while another player's turn is up: reminds them, and only them. */
   onNudge?: () => void;
 }) {
@@ -27,6 +30,7 @@ export function CombatStrip({ snapshot, onNudge }: {
         <strong>Round {round ?? 1}</strong>
         {" · "}
         {nameOf(turnOf) ?? "…"}&rsquo;s turn
+        {clock && <>{" "}<TurnClock clock={clock} /></>}
         {onNudge && (
           <>
             {" "}

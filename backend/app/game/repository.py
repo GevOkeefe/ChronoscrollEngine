@@ -337,6 +337,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             "dm_player_id": session.dm_player_id,
             "reply_length": session.reply_length,
             "journal_on": session.journal_on,
+            "turn_seconds": session.turn_seconds,
         },
         "players": [
             {"id": p.id, "display_name": p.display_name, "is_host": p.is_host,

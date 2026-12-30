@@ -43,6 +43,10 @@ class ReplyLengthSelection(_Body):
     reply_length: Literal["short", "normal", "long"]
 
 
+class TurnTimerSelection(_Body):
+    seconds: Literal[0, 60, 120, 300]
+
+
 class JournalSwitch(_Body):
     on: bool
 

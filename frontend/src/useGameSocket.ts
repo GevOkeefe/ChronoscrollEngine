@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import { activeTurnId, api, type ChatMessage, type Snapshot, type Whisper } from "./api";
+import type { TurnTime } from "./components/TurnClock";
 
 export interface ActiveTurn {
   client_action_id: string;
@@ -19,6 +20,7 @@ export type ServerMessage =
   | { type: "chat"; message: ChatMessage }
   | { type: "whisper"; message: Whisper }
   | { type: "nudge"; from: string; character: string }
+  | { type: "turn_clock"; clock: TurnTime | null }
   | { type: "pong" };
 
 export type ConnectionStatus = "connecting" | "open" | "closed" | "unauthorized" | "removed";
@@ -33,6 +35,8 @@ export interface GameState {
   whispers: Whisper[];
   /** The last reminder that it is this seat's turn; count tells a new one from the last. */
   nudge: { from: string; count: number } | null;
+  /** The time left for the turn that is up, if the host has set a limit. */
+  clock: TurnTime | null;
 }
 
 export const initialState: GameState = {
@@ -43,6 +47,7 @@ export const initialState: GameState = {
   failure: null,
   whispers: [],
   nudge: null,
+  clock: null,
 };
 
 type Action =
@@ -68,6 +73,7 @@ export function gameReducer(state: GameState, action: Action): GameState {
         ...state,
         status: action.status,
         activeTurn: action.status === "open" ? state.activeTurn : null,
+        clock: action.status === "open" ? state.clock : null,
       };
     case "snapshot": {
       if (state.snapshot && action.state.version < state.snapshot.version) return state;
@@ -103,6 +109,8 @@ export function gameReducer(state: GameState, action: Action): GameState {
       // Meant for a turn that is no longer the one in progress: ignore it.
       if (state.activeTurn?.client_action_id !== action.client_action_id) return state;
       return { ...state, activeTurn: { ...state.activeTurn, draft: action.text } };
+    case "turn_clock":
+      return { ...state, clock: action.clock };
     case "turn_finished":
       return { ...state, activeTurn: null };
     case "turn_failed":
@@ -152,6 +160,10 @@ export function useGameSocket(sessionId: string, token: string): GameState {
         lastMessage = Date.now();
         const message = JSON.parse(event.data) as ServerMessage;
         if (message.type === "snapshot") backoff = 500;
+        // Two computers' clocks may differ, so the server sends the seconds that are left.
+        if (message.type === "turn_clock" && message.clock) {
+          message.clock.until = Date.now() + message.clock.left * 1000;
+        }
         dispatch(message);
         if (message.type === "snapshot" && fetchWhispers) {
           fetchWhispers = false;

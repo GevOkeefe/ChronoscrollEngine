@@ -34,7 +34,7 @@ backend/app/
   main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
   models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-00XX migrations
   game/                 turn_manager (orchestration; mixes in characters, human_dm,
-                        party_events and journal_keeper), common
+                        party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
@@ -82,12 +82,14 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
   (`session_actor.py`). Scaling out needs Redis or Postgres advisory locks + `LISTEN/NOTIFY` first.
 - **REST carries commands, the WebSocket carries state.** The socket is push-only (clients just
   authenticate and ping). Game state in the client comes only from server snapshots, which carry a
-  per-session `version`; there are no optimistic updates. Chat, whispers, nudges, presence and turn
-  progress (with the reply's draft while the model writes) are separate events. Turns are
-  idempotent via `client_action_id`.
+  per-session `version`; there are no optimistic updates. Chat, whispers, nudges, presence, the
+  turn timer and turn progress (with the reply's draft while the model writes) are separate
+  events. Turns are idempotent via `client_action_id`.
 - **Auth:** per-seat bearer token (`Authorization: Bearer`, only its SHA-256 is stored); optional
   account token in `X-Account-Token` (scrypt hashes, 90-day logins). Game creation is limited to the
-  host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP: trusted networks only.
+  host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP (optional HTTPS: compose
+  profile `https`, `caddy/Caddyfile`): trusted networks only. nginx believes `X-Forwarded-For`
+  only from 127.0.0.1; it decides who counts as the host, so keep it that way.
 - **The DM can be switched live** between AI (any provider/model) and a human (host or a player);
   while a human is DM the AI is never called and the server still rolls declared actions.
 - **Party chat and whispers never reach the AI DM**, and their text stays out of the logs. A human

@@ -67,23 +67,27 @@ class PartyEventsMixin:
                 raise GameError("There is no player's turn to skip", 409)
             if active != character_id:
                 raise GameError("That turn is already over", 409)
-            turn = TurnContext(state, active, self._rng)
-            name = turn.actor.name
-            # The rules still require a death saving throw from the dying.
-            if turn.actor.status == "dying":
-                turn.record_death_save(turn.actor)
-            else:
-                turn.record(f"{name}'s turn is skipped")
-            if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
-                combat.end_turn(turn)
-            turn.state.rest = None
-            turn.action_used = True
-            await self._narrate_and_commit(
-                session, turn, client_action_id=f"event-{new_id()}",
-                action_text=f"{name} hesitates.", intent={"type": "skip"},
-                scene=f"{name} hesitates and the fight moves on.",
-            )
+            await self._skip(session, state, {"type": "skip"})
             return await self.snapshot(session.id)
+
+    async def _skip(self, session: SessionRow, state: GameState, intent: dict) -> None:
+        """Pass the turn of the player who is up. Caller holds the slot."""
+        turn = TurnContext(state, state.encounter.active_id, self._rng)
+        name = turn.actor.name
+        # The rules still require a death saving throw from the dying.
+        if turn.actor.status == "dying":
+            turn.record_death_save(turn.actor)
+        else:
+            turn.record(f"{name}'s turn is skipped")
+        if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
+            combat.end_turn(turn)
+        turn.state.rest = None
+        turn.action_used = True
+        await self._narrate_and_commit(
+            session, turn, client_action_id=f"event-{new_id()}",
+            action_text=f"{name} hesitates.", intent=intent,
+            scene=f"{name} hesitates and the fight moves on.",
+        )
 
     async def cancel_rest(self, player: AuthPlayer) -> dict:
         async def change(db, session, state: GameState) -> None:

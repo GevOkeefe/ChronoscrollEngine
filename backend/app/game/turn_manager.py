@@ -35,6 +35,7 @@ from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.party_events import PartyEventsMixin
 from app.game.session_actor import Hub, SessionCoordinator
+from app.game.turn_clock import Clock, TurnClockMixin, Watched
 from app.llm.base import LLMError, ProviderRegistry
 from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character
@@ -60,7 +61,9 @@ def _new_join_code() -> str:
 Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 
-class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin):
+class GameTurnManager(
+    CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, TurnClockMixin
+):
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -98,6 +101,10 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMi
         # Journal updates running in the background, and (failures in a row, last turn).
         self._journals: dict[str, asyncio.Task] = {}
         self._journal_failures: dict[str, tuple[int, int]] = {}
+        # Turn timers, their tasks, and a turn the timer failed to move past.
+        self._clocks: dict[str, Clock] = {}
+        self._clock_tasks: set[asyncio.Task] = set()
+        self._stalled: dict[str, Watched] = {}
         self._sessions = sessions
         self._registry = registry
         self._hub = hub
@@ -534,6 +541,7 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMi
             ],
         )
 
+        self._stop_clock(session.id)
         self._hub.turn_started(session.id, {
             "client_action_id": client_action_id, "character_id": turn.actor_id,
             "action_text": action_text,
@@ -575,12 +583,14 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMi
         finally:
             if failure:
                 self._hub.turn_finished(session.id, error=failure)
+                self._in_background(self._refresh_clock(session.id))
 
         # Snapshot first so clients never see "finished" before the new state.
         try:
-            await self._publish_snapshot(session.id)
+            snapshot = await self._publish_snapshot(session.id)
         finally:
             self._hub.turn_finished(session.id)
+        self._set_clock(session.id, snapshot)  # the next player's time starts now
         if context:
             self._keep_journal(session.id, row.sequence)
         return row
@@ -674,6 +684,7 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMi
         async with self._publishing.setdefault(session_id, asyncio.Lock()):
             snapshot = await self.snapshot(session_id)
             self._hub.publish(session_id, {"type": "snapshot", "state": snapshot})
+            self._set_clock(session_id, snapshot)
         return snapshot
 
     @staticmethod

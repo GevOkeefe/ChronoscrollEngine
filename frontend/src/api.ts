@@ -166,6 +166,7 @@ export interface Snapshot {
     dm_player_id?: string | null;
     reply_length?: "short" | "normal" | "long";
     journal_on?: boolean;
+    turn_seconds?: number;
   };
   players: Player[];
   characters: Character[];

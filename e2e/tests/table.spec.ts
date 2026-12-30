@@ -28,11 +28,14 @@ test("two players share a table until the host shows one the door", async ({ pag
   await expect(settings).toContainText("Dungeon Master: AI");
   await expect(settings.getByRole("button", { name: "New code" })).toHaveCount(0);
   await expect(settings.getByRole("region", { name: "Dungeon Master" }).locator("select")).toHaveCount(0);
+  await expect(settings.getByLabel("Turn timer")).toHaveCount(0);
   await expectTidy(guest, "a guest's settings");
   await guest.keyboard.press("Escape");
   await expect(settings).toBeHidden();
 
   await host.getByRole("button", { name: "Settings" }).click();
+  await host.getByLabel("Turn timer").selectOption({ label: "5 minutes" });
+  await expect(host.getByLabel("Turn timer")).toBeEnabled();
   await expectTidy(host, "the host's settings");
   await host.getByRole("button", { name: "New code" }).click();
   const question = host.getByRole("alertdialog");

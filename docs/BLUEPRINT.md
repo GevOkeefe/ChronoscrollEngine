@@ -20,6 +20,11 @@ Browser (React) ── REST (commands) ──┐
                                                └── LLM: Claude | OpenAI-compatible | scripted
 ```
 
+Optionally (compose profile `https`) Caddy stands in front of nginx for players on the network.
+Who a request comes from decides who may create games, so nginx takes the visitor's address from
+Caddy's `X-Forwarded-For`, believes that header only from `127.0.0.1`, and Caddy replaces any
+value a visitor sends.
+
 ### Stack justification
 
 | Choice | Why it fits this application |
@@ -45,6 +50,7 @@ CREATE TABLE sessions (                         -- "Session"
   journal      jsonb        NOT NULL DEFAULT '{}',     -- summary, people, places, quests
   journal_through integer   NOT NULL DEFAULT 0,        -- last turn the journal covers
   journal_on   boolean      NOT NULL DEFAULT true,     -- the host's switch
+  turn_seconds integer      NOT NULL DEFAULT 0,        -- turn timer: 0 (off), 60, 120, 300
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
   created_at   timestamptz  NOT NULL DEFAULT now()
@@ -401,6 +407,16 @@ turn fell from 8,682 to 672 prompt tokens and an ordinary turn from 8,767 to 4,3
 DM speaks, so one narration covers the monsters' replies; described actions are played
 out by the DM first and the monsters' results are appended. A failed model call leaves
 the turn where it was. `POST /api/session/{id}/combat/skip` lets the host move on.
+
+The optional turn timer (`game/turn_clock.py`, `PATCH /api/session/{id}/turn-timer`) takes the
+same path. Every published snapshot is reduced to a `Watched` value (whose turn, which round, the
+last story entry); when it differs from the running clock's, the clock starts again. When time is
+up, the task waits its turn in the session queue and checks that value once more, so an action that
+came first always counts. Skips carry `"by": "timer"` in their intent: as many of them at the end
+of the story as there are characters able to act means a whole round without anyone, and the clock
+pauses. It also pauses when the DM fails to tell a skip, instead of asking a broken model for ever.
+Clients get `turn_clock` events with the seconds left and count down by themselves.
+
 Suggestions are rate limited per player and per game in memory (`ProposalLimiter`).
 
 Joining, rolling, creating a character, switching model and removing a player change no
@@ -535,8 +551,8 @@ There are no optimistic updates: the screen shows only what the server has commi
 | Small local models skip tools (observed: describing an enemy without spawning it) | Declared actions resolve without the model; the prompt orders tools first; invalid calls are rejected | Use a stronger model; add a host control to spawn enemies |
 | Model latency (about 8-15 s per turn observed on a small local model) | Turn-in-progress indicator; other sessions unaffected | Stream narration |
 | One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
-| Trusted-network security model | Hashed bearer tokens, local-only game creation, input validation | Accounts, TLS and rate limiting before any public exposure |
-| Snapshot size grows with party and history | Capped at 50 turns and 6 players | Send deltas |
+| Trusted-network security model | Hashed bearer tokens, accounts, local-only game creation, input validation, optional HTTPS with a self-made certificate | A public certificate and a security review before any public exposure |
+| Snapshot size grows with party and history | Capped at 50 turns and 6 players: about 66 KB of turns (1.3 KB each, measured) plus the sheets | Not worth deltas on a home network; compress first if it ever matters |
 | Rules coverage | 12 classes, levels 1-5, simplified features, narrated utility spells | Movement, reactions, concentration, levelling, fuller class features |
 | Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
 

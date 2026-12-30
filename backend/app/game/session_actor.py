@@ -111,6 +111,9 @@ class Hub:
             if subscriber.player_id in player_ids:
                 subscriber.send(message)
 
+    def occupied(self, session_id: str) -> bool:
+        return bool(self._rooms.get(session_id))
+
     def publish_presence(self, session_id: str) -> None:
         online = sorted({s.player_id for s in self._rooms.get(session_id, set())})
         self.publish(session_id, {"type": "presence", "online": online})

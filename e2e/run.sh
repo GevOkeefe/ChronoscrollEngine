@@ -13,6 +13,7 @@ export ANTHROPIC_API_KEY='' OPENAI_COMPAT_NAME='' OPENAI_COMPAT_BASE_URL='' OPEN
 export LMSTUDIO_BASE_URL="http://127.0.0.1:$STANDIN_PORT/v1"
 export DEFAULT_PROVIDER=mock DEFAULT_MODEL=scripted ALLOW_REMOTE_HOSTING=false
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+export COMPOSE_PROFILES='' # whatever .env switches on is not part of the test
 
 if [[ -z ${CHROMIUM_PATH:-} ]]; then
   for name in chromium chromium-browser google-chrome-stable google-chrome; do
