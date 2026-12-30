@@ -216,7 +216,7 @@ export function ActionBar(
     slots.unshift("0");
   }
   const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "")
-    || spellInfo?.aim === "ally";
+    || spellInfo?.aim === "ally" || spellInfo?.aim === "other";
   const friendly = active === "use_item" || (active === "cast" && allyKind);
   // Without an enemy in sight, a spell to hinder one works in the story (a guard put to sleep).
   const inStory = spellInfo?.kind === "utility"
@@ -230,7 +230,9 @@ export function ActionBar(
     ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
     : undefined;
   const allies = snapshot.characters.filter((c) => (
-    required ? c.status === required : spellInfo?.aim !== "ally" || c.status !== "dead"
+    required ? c.status === required
+      : active !== "cast" || !spellInfo?.aim
+        || (c.status !== "dead" && (spellInfo.aim !== "other" || c.id !== character.id))
   ));
   const targetOptions: { id: string; name: string }[] = friendly ? allies : enemies;
   const targetIds = targetOptions.map((t) => t.id);
@@ -330,9 +332,12 @@ export function ActionBar(
   // Why the button is off, in words, for the cases a player cannot see for themselves.
   const missing =
     (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
+    || (active === "cast" && spellInfo?.reaction
+      && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
-    || (active === "cast" && spellInfo?.area && !inStory && spellInfo.kind !== "heal"
+    || (active === "cast" && spellInfo?.area && !inStory
+      && spellInfo.kind !== "heal" && spellInfo.kind !== "boon"
       && enemies.length === 0
       && "There are no enemies to hit.")
     || (active === "use_item" && potions.length === 0 && "You have no potions to use.")
@@ -383,6 +388,7 @@ export function ActionBar(
                 {inStory ? "Story effect"
                   : spellInfo.aim === "self" ? "On yourself"
                     : spellInfo.aim === "enemy" ? "Against all enemies"
+                      : spellInfo.aim === "ally" ? "On the whole party"
                       : spellInfo.kind === "heal" ? "Heals the party" : "Hits all enemies"}
               </span>
             )}

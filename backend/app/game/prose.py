@@ -8,7 +8,7 @@ import re
 # Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
 _SKIPPED = re.compile(
     r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:"
-    r"|^The spell can put \d+ hit points", re.IGNORECASE
+    r"|^The spell can affect \d+ hit points|^Mirror Image: d20", re.IGNORECASE
 )
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
@@ -38,6 +38,8 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"^(?:Death save|Hit die) \d+(?: [+-]\d+)?: ", ""),
     (r": \d+ successes, \d+ failures \((\w+)\)", r" is \1"),
     (r" \(\d+/\d+ HP\)", ""),
+    (r"(casts Shield \([^)]*\)): AC \d+$", r"\1"),
+    (r"(The image bursts), \d+ left", r"\1"),
     (r" and has \d+/\d+ HP", " and is still standing"),
     (r" \(\d+ vs DC \d+\)", ""),
 ))

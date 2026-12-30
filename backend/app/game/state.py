@@ -174,6 +174,7 @@ class ActiveSpell(BaseModel):
     dc: int = 0  # for repeated saving throws
     rounds: int = 10  # left in a fight, for spells of minutes
     actions: int = 3  # its caster's actions left outside one
+    power: int = 0  # temporary hit points it lends, or images left (see `MagicMixin._power`)
 
 
 class GameState(BaseModel):

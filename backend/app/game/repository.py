@@ -30,7 +30,8 @@ SNAPSHOT_TURNS = 50
 SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
-    "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "armor_class",
+    "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "temp_from",
+    "armor_class", "auto_shield",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
@@ -356,7 +357,10 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             {"id": key, "name": name} for key, name in names.items()
             if key not in state.characters
         ],
-        "encounter": state.encounter.model_dump(),
+        "encounter": state.encounter.model_dump() | {"enemies": [
+            e.model_dump() | {"armor_class": magic.enemy_armor_class(state, e)}
+            for e in state.encounter.enemies
+        ]},
         "rest": state.rest.model_dump() if state.rest else None,
         "loot": {
             "items": [_described(item) for item in state.loot.items],

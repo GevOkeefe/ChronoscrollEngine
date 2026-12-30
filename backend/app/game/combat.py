@@ -109,7 +109,8 @@ def resume(turn: TurnContext) -> None:
     targets += [c.id for c in turn.state.companions]
     if targets and any(e.id == active for e in turn.living_enemies()):
         turn.enemy_turn(active, targets[turn.die(len(targets)) - 1])
-    _advance(turn)
+    if turn.living_enemies():
+        _advance(turn)
 
 
 def _can_act(state: GameState, combatant_id: str) -> bool:
@@ -167,6 +168,7 @@ def _advance(turn: TurnContext) -> None:
                     k: v for k, v in character.effects.items() if k != "guarded"
                 }
                 turn.record(f"It is {character.name}'s turn")
+                turn.start_turn(character)
                 return
             if character:  # nobody to give orders, so their companions fend alone
                 companions.take_turn(turn, character.id)
@@ -182,4 +184,6 @@ def _advance(turn: TurnContext) -> None:
                 return
             turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
             turn.end_enemy_turn(enemy.id)
+            if not turn.living_enemies():
+                return  # it fell by attacking
     encounter.current = -1  # nobody in the party can act

@@ -173,9 +173,14 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       Shield of Faith, Mage Armor, Barkskin, Blur, Protection from Evil, Haste, Invisibility, Aid,
       False Life, Lesser Restoration, Hunter's Mark, Hex, Hold Person, Blindness/Deafness, Bane,
       Entangle, Faerie Fire, Hypnotic Pattern, Sleep. Rules checked on dndbeyond.com.
-- [ ] *(later)* Still story effects although they would change dice: Shield and Armor of Agathys (they
-      need reactions), Heroism, Resistance, Slow, Fear, Web, Ray of Enfeeblement, Warding Bond,
-      Beacon of Hope.
+- [x] **The other spells that change rolls**, 17 more (`game/wards.py`): Shield (a switch on the sheet;
+      the server casts it when it stops a hit), Armor of Agathys, Mirror Image, Sanctuary, Warding Bond,
+      Heroism, Resistance, True Strike, Beacon of Hope, Slow, Fear, Web, Ray of Enfeeblement, Hideous
+      Laughter, Stinking Cloud, Color Spray, Grease.
+- [ ] *(later)* Story effects that would need more: Bestow Curse and Enhance Ability (the caster chooses
+      an effect), Enlarge/Reduce, Protection from Poison, Gaseous Form. Charm Person, Command and
+      Suggestion are left to the story on purpose, and Counterspell has nothing to counter while
+      monsters do not cast.
 
 ## Code health (do alongside any step that touches the file)
 

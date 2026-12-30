@@ -8,7 +8,7 @@ export function SpellTags({ spells = [], id }: { spells?: ActiveSpell[]; id: str
   return shown.map((s) => (
     <span key={s.spell} className={`chip ${s.helps ? "good" : "bad"}`}
       title={`${s.name}: ${s.about}`}>
-      {label(s.tag)}
+      {label(s.tag)}{s.left ? ` (${s.left})` : ""}
     </span>
   ));
 }

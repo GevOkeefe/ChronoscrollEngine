@@ -307,7 +307,7 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .settings .model label { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .settings .model select { width: 100%; max-width: none; }
 .settings .reader { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; }
-.settings label.check { flex-direction: row; align-items: center; gap: 0.5rem; color: var(--ink); }
+.sheet label.check, .settings label.check { flex-direction: row; align-items: center; gap: 0.5rem; color: var(--ink); }
 .modal[role="alertdialog"] .row { justify-content: flex-end; }
 
 /* --- rulebook ---------------------------------------------------------- */

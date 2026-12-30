@@ -1,0 +1,181 @@
+"""What stands between a creature's attack and a character's hit points.
+
+Spells such as Shield, Mirror Image and Sanctuary act after an attack is announced or
+rolled, and some spells pass damage on. The order is: Sanctuary, images, the roll, Shield,
+the damage, halving, concentration, the share of a Warding Bond, and what strikes back.
+"""
+
+from app.game.state import (
+    FAILED, INCAPACITATING, PASSED, ActiveSpell, Companion, Enemy, _combine,
+)
+from app.rules.character import Character
+from app.rules.dice import Advantage, RollResult
+from app.rules.monsters import Attack
+from app.rules.spell_effects import EFFECTS
+from app.rules.spells import SPELLS
+
+PHYSICAL = {"bludgeoning", "piercing", "slashing"}
+# What a d20 must show for an attack to be drawn to one of so many images.
+IMAGE_NEEDS = {3: 6, 2: 8, 1: 11}
+
+
+class WardsMixin:
+    """The part of TurnContext that settles attacks on the party."""
+
+    def face(self, enemy: Enemy, target: Character | Companion) -> Character | Companion | None:
+        """Whom the creature really attacks: Sanctuary may turn it to someone else.
+
+        One saving throw covers its whole turn. None: it finds nobody it could attack.
+        """
+        tried = []
+        while wards := [s for s, e in self.spells_on(target.id) if e.turns_away]:
+            if self._resists(enemy, EFFECTS[wards[0].spell], wards[0].dc):
+                break
+            tried.append(target.id)
+            self.record(f"{enemy.name} turns away from {target.name}")
+            others = [c for c in self.state.characters.values() if c.hp > 0]
+            others = [c for c in [*others, *self.state.companions] if c.id not in tried]
+            if not others:
+                self.record(f"{enemy.name} finds nobody else to attack")
+                return None
+            target = others[self.die(len(others)) - 1]
+        return target
+
+    def strike(
+        self, enemy: Enemy, attack: Attack, target: Character | Companion,
+        advantage: Advantage, using: str = "",
+    ) -> list[str]:
+        """One attack by a creature, from the roll to everything that follows from it."""
+        companion = isinstance(target, Companion)
+        effects = {} if companion else target.effects
+        mode = _combine(
+            advantage, self.enemy_attack_mode(enemy, target.id),
+            # Of the attacks of a sapped creature only the next roll suffers.
+            "disadvantage" if "guarded" in effects or enemy.sapped else "none",
+        )
+        enemy.sapped = False
+        if not companion and self._drawn_to_image(enemy, attack, target, mode):
+            return []
+        roll = self._to_hit(attack.to_hit, mode, enemy.id)
+        armor = target.armor_class if companion else self.armor_class(target)
+        critical = roll.natural == 20
+        hit = critical or roll.natural != 1 and roll.total >= armor
+        if hit and not critical and not companion and self._raise_shield(target, roll.total):
+            hit, armor = False, self.armor_class(target)
+        prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
+        if not hit:
+            return [self.record(f"{prefix}, miss", PASSED)]
+        weak = attack.melee and self.under(enemy.id, "enfeebled")
+        parts = [(self._damage_roll([dice], critical), kind) for dice, kind in attack.damage]
+        if companion:
+            harm = self.hurt_companion(
+                target, [(amount // 2 if weak else amount, kind) for amount, kind in parts]
+            )
+            return [self.record(f"{prefix}, hit. {harm}", FAILED)]
+        damage = sum(amount for amount, _ in parts)
+        if weak:
+            damage //= 2
+        resisted = "raging" in effects and {kind for _, kind in parts} <= PHYSICAL
+        thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
+        harm, damage = self.harm(target, damage, critical, resisted)
+        lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
+        for active in thorns:
+            hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
+            lines.append(self.record(f"{SPELLS[active.spell].name} strikes back: {hurt}", PASSED))
+        return lines
+
+    def harm(
+        self, target: Character, amount: int, critical: bool = False, resisted: bool = False,
+    ) -> tuple[str, int]:
+        """Deal damage to a character: what to say, and how much it was.
+
+        Resistance halves it, once, however many sources of it there are.
+        """
+        if resisted or self.under(target.id, "halves"):
+            amount //= 2
+        return target.take_damage(amount, critical), amount
+
+    def aftermath(self, target: Character, damage: int) -> list[str]:
+        """What follows once a character is hurt: concentration, and spells that react."""
+        lines = self.test_concentration(target, damage)
+        for active, effect in self.spells_on(target.id):
+            if effect.thorns and target.temp_from != active.spell:
+                lines += self.end_spells([active])  # its temporary hit points are gone
+            if effect.shares_damage and damage:
+                caster = self.state.characters[active.caster_id]
+                # Not halved or shared any further, so two bonds cannot feed each other.
+                lines.append(self.record(
+                    f"{caster.name} shares the pain: {caster.take_damage(damage)}", FAILED
+                ))
+                lines += self.test_concentration(caster, damage)
+                if not caster.hp and active in self.state.spells:
+                    lines += self.end_spells([active])
+        return lines
+
+    def _drawn_to_image(
+        self, enemy: Enemy, attack: Attack, target: Character, mode: Advantage
+    ) -> bool:
+        active = next((s for s, e in self.spells_on(target.id) if e.images and s.power), None)
+        blind = any(e.condition == "blinded" for _, e in self.spells_on(enemy.id))
+        if active is None or blind:  # an illusion fools only those who see it
+            return False
+        rolled, needed = self.die(20), IMAGE_NEEDS.get(active.power, 11)
+        self.record(f"Mirror Image: d20 [{rolled}], an image draws the attack on {needed} or more")
+        if rolled < needed:
+            return False
+        armor = 10 + target.modifier("dex")
+        hit, _, text = self._attack_roll(attack.to_hit, armor, mode, roller=enemy.id)
+        prefix = f"{enemy.name} attacks an image of {target.name}: {text}"
+        if not hit:
+            self.record(f"{prefix}, miss", PASSED)
+            return True
+        active.power -= 1
+        self.record(f"{prefix}, hit. The image bursts, {active.power} left", PASSED)
+        if not active.power:
+            self.end_spells([active])
+        return True
+
+    def _raise_shield(self, target: Character, rolled: int) -> bool:
+        """The Shield spell, cast as a reaction if the player allows it and it would help.
+
+        The spell lasts until the caster's next turn, so it is never cast twice in a round.
+        """
+        spell, effect = SPELLS["shield"], EFFECTS["shield"]
+        if (
+            not target.auto_shield or target.status != "ok"
+            or INCAPACITATING & set(target.conditions)
+            or "shield" not in [*target.spells, *target.feat_spells]
+            or any(s.spell == "shield" for s, _ in self.spells_on(target.id))
+            or rolled >= self.armor_class(target, effect.ac)
+        ):
+            return False
+        slot = target.lowest_slot(spell.level)
+        if "shield" in target.feat_spells and not target.feat_cast_used:
+            target.feat_cast_used = True
+            paid = "Magic Initiate, no slot"
+        elif slot:
+            target.spend_slot(slot)
+            paid = f"level {slot} slot"
+        else:
+            return False
+        self.reveal(target)
+        self.state.spells = [*self.state.spells, ActiveSpell(
+            spell="shield", caster_id=target.id, targets=[target.id], rounds=effect.rounds,
+        )]
+        self.record(f"{target.name} casts Shield ({paid}): AC {self.armor_class(target)}", PASSED)
+        return True
+
+    def healing(self, target: Character, roll: RollResult) -> int:
+        """Rolled healing, or all the dice can give under Beacon of Hope."""
+        if not self.under(target.id, "best_healing"):
+            return roll.total
+        return roll.modifier + sum(
+            t.sign * len(t.rolls) * int(t.term.split("d")[1]) for t in roll.terms
+        )
+
+    def start_turn(self, character: Character) -> None:
+        """Spells that do something as a character's turn begins."""
+        for active, effect in self.spells_on(character.id):
+            if effect.turn_temp_hp and character.status == "ok":
+                if character.gain_temp_hp(active.power, active.spell):
+                    self.record(f"{character.name} has {character.temp_hp} temporary HP")

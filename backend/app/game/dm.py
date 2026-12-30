@@ -406,6 +406,7 @@ def _state_json(turn: TurnContext) -> str:
         ],
         "enemies": [
             {k: v for k, v in e.model_dump().items() if v not in (False, [])}
+            | {"armor_class": turn.enemy_armor_class(e)}
             for e in turn.living_enemies()
         ],
     }

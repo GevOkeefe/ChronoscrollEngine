@@ -59,16 +59,20 @@ def log(turn):
 def test_the_table_agrees_with_the_srd():
     records = {srd.key_for(r["name"]): r for r in srd.load("Spells")}
     records["protection_from_evil"] = records["protection_from_evil_and_good"]
-    assert set(EFFECTS) - set(records) == {"hex"}
+    assert set(EFFECTS) - set(records) == {"hex", "armor_of_agathys"}
     for key, effect in EFFECTS.items():
-        if key == "hex":
+        if key in ("hex", "armor_of_agathys"):
             continue
         record = records[key]
         assert effect.concentration == record["concentration"], key
         assert effect.bonus_action == (record["casting_time"] == "1 bonus action"), key
-        assert effect.save == record.get("dc", {}).get("dc_type", {}).get("index", ""), key
+        assert effect.reaction == (record["casting_time"] == "1 reaction"), key
+        if key not in ("sanctuary", "web"):  # only their text mentions the save
+            assert effect.save == record.get("dc", {}).get("dc_type", {}).get("index", ""), key
         lasts = {"8 hours": "day", "Up to 1 hour": "hour", "Instantaneous": "instant",
-                 "1 hour": "instant"}.get(record["duration"], "minutes")
+                 "1 hour": "hour"}.get(record["duration"], "minutes")
+        # False Life only gives temporary hit points, and webs do not outlast a fight here.
+        lasts = {"false_life": "instant", "web": "minutes"}.get(key, lasts)
         assert effect.lasts == lasts, key
 
 
@@ -78,16 +82,18 @@ def test_only_spells_outside_the_table_are_story_effects():
         assert bool(spell.effect) == (key in EFFECTS), key
 
 
-@pytest.mark.parametrize("key", list(EFFECTS))
+@pytest.mark.parametrize("key", [k for k in EFFECTS if k != "shield"])
 def test_every_spell_of_the_table_leaves_a_mark(key):
     effect = EFFECTS[key]
-    turn = caster("wizard", key, enemies=("goblin",))
+    turn = caster("wizard", key, enemies=("goblin",), allies=1)
     turn.actor.items = [item("dagger")]
     turn.actor.conditions = ["poisoned"]
     turn.rng = ScriptedRng(fallback=1)  # the creature fails its save
-    if key == "sleep":
+    if effect.pool or effect.spell_attack:
         turn.rng = ScriptedRng(fallback=8)
-    turn.cast(key, 0, "goblin-1" if effect.aim == "enemy" else "c1")
+        turn.state.encounter.enemies[0].armor_class = 10
+    target = {"enemy": "goblin-1", "other": "c2"}.get(effect.aim, "c1")
+    turn.cast(key, 0, target)
     assert "plays out in the story" not in log(turn)
     if effect.lasts != "instant":
         assert active(turn) == [key] and turn.spells_on(turn.state.spells[0].targets[0])
@@ -593,7 +599,7 @@ def test_a_quick_spell_keeps_the_action_and_can_be_let_go(client, fake):
     assert state["characters"][0]["armor_class"] == before + 2
     assert state["spells"][0] | {"about": ""} == {
         "spell": "shield_of_faith", "name": "Shield of Faith", "tag": "shielded", "about": "",
-        "caster_id": me, "targets": [me], "concentration": True, "helps": True}
+        "caster_id": me, "targets": [me], "concentration": True, "helps": True, "left": None}
     assert turn_of(host) == me and len(fake.prompts) == calls  # still to act, model not asked
     gone = host.call("DELETE", f"/api/session/{host.session_id}/concentration")
     assert gone.status_code == 200 and gone.json()["spells"] == []

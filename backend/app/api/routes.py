@@ -308,6 +308,11 @@ async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager
     return await manager.cast_quickly(player, body.spell, body.slot_level, body.target_id)
 
 
+@router.patch("/character/reactions")
+async def set_reactions(body: schemas.Reactions, player: Player, manager: Manager) -> dict:
+    return await manager.set_reactions(player, body.shield)
+
+
 @router.delete("/session/{session_id}/concentration")
 async def stop_concentrating(session_id: UUID, player: Player, manager: Manager) -> dict:
     _same_session(player, session_id)

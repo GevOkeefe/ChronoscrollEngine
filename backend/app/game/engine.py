@@ -14,16 +14,17 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     ActiveSpell, Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
+from app.game.wards import WardsMixin
 from app.rules import items
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
-from app.rules.dice import Advantage, DiceError, RandomSource, RollResult, roll_d20, roll_dice
+from app.rules.dice import Advantage, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, Spell
 
 
-class TurnContext(DmActionsMixin, MagicMixin):
+class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
     def __init__(self, state: GameState, actor_id: str, rng: RandomSource | None = None):
@@ -162,7 +163,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
             hit, critical, roll_text = self._attack_roll(
-                attack.to_hit, enemy.armor_class, mode
+                attack.to_hit, self.enemy_armor_class(enemy), mode
             )
             prefix = f"{companion.name} attacks {enemy.name} ({attack.name}): {roll_text}"
             if not hit:
@@ -187,6 +188,10 @@ class TurnContext(DmActionsMixin, MagicMixin):
             enemy.turned = False
             self.record(f"{enemy.name} cowers, turned, and does nothing")
             return
+        for active, effect in self.spells_on(enemy.id):
+            if effect.start_save and not self._resists(enemy, effect, active.dc):
+                self.record(f"{enemy.name} retches and does nothing")
+                return
         self.enemy_attack(enemy_id, character_id)
 
     def end_if_won(self) -> None:
@@ -204,8 +209,9 @@ class TurnContext(DmActionsMixin, MagicMixin):
 
     def record_death_save(self, character: Character) -> str:
         failures = character.death_failures
-        bonus = sum(amount for amount, _ in self._extras(character.id, "save"))
-        message = character.death_save(self.rng, bonus)
+        bonus = sum(amount for amount, _ in self._extras(character.id, "save", "death"))
+        hopeful = any("death" in e.advantage_on for _, e in self.spells_on(character.id))
+        message = character.death_save(self.rng, bonus, "advantage" if hopeful else "none")
         return self.record(message, FAILED if character.death_failures > failures else PASSED)
 
     # --- player actions ---------------------------------------------------
@@ -339,7 +345,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
                 target.vexed_by = [i for i in target.vexed_by if i != actor.id]
             inspired = actor.take_inspiration(self.rng)
             hit, critical, roll_text = self._attack_roll(
-                to_hit + inspired, target.armor_class, mode, crit_range,
+                to_hit + inspired, self.enemy_armor_class(target), mode, crit_range,
                 roller=actor.id, weapon=weapon is not None,
             )
             # Struck up close, a held or sleeping creature cannot turn the blow aside.
@@ -348,6 +354,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
                 self.record(f"{actor.name}'s inspiration adds {inspired} to the attack")
             prefix = f"{actor.name} attacks {target.name} with {name}: {roll_text}"
             self.reveal(actor)
+            self.spend(actor, "aims", "turns_away")
             if not hit:
                 if mastery == "graze" and modifier > 0:
                     grazed = self._hurt_enemy(target, modifier, harm)
@@ -407,7 +414,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
         harm: str | None, magical: bool,
     ) -> str:
         hit, critical, roll_text = self._attack_roll(
-            to_hit, target.armor_class, self.attack_mode(target.id), crit_range,
+            to_hit, self.enemy_armor_class(target), self.attack_mode(target.id), crit_range,
             roller=self.actor_id, weapon=True,
         )
         critical = critical or hit and self.under(target.id, "helpless")
@@ -452,6 +459,11 @@ class TurnContext(DmActionsMixin, MagicMixin):
             raise RuleError(f"{actor.name} does not know the spell {spell_key!r}")
         if spell_key in SUMMONING_SPELLS:
             raise RuleError(f"Cast {spell.name} from the Companions panel")
+        if spell.reaction:
+            raise RuleError(
+                f"{spell.name} is a reaction: switch it on under Spells on your sheet, and "
+                "it is cast when it stops a hit"
+            )
         # In a fight some spells take the bonus action, and then only a cantrip may follow.
         encounter, lasting = self.state.encounter, EFFECTS.get(spell_key)
         quick = bool(lasting and lasting.bonus_action and self.living_enemies())
@@ -467,11 +479,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
             slot_level = spell.level
         elif slot_level < spell.level:
             # Use the lowest slot that can hold the spell (pact slots are higher).
-            fitting = [
-                int(lvl) for lvl, pool in actor.spell_slots.items()
-                if int(lvl) >= spell.level and pool.remaining > 0
-            ]
-            slot_level = min(fitting, default=spell.level)
+            slot_level = actor.lowest_slot(spell.level) or spell.level
         slot_text = f" (level {slot_level} slot)" if spell.level else ""
         if free:
             slot_text = " (Magic Initiate, no slot)"
@@ -484,6 +492,8 @@ class TurnContext(DmActionsMixin, MagicMixin):
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
             self.reveal(actor)
+            if spell.kind in ("attack", "save", "auto", "hinder") and self.living_enemies():
+                self.spend(actor, "turns_away")
 
         modifier = actor.modifier(
             actor.feat_ability if from_feat else actor.rules.caster_ability
@@ -545,7 +555,7 @@ class TurnContext(DmActionsMixin, MagicMixin):
         for target in targets:
             if spell.kind == "heal":
                 extra = (modifier if spell.add_ability_modifier else 0) + healing_bonus
-                amount = max(0, self._roll(notation).total + extra)
+                amount = max(0, self.healing(target, self._roll(notation)) + extra)
                 healed = target.heal_character(amount)
                 messages.append(self.record(f"{target.name} regains {healed} HP"))
             elif spell.kind == "auto":
@@ -558,9 +568,10 @@ class TurnContext(DmActionsMixin, MagicMixin):
                     "advantage" if target.prone else "none", hidden, self.attack_mode(target.id)
                 )
                 hit, critical, roll_text = self._attack_roll(
-                    modifier + actor.proficiency_bonus, target.armor_class, mode,
+                    modifier + actor.proficiency_bonus, self.enemy_armor_class(target), mode,
                     roller=actor.id,
                 )
+                self.spend(actor, "aims")
                 if not hit:
                     messages.append(self.record(f"{roll_text}, misses {target.name}", FAILED))
                     continue
@@ -598,7 +609,9 @@ class TurnContext(DmActionsMixin, MagicMixin):
             self.action_used = True
             return self.record(f"{actor.name} uses {item.name}; its effect plays out in the story")
         target = self.character(target_id) if target_id else actor
-        healed = target.heal_character(max(0, self._bounded_roll(healing).total))
+        healed = target.heal_character(
+            max(0, self.healing(target, self._bounded_roll(healing)))
+        )
         actor.remove_item(item.id)
         self.action_used = True
         return self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
@@ -607,6 +620,8 @@ class TurnContext(DmActionsMixin, MagicMixin):
 
     def _roll(self, notation: str) -> RollResult:
         return roll_dice(notation, self.rng)
+
+    roll = _roll  # for the modules around the engine
 
     def _bounded_roll(self, notation: str) -> RollResult:
         """Roll notation that came from a model or a player-edited item."""
@@ -621,13 +636,18 @@ class TurnContext(DmActionsMixin, MagicMixin):
             raise RuleError(f"Effect is too large (maximum possible {MAX_EFFECT_ROLL})")
         return result
 
+    def _to_hit(
+        self, bonus: int, advantage: Advantage, roller: str, weapon: bool = False
+    ) -> D20Result:
+        return self._with_spells(
+            roll_d20(bonus, advantage, self.rng), roller, "weapon" if weapon else "attack"
+        )
+
     def _attack_roll(
         self, bonus: int, armor_class: int, advantage: Advantage, crit_range: int = 20,
         roller: str = "", weapon: bool = False,
     ) -> tuple[bool, bool, str]:
-        roll = self._with_spells(
-            roll_d20(bonus, advantage, self.rng), roller, "weapon" if weapon else "attack"
-        )
+        roll = self._to_hit(bonus, advantage, roller, weapon)
         critical = roll.natural >= crit_range
         hit = critical or (roll.natural != 1 and roll.total >= armor_class)
         return hit, critical, f"{roll.breakdown} vs AC {armor_class}"

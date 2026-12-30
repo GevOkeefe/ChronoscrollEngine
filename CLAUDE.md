@@ -36,7 +36,8 @@ backend/app/
   game/                 turn_manager (orchestration; mixes in characters, human_dm,
                         party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
-                        mixes in dm_actions and magic, the spells that last) with state (limits, GameState and its models), dm (AI
+                        mixes in dm_actions and magic, the spells that last, and wards, which
+                        settle attacks on the party) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal

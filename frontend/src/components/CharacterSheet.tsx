@@ -163,7 +163,7 @@ type Tab = (typeof TABS)[number];
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
 export function CharacterSheet({
-  character: c, rules, onDrop, play, onShortcut, activeSpells = [], onStopSpell,
+  character: c, rules, onDrop, play, onShortcut, activeSpells = [], onStopSpell, onAutoShield,
 }: {
   character: Character;
   rules: Rules;
@@ -171,6 +171,8 @@ export function CharacterSheet({
   activeSpells?: ActiveSpell[];
   /** Given, the character can let go of the spell they concentrate on. */
   onStopSpell?: () => void;
+  /** Given, the player can let the server cast Shield when it stops a hit. */
+  onAutoShield?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   /** Given, class abilities can be used. */
@@ -269,7 +271,7 @@ export function CharacterSheet({
           <p className="chips">
             {enchantments.map((s, i) => (
               <span key={i} className={`chip ${s.helps ? "good" : "bad"}`} title={s.about}>
-                {s.name}{casterOf(s) && ` from ${casterOf(s)}`}
+                {s.name}{s.left ? ` (${s.left})` : ""}{casterOf(s) && ` from ${casterOf(s)}`}
               </span>
             ))}
           </p>
@@ -440,6 +442,13 @@ export function CharacterSheet({
               </small>
             </p>
           )}
+          {onAutoShield && spells.some((s) => s.key === "shield") && (
+            <label className="check">
+              <input type="checkbox" checked={Boolean(c.auto_shield)}
+                onChange={(e) => onAutoShield(e.target.checked)} />{" "}
+              Cast Shield when it would stop a hit (uses your lowest spell slot)
+            </label>
+          )}
           <ul className="spells">
             {spells.map(({ key, spell }) => (
               <li key={key}>
@@ -448,7 +457,7 @@ export function CharacterSheet({
                 {spell?.kind && spell.kind !== "utility" && (
                   <span className="tag" title={spell.effect}>{spellHint(spell)}</span>
                 )}
-                {onShortcut && (
+                {onShortcut && !spell?.reaction && (
                   <button className="quiet drop" aria-label={`Cast ${spell?.name ?? key}`}
                     onClick={() => onShortcut({ kind: "cast", choice: { spell: key } })}>
                     Cast

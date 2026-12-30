@@ -54,10 +54,12 @@ def use(
     elif key == "turn_undead":
         _turn_undead(turn, actor)
     elif key == "wild_shape":
-        actor.temp_hp = max(actor.temp_hp, 4 * actor.level)
+        actor.gain_temp_hp(4 * actor.level)
         turn.record(f"{actor.name} takes a beast's shape and its resilience")
     elif key == "second_wind":
-        healed = actor.heal_character(turn.die(10) + actor.level)
+        healed = actor.heal_character(
+            turn.healing(actor, turn.roll("1d10")) + actor.level
+        )
         turn.record(f"{actor.name} catches a second wind and regains {healed} HP")
     elif key == "action_surge":
         encounter.extra_actions += 1

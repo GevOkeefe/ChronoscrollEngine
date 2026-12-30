@@ -43,6 +43,7 @@ class HumanDmMixin:
             if not dm and scratch.state.encounter.awaiting:
                 combat.end_turn(scratch)  # nobody is left to answer that action
             combat.resume(scratch)
+            scratch.end_if_won()
             await self._keep(db, session, state, scratch, dm)
 
         return await self._mutate(player.session_id, change, owner=player.id)

@@ -60,6 +60,8 @@ class Character(BaseModel):
     hp: int
     max_hp: int
     temp_hp: int = 0
+    temp_from: str = ""  # the spell that lends the temporary hit points, if they end with it
+    auto_shield: bool = False  # the server may cast Shield when it stops a hit
     armor_class: int
     hit_dice_remaining: int
     spell_slots: dict[str, SlotPool] = Field(default_factory=dict)
@@ -182,6 +184,8 @@ class Character(BaseModel):
             raise RuleError(f"{self.name} is already dead")
         absorbed = min(self.temp_hp, amount)
         self.temp_hp -= absorbed
+        if not self.temp_hp:
+            self.temp_from = ""
         remaining = amount - absorbed
         if remaining == 0:
             return f"{self.name}'s temporary HP absorbs {absorbed} damage"
@@ -201,6 +205,13 @@ class Character(BaseModel):
             return f"{self.name} takes {remaining} damage and is killed outright"
         return f"{self.name} takes {remaining} damage and falls unconscious"
 
+    def gain_temp_hp(self, amount: int, source: str = "") -> bool:
+        """Temporary hit points do not add up: the larger number counts."""
+        if amount <= self.temp_hp:
+            return False
+        self.temp_hp, self.temp_from = amount, source
+        return True
+
     def gain_aid(self, amount: int) -> int:
         """The Aid spell: a higher maximum, and as many hit points. Wakes the fallen."""
         self.end_aid()
@@ -214,10 +225,12 @@ class Character(BaseModel):
             self.hp = min(self.hp, self.max_hp)
             self.effects = {k: v for k, v in self.effects.items() if k != "aided"}
 
-    def death_save(self, rng: RandomSource | None = None, bonus: int = 0) -> str:
+    def death_save(
+        self, rng: RandomSource | None = None, bonus: int = 0, advantage: Advantage = "none",
+    ) -> str:
         if self.status != "dying":
             raise RuleError("Death saving throws are only made while dying")
-        roll = roll_d20(0, "none", rng)
+        roll = roll_d20(0, advantage, rng)
         if roll.natural == 20:
             self.heal_character(1)
             return f"Death save {roll.natural}: {self.name} regains 1 HP"
@@ -302,7 +315,7 @@ class Character(BaseModel):
             raise RuleError("A character needs at least 1 HP to rest")
         self.end_aid()
         self.hp = self.max_hp
-        self.temp_hp = 0
+        self.temp_hp, self.temp_from = 0, ""
         for pool in self.spell_slots.values():
             pool.used = 0
         self.feat_cast_used = False
@@ -322,6 +335,13 @@ class Character(BaseModel):
         if self.gold_cp + copper < 0:
             raise RuleError(f"{self.name} cannot afford that")
         self.gold_cp += copper
+
+    def lowest_slot(self, level: int) -> int:
+        """The lowest unused slot that can hold a spell of this level, or 0."""
+        return min((
+            int(key) for key, pool in self.spell_slots.items()
+            if int(key) >= level and pool.remaining > 0
+        ), default=0)
 
     def spend_slot(self, slot_level: int) -> None:
         pool = self.spell_slots.get(str(slot_level))

@@ -338,6 +338,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               api(`/session/${seat.sessionId}/concentration`, {
                 token: seat.token, method: "DELETE",
               }))}
+            onAutoShield={offline ? undefined : (shield) => run(() =>
+              api("/character/reactions", {
+                token: seat.token, method: "PATCH", body: { shield },
+              }))}
             play={{
               characters: snapshot.characters,
               enemies: snapshot.encounter.enemies.filter((e) => e.hp > 0),

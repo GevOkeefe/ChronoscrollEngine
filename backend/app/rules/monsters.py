@@ -37,6 +37,7 @@ class Attack:
     name: str
     to_hit: int
     damage: tuple[tuple[str, str], ...]  # (dice, damage type)
+    melee: bool = False
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class Monster:
     attacks: tuple[Attack, ...]  # everything it does with one turn
     save_modifiers: dict[str, int]
     initiative: int
+    intelligence: int
     temperament: str  # talks | beast | mindless
     xp: int
     vulnerabilities: frozenset[str]
@@ -102,7 +104,10 @@ def _damage(action: dict) -> tuple[tuple[str, str], ...]:
 def _turn_attacks(record: dict) -> tuple[Attack, ...]:
     actions = record.get("actions", [])
     usable = {
-        a["name"].lower(): Attack(a["name"], a["attack_bonus"], _damage(a))
+        a["name"].lower(): Attack(
+            a["name"], a["attack_bonus"], _damage(a),
+            melee="melee" in a.get("desc", "").split(":")[0].lower(),
+        )
         for a in actions
         if "attack_bonus" in a and _damage(a)
     }
@@ -186,6 +191,7 @@ def _monster(record: dict) -> Monster:
         attacks=_turn_attacks(record),
         save_modifiers=saves,
         initiative=modifiers["dex"],
+        intelligence=record["intelligence"],
         temperament=_temperament(record),
         xp=record["xp"],
         vulnerabilities=_defences(record["damage_vulnerabilities"])[0],

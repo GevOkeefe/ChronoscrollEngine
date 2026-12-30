@@ -7,7 +7,7 @@ from app.game.state import (
     PASSED, Companion, Enemy, _combine,
 )
 from app.rules import items
-from app.rules.character import MAX_ITEM_QUANTITY, RuleError
+from app.rules.character import MAX_ITEM_QUANTITY, Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 from app.rules.monsters import ALL_MONSTERS, Breath, examples, find_monster, max_challenge
@@ -171,45 +171,17 @@ class DmActionsMixin:
         self._enemies_acted.add(enemy.id)
         if monster.breath and self._breath_ready(enemy, monster.breath):
             return self._breathe(enemy, monster.breath)
-        attacks = monster.attacks
+        target = self.face(enemy, target)
+        if target is None:
+            return self.log[-1]
+        attacks = monster.attacks[:1] if self.under(enemy.id, "one_attack") else monster.attacks
         messages = []
         for index, attack in enumerate(attacks):
-            # A creature turns away once its target is down.
-            if index and target.hp == 0:
+            # A creature turns away once its target is down, and may itself fall.
+            if index and target.hp == 0 or enemy.hp == 0:
                 break
-            effects = {} if companion else target.effects
-            mode = _combine(
-                advantage, self.enemy_attack_mode(enemy, target.id),
-                # Of the attacks of a sapped creature only the next roll suffers.
-                "disadvantage" if "guarded" in effects or enemy.sapped else "none",
-            )
-            enemy.sapped = False
-            hit, critical, roll_text = self._attack_roll(
-                attack.to_hit, target.armor_class if companion else self.armor_class(target),
-                mode, roller=enemy.id,
-            )
             using = f" ({attack.name})" if len(attacks) > 1 else ""
-            prefix = f"{enemy.name} attacks {target.name}{using}: {roll_text}"
-            if not hit:
-                messages.append(self.record(f"{prefix}, miss", PASSED))
-                continue
-            damage = 0
-            if companion:
-                effect = self.hurt_companion(companion, [
-                    (self._damage_roll([dice], critical), kind)
-                    for dice, kind in attack.damage
-                ])
-            else:
-                damage = self._damage_roll([dice for dice, _ in attack.damage], critical)
-                physical = {kind for _, kind in attack.damage} <= {
-                    "bludgeoning", "piercing", "slashing"
-                }
-                if "raging" in effects and physical:
-                    damage //= 2
-                effect = target.take_damage(damage, critical)
-            messages.append(self.record(f"{prefix}, hit. {effect}", FAILED))
-            if damage:
-                messages += self.test_concentration(target, damage)
+            messages += self.strike(enemy, attack, target, advantage, using)
         return " ".join(messages)
 
     def _breath_ready(self, enemy: Enemy, breath: Breath) -> bool:
@@ -224,6 +196,8 @@ class DmActionsMixin:
         messages = [self.record(f"{enemy.name} uses {breath.name}")]
         characters = [c for c in self.state.characters.values() if c.hp > 0]
         for target in [*characters, *self.state.companions]:
+            if isinstance(target, Character) and target.status == "dead":
+                continue  # killed by the share of a bond
             if isinstance(target, Companion):
                 modifier = ALL_MONSTERS[target.monster].save_modifiers[breath.ability]
                 save = roll_d20(modifier, "none", self.rng)
@@ -238,13 +212,13 @@ class DmActionsMixin:
             elif isinstance(target, Companion):
                 outcome = self.hurt_companion(target, [(damage, breath.damage[0][1])])
             else:
-                outcome = target.take_damage(damage)
+                outcome, damage = self.harm(target, damage)
             messages.append(self.record(
                 f"{target.name} {breath.ability} save {save.total} vs DC {breath.dc}: "
                 f"{'success' if saved else 'failure'}. {outcome}", PASSED if saved else FAILED,
             ))
             if damage and not isinstance(target, Companion):
-                messages += self.test_concentration(target, damage)
+                messages += self.aftermath(target, damage)
         return " ".join(messages)
 
     def damage_character(self, character_id: str, notation: str, reason: str) -> str:
@@ -253,14 +227,17 @@ class DmActionsMixin:
             f"hazard:{target.id}", 1, f"{target.name} was already harmed by a hazard this turn"
         )
         total = max(0, self._bounded_roll(notation).total)
-        harm = self.record(f"{reason[:80]}: {target.take_damage(total)}")
-        return ". ".join([harm, *self.test_concentration(target, total)])
+        outcome, total = self.harm(target, total)
+        harm = self.record(f"{reason[:80]}: {outcome}")
+        return ". ".join([harm, *self.aftermath(target, total)])
 
     def dm_heal(self, character_id: str, notation: str) -> str:
         target = self.character(character_id)
         if target.id in self._healed_by_dm:
             raise RuleError(f"{target.name} was already healed this turn")
-        healed = target.heal_character(max(0, self._bounded_roll(notation).total))
+        healed = target.heal_character(
+            max(0, self.healing(target, self._bounded_roll(notation)))
+        )
         self._healed_by_dm.add(target.id)
         return self.record(f"{target.name} regains {healed} HP ({target.hp}/{target.max_hp})")
 
@@ -370,6 +347,8 @@ class DmActionsMixin:
         self._spend_budget(
             "conditions", MAX_CONDITION_CHANGES, "No more conditions can change this turn"
         )
+        if active and condition == "frightened" and self.under(target.id, "fearless"):
+            raise RuleError(f"{target.name} is under Heroism and cannot be frightened")
         target.set_condition(condition, active)
         verb = "is now" if active else "is no longer"
         change = self.record(f"{target.name} {verb} {condition}")

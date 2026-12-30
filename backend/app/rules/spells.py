@@ -35,9 +35,10 @@ class Spell:
     description: str = ""
     # For spells that last: who they are cast on, what they do, and whether a bonus action
     # is enough.
-    aim: str = ""  # self | ally | enemy
+    aim: str = ""  # self | ally | other | enemy
     effect: str = ""
     bonus_action: bool = False
+    reaction: bool = False  # cast by the server when it helps, never as an action
 
 
 def _spell(level: int, name: str, codes: str, kind: str = "utility", dice: str = "",
@@ -228,6 +229,7 @@ def _add_srd_spells() -> None:
             SPELLS[key], kind="hinder" if effect.aim == "enemy" else "boon",
             area=effect.count == 0, aim=effect.aim, effect=effect.about,
             save_ability=effect.save, bonus_action=effect.bonus_action,
+            reaction=effect.reaction,
         )
 
 

@@ -16,7 +16,7 @@ const mira = {
   death_successes: 0, death_failures: 0, items: [], language_labels: [], traits: [],
   masteries: [], gold_cp: 0, caster: "full", feat_spells: [], feat_cast_used: false, xp: 0,
   next_level_xp: 300, level_up: null, effects: { aided: "5" },
-  spells: ["bless", "shield_of_faith", "sleep", "light", "blur"],
+  spells: ["bless", "shield_of_faith", "sleep", "light", "blur", "shield", "warding_bond", "beacon_of_hope"],
 } as unknown as Character;
 const tor = { ...mira, id: "c2", player_id: "p2", name: "Tor", effects: {} } as Character;
 const fallen = { ...mira, id: "c3", player_id: "p3", name: "Una", status: "dead" } as Character;
@@ -30,6 +30,9 @@ const rules = {
       { aim: "ally", effect: "+2 to armor class", bonus_action: true }),
     sleep: spell("sleep", "Sleep", "hinder", { aim: "enemy", area: true, effect: "sleep until harmed" }),
     blur: spell("blur", "Blur", "boon", { aim: "self", effect: "hard to hit" }),
+    shield: spell("shield", "Shield", "boon", { aim: "self", effect: "+5", reaction: true }),
+    warding_bond: spell("warding_bond", "Warding Bond", "boon", { aim: "other", effect: "half" }),
+    beacon_of_hope: spell("beacon_of_hope", "Beacon of Hope", "boon", { aim: "ally", area: true, effect: "hope" }),
     light: spell("light", "Light", "utility", { level: 0 }),
   },
 } as unknown as Rules;
@@ -130,4 +133,40 @@ test("tags show who is under a spell, once per spell", () => {
   expect(screen.getAllByText("Blessed")).toHaveLength(1);
   render(<CombatStrip snapshot={snapshot(true, spells)} />);
   expect(screen.getByText("Held").className).toBe("chip bad");
+});
+
+test("Shield is switched on, not cast", async () => {
+  const change = vi.fn();
+  const shortcut = vi.fn();
+  render(<CharacterSheet character={mira} rules={rules} onAutoShield={change} onShortcut={shortcut} />);
+  await userEvent.click(screen.getByRole("tab", { name: "Spells" }));
+  const box = screen.getByLabelText(/Cast Shield when/) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  await userEvent.click(box);
+  expect(change).toHaveBeenCalledWith(true);
+  expect(screen.queryByLabelText("Cast Shield")).toBeNull();
+  cleanup();
+  const without = { ...mira, spells: ["bless"] } as Character;
+  render(<CharacterSheet character={without} rules={rules} onAutoShield={change} />);
+  expect(screen.queryByLabelText(/Cast Shield when/)).toBeNull();
+  cleanup();
+  bar(true, "shield");
+  expect(screen.getByText(/Shield is a reaction/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Take action" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("a bond needs somebody else, and a beacon reaches everyone", () => {
+  bar(true, "warding_bond");
+  const options = [...(screen.getByLabelText("Target") as HTMLSelectElement).options];
+  expect(options.map((o) => o.text)).toEqual(["Tor"]);
+  cleanup();
+  bar(false, "beacon_of_hope");
+  expect(screen.getByText("On the whole party")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Take action" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("the images left are counted", () => {
+  const spells = [active("mirror_image", "Mirror Image", "mirrored", ["c2"], { left: 2 })];
+  render(<Party snapshot={snapshot(true, spells)} online={[]} token="t" isHost={false} disabled={false} />);
+  expect(screen.getByText("Mirrored (2)")).toBeTruthy();
 });

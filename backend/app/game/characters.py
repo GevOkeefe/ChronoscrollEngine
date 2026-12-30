@@ -101,3 +101,14 @@ class CharactersMixin:
             level_up(character, spells, abilities)
 
         return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def set_reactions(self, player: AuthPlayer, shield: bool) -> dict:
+        """Whether the server may cast Shield for the player's character."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if shield and "shield" not in [*character.spells, *character.feat_spells]:
+                raise GameError(f"{character.name} does not know Shield")
+            character.auto_shield = shield
+
+        return await self._mutate(player.session_id, change, owner=player.id)

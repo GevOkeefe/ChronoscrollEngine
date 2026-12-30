@@ -99,6 +99,8 @@ export interface Character {
   hp: number;
   max_hp: number;
   temp_hp: number;
+  /** The server may cast Shield when it stops a hit. */
+  auto_shield?: boolean;
   armor_class: number;
   hit_die: number;
   hit_dice_remaining: number;
@@ -205,6 +207,8 @@ export interface ActiveSpell {
   targets: string[];
   concentration: boolean;
   helps: boolean;
+  /** How many images Mirror Image has left. */
+  left?: number | null;
 }
 
 export interface Companion {
@@ -304,9 +308,11 @@ export interface Rules {
     key: string; name: string; level: number; kind: string; area: boolean; classes: string[];
     description?: string;
     /** For spells that last: who they are cast on, what they do, how quickly. */
-    aim?: "" | "self" | "ally" | "enemy";
+    aim?: "" | "self" | "ally" | "other" | "enemy";
     effect?: string;
     bonus_action?: boolean;
+    /** Cast by the server when it helps, never as an action. */
+    reaction?: boolean;
   }>;
   summons?: Record<string, {
     note: string; in_combat: boolean; forms: { key: string; name: string }[];
@@ -525,5 +531,6 @@ export function downloadText(filename: string, text: string): void {
 
 /** What a spell is, in a word or two, for lists to choose from. */
 export function spellHint(spell: Rules["spells"][string]): string {
+  if (spell.reaction) return "reaction";
   return { utility: "story effect", boon: "helps", hinder: "hinders" }[spell.kind] ?? spell.kind;
 }
