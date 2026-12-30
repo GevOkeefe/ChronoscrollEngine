@@ -4,8 +4,9 @@ export interface Option {
   hint?: string;
 }
 
-export const asOptions = (table: Record<string, { label: string }>): Option[] =>
-  Object.entries(table).map(([key, value]) => ({ key, label: value.label }));
+/** The [value, text] pairs of a table of the rules, for a Select. */
+export const labelsOf = (table: Record<string, { label: string }>): [string, string][] =>
+  Object.entries(table).map(([key, { label }]) => [key, label]);
 
 /** Choose exactly `count` of the options. */
 export function Picker({ title, options, count, selected, onChange }: {
@@ -42,21 +43,5 @@ export function Picker({ title, options, count, selected, onChange }: {
         );
       })}
     </fieldset>
-  );
-}
-
-export function Select({ name, value, options, onChange }: {
-  name: string;
-  value: string;
-  options: Option[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label>
-      {name}
-      <select aria-label={name} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-      </select>
-    </label>
   );
 }

@@ -157,12 +157,15 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       Provider errors do not leak internal URLs: connection failures say only "Cannot reach
       <label>", and the other messages are the server's own text cut to 200-300 characters.
 - [ ] Optional TLS profile (Caddy) in `docker-compose.yml`.
-- [ ] **Playwright smoke test** using the offline mock provider: create game, create
-      character, take an action, fight, rest, loot.
+- [x] **Playwright smoke test:** `./e2e/run.sh` plays a throwaway copy of the app in the installed
+      Chromium (about 25 s): creator, fight, loot, rest, reload; two players; a streaming stand-in
+      model with the journal. Each main screen is checked wide and narrow, dark and light, for
+      sideways scrolling, spilled or cut text and poor contrast. Its first runs found a banner,
+      ability scores and dice lines that could hardly be read in the light theme.
 
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.
 - [x] Remove the duplicated `lookUpMonster` lambda in `App.tsx`.
-- [ ] Extract the shared `select` helper used by `Adventure`, `DmPanel` and `Companions`.
+- [x] Extract the shared `select` helper (`components/Select.tsx`) used by `Adventure`, `DmPanel` and `Companions`.
 - [x] Fix the stray doc comment above `DmPicker` in `Sidebar.tsx`.

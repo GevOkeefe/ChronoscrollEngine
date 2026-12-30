@@ -3,6 +3,7 @@ import {
   ABILITIES, ApiError, activeTurnId, api, label, newActionId,
   type Character, type Intent, type Rules, type Seat, type Snapshot, type Turn,
 } from "../api";
+import { Select } from "./Select";
 import type { EarlierTurns } from "../useEarlierTurns";
 import type { ActiveTurn } from "../useGameSocket";
 
@@ -294,13 +295,9 @@ export function ActionBar(
   };
 
   const select = (key: string, name: string, options: [string, string][], value?: string) => (
-    <select
-      aria-label={name}
+    <Select bare name={name} options={options}
       value={value ?? pick(key, options.map(([v]) => v))}
-      onChange={(e) => setChoice({ ...choice, [key]: e.target.value })}
-    >
-      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-    </select>
+      onChange={(next) => setChoice({ ...choice, [key]: next })} />
   );
   const targetSelect = select("target", "Target", targetOptions.map((t) => [t.id, t.name]), target);
 

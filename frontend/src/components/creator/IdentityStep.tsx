@@ -1,7 +1,8 @@
 import { label, type Rules } from "../../api";
 import { Passages } from "../CharacterSheet";
 import type { Build, Draft } from "./build";
-import { asOptions, Select } from "./Picker";
+import { Select } from "../Select";
+import { labelsOf } from "./Picker";
 
 export function IdentityStep({ rules, draft, build, update }: {
   rules: Rules;
@@ -17,23 +18,22 @@ export function IdentityStep({ rules, draft, build, update }: {
         <input value={draft.name} maxLength={40} onChange={(e) => update({ name: e.target.value })} />
       </label>
       <div className="choices">
-        <Select name="Race" value={draft.race} options={asOptions(rules.races)}
+        <Select name="Race" value={draft.race} options={labelsOf(rules.races)}
           onChange={(value) => update({ race: value })} />
-        <Select name="Subrace" value={build.subraceKey} options={asOptions(race.subraces)}
+        <Select name="Subrace" value={build.subraceKey} options={labelsOf(race.subraces)}
           onChange={(value) => update({ subrace: value })} />
-        <Select name="Class" value={draft.className} options={asOptions(rules.classes)}
+        <Select name="Class" value={draft.className} options={labelsOf(rules.classes)}
           onChange={(value) => update({ className: value })} />
-        <Select name="Subclass" value={subclass.key} options={build.subclasses}
+        <Select name="Subclass" value={subclass.key} options={build.subclasses.map((s) => [s.key, s.label])}
           onChange={(value) => update({ subclass: value })} />
-        <Select name="Background" value={draft.background} options={asOptions(rules.backgrounds)}
+        <Select name="Background" value={draft.background} options={labelsOf(rules.backgrounds)}
           onChange={(value) => update({ background: value })} />
         <Select name="Alignment" value={draft.alignment}
-          options={Object.entries(rules.alignments).map(([key, text]) => ({ key, label: text }))}
+          options={Object.entries(rules.alignments)}
           onChange={(value) => update({ alignment: value })} />
         <Select name="Gender" value={draft.gender}
           options={[
-            { key: "", label: "Not specified" }, { key: "female", label: "Female" },
-            { key: "male", label: "Male" }, { key: "nonbinary", label: "Non-binary" },
+            ["", "Not specified"], ["female", "Female"], ["male", "Male"], ["nonbinary", "Non-binary"],
           ]}
           onChange={(value) => update({ gender: value })} />
         <label>

@@ -4,6 +4,7 @@ import {
 } from "../api";
 import { CharacterSheet } from "./CharacterSheet";
 import { MonsterPicker } from "./MonsterPicker";
+import { Select } from "./Select";
 
 type Field =
   | "character" | "enemy" | "creature" | "ally" | "name" | "count" | "skill" | "dc" | "save"
@@ -64,13 +65,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
   const set = (key: string, value: string) => setValues((v) => ({ ...v, [key]: value }));
 
   const select = (key: string, name: string, options: [string, string][]) => (
-    <label key={key}>
-      {name}
-      <select aria-label={name} value={pick(key, options.map(([v]) => v))}
-        onChange={(e) => set(key, e.target.value)}>
-        {options.map(([v, shown]) => <option key={v} value={v}>{shown}</option>)}
-      </select>
-    </label>
+    <Select key={key} name={name} options={options} value={pick(key, options.map(([v]) => v))}
+      onChange={(next) => set(key, next)} />
   );
   const input = (key: string, name: string, initial = "", props = {}) => (
     <label key={key}>

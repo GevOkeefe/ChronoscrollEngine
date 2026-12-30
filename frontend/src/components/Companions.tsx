@@ -3,6 +3,7 @@ import {
   api, label, useRequest, type Character, type Companion, type Rules, type Snapshot,
 } from "../api";
 import { useConfirm } from "./Confirm";
+import { Select } from "./Select";
 
 /** The party's familiars, steeds and allies: commands, summoning and (host) new ones. */
 export function Companions({ snapshot, rules, token, character, isHost, disabled, onLookUp }: {
@@ -34,10 +35,8 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
   const creature = chosen("creature", (rules.allies ?? []).map((a) => a.key));
 
   const select = (key: string, name: string, value: string, options: [string, string][]) => (
-    <select aria-label={name} value={value}
-      onChange={(e) => setPick({ ...pick, [key]: e.target.value })}>
-      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-    </select>
+    <Select bare name={name} value={value} options={options}
+      onChange={(next) => setPick({ ...pick, [key]: next })} />
   );
   const nameField = (key: string) => (
     <input aria-label="Companion name" placeholder="Name (optional)" maxLength={40}

@@ -555,6 +555,13 @@ npm run typecheck
 npm run dev      # hot reload; needs the API running
 ```
 
+**Browser test:** `./e2e/run.sh` plays the whole app in the Chromium or Chrome on this computer:
+a fight, loot and a rest, two players at one table, and a streaming stand-in for an AI model. It also
+checks the main screens for cut, spilled or hard-to-read text, wide and narrow, dark and light. It needs Docker
+and Node 20 or newer, takes about half a minute, and uses its own copy of the app with its own
+database, which it removes afterwards. Your saved games are not touched and no AI service is
+called. After a failure, screenshots and logs are in `e2e/results/`.
+
 New database change: edit `backend/app/models.py`, then run from the project root
 
 ```bash

@@ -1,6 +1,7 @@
 import type { Rules } from "../../api";
 import type { Build, Draft, Group } from "./build";
-import { Picker, Select } from "./Picker";
+import { Select } from "../Select";
+import { Picker } from "./Picker";
 
 export function ChoicesStep({ rules, draft, build, update }: {
   rules: Rules;
@@ -26,7 +27,7 @@ export function ChoicesStep({ rules, draft, build, update }: {
         {feat.spell_list && (
           <Select
             name="Feat spellcasting ability" value={build.castingAbility}
-            options={rules.feat_abilities.map((a) => ({ key: a, label: a.toUpperCase() }))}
+            options={rules.feat_abilities.map((a) => [a, a.toUpperCase()])}
             onChange={(value) => update({ featAbility: value })}
           />
         )}

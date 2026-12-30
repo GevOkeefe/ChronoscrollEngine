@@ -52,6 +52,7 @@ backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
 frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
                         CharacterSheet, Adventure, Chat, Companions, LootPanel, DmPanel, LevelUp,
                         Reference, Account, Sidebar, Notifications); vitest + Testing Library
+e2e/                    Playwright smoke test on a throwaway copy of the app; tidy.ts checks layout
 ```
 
 ## Commands
@@ -66,6 +67,7 @@ docker compose run --rm --build tests       # backend tests (profile "test", use
 cd frontend && npm test                     # vitest
 cd frontend && npm run typecheck            # tsc --noEmit
 cd frontend && npm run build                # typecheck + vite build
+./e2e/run.sh                                # the whole app in a real browser (needs Chromium or Chrome)
 cd frontend && npm run dev                  # proxies /api (and ws) to 127.0.0.1:8000
 
 docker compose exec api python -m app.accounts_cli USERNAME   # reset a password
@@ -98,7 +100,8 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
 - Python: type hints, async SQLAlchemy, Pydantic for all inbound data; rules code stays pure and
   testable with an injected RNG (`ScriptedRng` in `tests/conftest.py`).
 - Frontend: TypeScript types mirror API payloads; the character sheet is read-only.
-- Add or adjust tests with every behaviour change (`tests/test_*.py`, `*.test.ts(x)`).
+- Add or adjust tests with every behaviour change (`tests/test_*.py`, `*.test.ts(x)`). After a change
+  to the look of the page, run `./e2e/run.sh`: it finds spilled, cut and unreadable text.
 - Anthropic adapter is tested with a stubbed client only; it has not been run against the live API.
 - Markdown docs: clear headers and lists; code in fenced blocks with a language tag.
 - Commits: one short line naming the features or fixes included (see `git log`).
