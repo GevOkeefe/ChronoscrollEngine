@@ -303,6 +303,17 @@ async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager
     )
 
 
+@router.post("/character/spells/quick")
+async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager) -> dict:
+    return await manager.cast_quickly(player, body.spell, body.slot_level, body.target_id)
+
+
+@router.delete("/session/{session_id}/concentration")
+async def stop_concentrating(session_id: UUID, player: Player, manager: Manager) -> dict:
+    _same_session(player, session_id)
+    return await manager.stop_concentrating(player)
+
+
 @router.post("/character/items/drop")
 async def drop_item(body: schemas.DropItem, player: Player, manager: Manager) -> dict:
     return await manager.drop_item(player, body.item_id, body.quantity)

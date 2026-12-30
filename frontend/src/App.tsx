@@ -333,6 +333,11 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
           <CharacterSheet
             character={mine}
             rules={rules}
+            activeSpells={snapshot.spells}
+            onStopSpell={offline ? undefined : () => run(() =>
+              api(`/session/${seat.sessionId}/concentration`, {
+                token: seat.token, method: "DELETE",
+              }))}
             play={{
               characters: snapshot.characters,
               enemies: snapshot.encounter.enemies.filter((e) => e.hp > 0),

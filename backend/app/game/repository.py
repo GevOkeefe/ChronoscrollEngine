@@ -7,9 +7,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.game import combat
+from app.game import combat, magic
 from app.game.engine import (
-    Companion, Encounter, GameState, Loot, LootItem, RestProposal,
+    ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
 from app.game.journal import Journal
 from app.game.loot import search_blocker
@@ -89,6 +89,7 @@ async def load_state(db: AsyncSession, session: SessionRow) -> GameState:
         rest=RestProposal.model_validate(session.rest) if session.rest else None,
         loot=Loot.model_validate(session.loot or {}),
         companions=[Companion.model_validate(c) for c in session.companions or []],
+        spells=[ActiveSpell.model_validate(s) for s in session.active_spells or []],
     )
     tidy(state)
     return state
@@ -100,6 +101,7 @@ def tidy(state: GameState) -> None:
         if entry.side == "party" and entry.id not in state.characters:
             combat.leave(state, entry.id)
     combat.repair(state)
+    magic.tidy(state)
     state.companions = [c for c in state.companions if c.owner_id in state.characters]
     if state.rest:
         if state.rest.proposed_by not in state.characters:
@@ -155,6 +157,7 @@ async def save_state(db: AsyncSession, session: SessionRow, state: GameState) ->
     session.rest = state.rest.model_dump() if state.rest else None
     session.loot = state.loot.model_dump()
     session.companions = [c.model_dump() for c in state.companions]
+    session.active_spells = [s.model_dump() for s in state.spells]
 
 
 def _described(item: Item | LootItem) -> dict:
@@ -344,7 +347,11 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
              "linked": p.account_id is not None}
             for p in players
         ],
-        "characters": [character_view(c) for c in state.characters.values()],
+        "characters": [
+            {**character_view(c), "armor_class": magic.armor_class(state, c)}
+            for c in state.characters.values()
+        ],
+        "spells": magic.view(state),
         "former_characters": [
             {"id": key, "name": name} for key, name in names.items()
             if key not in state.characters

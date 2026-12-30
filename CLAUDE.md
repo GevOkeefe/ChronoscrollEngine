@@ -6,7 +6,7 @@ Guidance for working in this repository.
 
 **Chronoscroll Engine**: a D&D companion with an AI Dungeon Master, playable alone or by up to six
 players. Stack: React 19 + TypeScript (Vite) / FastAPI + SQLAlchemy async / PostgreSQL 16.
-Docs: `README.md` (player-facing behaviour, accounts, class abilities, companions, loot) and
+Docs: `README.md` (player-facing behaviour, accounts, class abilities, companions, lasting spells, loot) and
 `docs/BLUEPRINT.md` (architecture write-up for a technical manager; the original brief was
 phases I-IV: data model and API, single-player core, state/AI engine, multiplayer). When code and
 BLUEPRINT disagree, the code is right; update the doc if you change what it describes.
@@ -36,14 +36,14 @@ backend/app/
   game/                 turn_manager (orchestration; mixes in characters, human_dm,
                         party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
-                        mixes in dm_actions) with state (limits, GameState and its models), dm (AI
+                        mixes in dm_actions and magic, the spells that last) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper,
                         repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
-  rules/                pure rules: dice, character, creation, data, origins, spells, equipment, items,
+  rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
                         monsters, progression, presets, resources, sheet, reference, catalog, srd
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)

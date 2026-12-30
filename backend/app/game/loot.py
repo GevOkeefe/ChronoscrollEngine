@@ -149,7 +149,7 @@ def _search_body(turn: TurnContext, monster: Monster, name: str) -> None:
 def _search_area(turn: TurnContext, actor: Character) -> None:
     """The surroundings give up their secrets only to a good enough eye."""
     mode = "disadvantage" if HINDERS_CHECKS & set(actor.conditions) else "none"
-    roll = actor.check("perception", mode, turn.rng)
+    roll = turn.check(actor, "perception", mode)
     passed = roll.total >= SEARCH_DC
     turn.record(
         f"{actor.name} perception vs DC {SEARCH_DC}: {roll.breakdown}, "

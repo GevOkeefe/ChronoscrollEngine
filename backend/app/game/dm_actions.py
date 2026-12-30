@@ -12,6 +12,9 @@ from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 from app.rules.monsters import ALL_MONSTERS, Breath, examples, find_monster, max_challenge
 
+# What small models write when they have no name to give.
+NO_NAME = {"n/a", "na", "none", "null", "unknown", "unnamed", "-", ""}
+
 
 class DmActionsMixin:
     """Methods of TurnContext. They rely on its dice and lookup helpers."""
@@ -22,7 +25,7 @@ class DmActionsMixin:
         if not 1 <= dc <= 30:
             raise RuleError("DC must be between 1 and 30")
         character = self.character(character_id)
-        result = character.check(name, advantage, self.rng, save=save)
+        result = self.check(character, name, advantage, save=save)
         outcome = "success" if result.total >= dc else "failure"
         kind = "saving throw" if save else "check"
         return self.record(
@@ -57,7 +60,7 @@ class DmActionsMixin:
         for character in rolling:
             hindered = not save and HINDERS_CHECKS & set(character.conditions)
             mode = _combine(advantage, "disadvantage" if hindered else "none")
-            result = character.check(name, mode, self.rng, save=save)
+            result = self.check(character, name, mode, save=save)
             success = result.total >= dc
             passed += success
             lines.append(self.record(
@@ -92,6 +95,8 @@ class DmActionsMixin:
         if len(encounter.enemies) >= MAX_LISTED_ENEMIES:
             encounter.enemies = self.living_enemies()
         encounter.spawned += 1
+        if name and name.strip().lower() in NO_NAME:
+            name = None
         chosen = (name or f"{monster.name} {encounter.spawned}")[:40]
         taken = {text.lower() for e in encounter.enemies for text in (e.id, e.name)}
         if chosen.lower() in taken:
@@ -160,6 +165,8 @@ class DmActionsMixin:
         target = companion or self.character(character_id)
         if companion is None and target.status == "dead":
             raise RuleError(f"{target.name} is dead")
+        if self.under(enemy.id, "loses_turn"):
+            raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
         if monster.breath and self._breath_ready(enemy, monster.breath):
@@ -171,20 +178,22 @@ class DmActionsMixin:
             if index and target.hp == 0:
                 break
             effects = {} if companion else target.effects
-            mode = advantage
-            if "guarded" in effects:
-                mode = _combine(mode, "disadvantage")
-            if enemy.sapped:  # only its next attack roll suffers
-                mode = _combine(advantage, "disadvantage")
-                enemy.sapped = False
+            mode = _combine(
+                advantage, self.enemy_attack_mode(enemy, target.id),
+                # Of the attacks of a sapped creature only the next roll suffers.
+                "disadvantage" if "guarded" in effects or enemy.sapped else "none",
+            )
+            enemy.sapped = False
             hit, critical, roll_text = self._attack_roll(
-                attack.to_hit, target.armor_class, mode
+                attack.to_hit, target.armor_class if companion else self.armor_class(target),
+                mode, roller=enemy.id,
             )
             using = f" ({attack.name})" if len(attacks) > 1 else ""
             prefix = f"{enemy.name} attacks {target.name}{using}: {roll_text}"
             if not hit:
                 messages.append(self.record(f"{prefix}, miss", PASSED))
                 continue
+            damage = 0
             if companion:
                 effect = self.hurt_companion(companion, [
                     (self._damage_roll([dice], critical), kind)
@@ -199,6 +208,8 @@ class DmActionsMixin:
                     damage //= 2
                 effect = target.take_damage(damage, critical)
             messages.append(self.record(f"{prefix}, hit. {effect}", FAILED))
+            if damage:
+                messages += self.test_concentration(target, damage)
         return " ".join(messages)
 
     def _breath_ready(self, enemy: Enemy, breath: Breath) -> bool:
@@ -217,7 +228,7 @@ class DmActionsMixin:
                 modifier = ALL_MONSTERS[target.monster].save_modifiers[breath.ability]
                 save = roll_d20(modifier, "none", self.rng)
             else:
-                save = target.check(breath.ability, "none", self.rng, save=True)
+                save = self.check(target, breath.ability, save=True)
             saved = save.total >= breath.dc
             damage = rolled
             if saved:
@@ -232,6 +243,8 @@ class DmActionsMixin:
                 f"{target.name} {breath.ability} save {save.total} vs DC {breath.dc}: "
                 f"{'success' if saved else 'failure'}. {outcome}", PASSED if saved else FAILED,
             ))
+            if damage and not isinstance(target, Companion):
+                messages += self.test_concentration(target, damage)
         return " ".join(messages)
 
     def damage_character(self, character_id: str, notation: str, reason: str) -> str:
@@ -240,7 +253,8 @@ class DmActionsMixin:
             f"hazard:{target.id}", 1, f"{target.name} was already harmed by a hazard this turn"
         )
         total = max(0, self._bounded_roll(notation).total)
-        return self.record(f"{reason[:80]}: {target.take_damage(total)}")
+        harm = self.record(f"{reason[:80]}: {target.take_damage(total)}")
+        return ". ".join([harm, *self.test_concentration(target, total)])
 
     def dm_heal(self, character_id: str, notation: str) -> str:
         target = self.character(character_id)
@@ -358,4 +372,5 @@ class DmActionsMixin:
         )
         target.set_condition(condition, active)
         verb = "is now" if active else "is no longer"
-        return self.record(f"{target.name} {verb} {condition}")
+        change = self.record(f"{target.name} {verb} {condition}")
+        return ". ".join([change, *self.test_concentration(target)])

@@ -149,6 +149,8 @@ def repair(state: GameState) -> None:
 def _advance(turn: TurnContext) -> None:
     encounter = turn.state.encounter
     encounter.awaiting = None  # the turn it was about is over
+    if finished := encounter.active_id:
+        turn.end_enemy_turn(finished)
     for _ in range(len(encounter.order)):
         encounter.current += 1
         if encounter.current >= len(encounter.order):
@@ -157,8 +159,10 @@ def _advance(turn: TurnContext) -> None:
         entry = encounter.order[encounter.current]
         if entry.side == "party":
             character = turn.state.characters.get(entry.id)
+            turn.count_round(entry.id)
             if character and character.status in TAKES_TURNS:
                 encounter.bonus_used, encounter.extra_actions = False, 0
+                encounter.bonus_spell = False
                 character.effects = {  # a defense lasts until its owner's turn
                     k: v for k, v in character.effects.items() if k != "guarded"
                 }
@@ -177,4 +181,5 @@ def _advance(turn: TurnContext) -> None:
                 turn.record(f"It is {enemy.name}'s turn")
                 return
             turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
+            turn.end_enemy_turn(enemy.id)
     encounter.current = -1  # nobody in the party can act

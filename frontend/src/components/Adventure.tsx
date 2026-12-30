@@ -215,15 +215,23 @@ export function ActionBar(
   if (spellInfo?.level && !character.feat_cast_used && character.feat_spells.includes(spell)) {
     slots.unshift("0");
   }
-  const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "");
+  const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "")
+    || spellInfo?.aim === "ally";
   const friendly = active === "use_item" || (active === "cast" && allyKind);
-  // Area spells and story effects need no target.
-  const untargeted = spellInfo?.area || spellInfo?.kind === "utility";
+  // Without an enemy in sight, a spell to hinder one works in the story (a guard put to sleep).
+  const inStory = spellInfo?.kind === "utility"
+    || (spellInfo?.kind === "hinder" && enemies.length === 0 && !spellInfo.bonus_action);
+  // Area spells, spells on oneself and story effects need no target.
+  const untargeted = spellInfo?.area || spellInfo?.aim === "self" || inStory;
+  // In a fight these leave the action free, and are cast at once.
+  const quick = active === "cast" && Boolean(turnOf && spellInfo?.bonus_action);
   // Spare the Dying needs someone dying, Revivify someone dead.
   const required = active === "cast"
     ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
     : undefined;
-  const allies = snapshot.characters.filter((c) => !required || c.status === required);
+  const allies = snapshot.characters.filter((c) => (
+    required ? c.status === required : spellInfo?.aim !== "ally" || c.status !== "dead"
+  ));
   const targetOptions: { id: string; name: string }[] = friendly ? allies : enemies;
   const targetIds = targetOptions.map((t) => t.id);
   const target = targetIds.includes(choice.target)
@@ -266,27 +274,43 @@ export function ActionBar(
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const intent = buildIntent();
+    if (quick) {
+      await send(() => api("/character/spells/quick", {
+        token: seat.token,
+        body: {
+          spell, slot_level: intent.slot_level, target_id: intent.target_id ?? "",
+        },
+      }));
+      return;
+    }
     const actionText = text.trim() || (active === "free" ? "" : defaultText(intent, targetOptions));
     if (!actionText) return;
     const payload = JSON.stringify([actionText, intent]);
     if (attempt.current?.payload !== payload) {
       attempt.current = { payload, id: newActionId() };
     }
-    setSending(true);
-    setError(null);
-    try {
+    const clientActionId = attempt.current.id;
+    await send(async () => {
       await api("/action/submit_turn", {
         token: seat.token,
         body: {
           session_id: seat.sessionId,
           character_id: character.id,
-          client_action_id: attempt.current.id,
+          client_action_id: clientActionId,
           action_text: actionText,
           intent,
         },
       });
       attempt.current = null;
       setText("");
+    });
+  };
+
+  const send = async (request: () => Promise<unknown>) => {
+    setSending(true);
+    setError(null);
+    try {
+      await request();
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "The action failed");
     } finally {
@@ -308,7 +332,8 @@ export function ActionBar(
     (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
-    || (active === "cast" && spellInfo?.area && spellInfo.kind !== "heal" && enemies.length === 0
+    || (active === "cast" && spellInfo?.area && !inStory && spellInfo.kind !== "heal"
+      && enemies.length === 0
       && "There are no enemies to hit.")
     || (active === "use_item" && potions.length === 0 && "You have no potions to use.")
     || "";
@@ -355,10 +380,13 @@ export function ActionBar(
             {spellInfo?.level > 0 && select("slot", "Spell slot", slots.map((s) => [s, s === "0" ? "Free (feat)" : `Level ${s} slot`]))}
             {!untargeted ? targetSelect : (
               <span>
-                {spellInfo.kind === "utility" ? "Story effect"
-                  : spellInfo.kind === "heal" ? "Heals the party" : "Hits all enemies"}
+                {inStory ? "Story effect"
+                  : spellInfo.aim === "self" ? "On yourself"
+                    : spellInfo.aim === "enemy" ? "Against all enemies"
+                      : spellInfo.kind === "heal" ? "Heals the party" : "Hits all enemies"}
               </span>
             )}
+            {spellInfo?.effect && !inStory && <small>{spellInfo.effect}</small>}
           </>
         )}
         {active === "use_item" && (
@@ -385,7 +413,8 @@ export function ActionBar(
       {error && <p className="error" role="alert">{error}</p>}
       {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
       <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
-        {sending ? (dmBusy ? "Resolving…" : "Sending…") : "Take action"}
+        {sending ? (dmBusy ? "Resolving…" : "Sending…")
+          : quick ? "Cast (bonus action)" : "Take action"}
       </button>
     </form>
   );

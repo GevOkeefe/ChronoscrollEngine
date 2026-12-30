@@ -1,5 +1,6 @@
 import { activeTurnId, api, label, useRequest, type Snapshot } from "../api";
 import { useConfirm } from "./Confirm";
+import { SpellTags } from "./SpellTags";
 
 export function Party({ snapshot, online, token, isHost, disabled }: {
   snapshot: Snapshot;
@@ -26,6 +27,8 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
       <ul className="party">
         {snapshot.players.map((player) => {
           const character = snapshot.characters.find((c) => c.player_id === player.id);
+          const enchanted = (snapshot.spells ?? []).some(
+            (s) => character && s.targets.includes(character.id));
           const here = online.includes(player.id);
           return (
             <li key={player.id}>
@@ -42,7 +45,7 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                   <meter min={0} max={character.max_hp} value={character.hp}
                     low={character.max_hp / 4} high={character.max_hp / 2} optimum={character.max_hp}
                     aria-label={`${character.name} hit points`} />
-                  {(character.conditions.length > 0 || character.status !== "ok") && (
+                  {(character.conditions.length > 0 || character.status !== "ok" || enchanted) && (
                     <span className="chips">
                       {character.status !== "ok" && (
                         <span className="chip bad">{label(character.status)}</span>
@@ -50,6 +53,7 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                       {character.conditions.map((c) => (
                         <span key={c} className="chip bad">{label(c)}</span>
                       ))}
+                      <SpellTags spells={snapshot.spells} id={character.id} />
                     </span>
                   )}
                 </>

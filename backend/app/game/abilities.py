@@ -3,7 +3,6 @@
 from app.game.engine import INCAPACITATING, TurnContext
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
-from app.rules.dice import roll_d20
 from app.rules.resources import ABILITIES, SLOT_COST, maximum, remaining
 
 
@@ -100,11 +99,11 @@ def _turn_undead(turn: TurnContext, actor: Character) -> None:
     dc = 8 + actor.proficiency_bonus + actor.modifier("wis")
     turn.record(f"{actor.name} presents a holy symbol to turn the undead")
     for enemy in undead:
-        save = roll_d20(MONSTERS[enemy.monster].save_modifiers["wis"], "none", turn.rng)
-        enemy.turned = save.total < dc
+        saved, total, note = turn.enemy_save(enemy, "wis", dc)
+        enemy.turned = not saved
         turn.record(
             f"{enemy.name} {'is turned' if enemy.turned else 'resists'} "
-            f"({save.total} vs DC {dc})"
+            f"({total} vs DC {dc}){note}"
         )
 
 

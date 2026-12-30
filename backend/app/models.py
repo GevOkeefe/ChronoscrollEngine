@@ -53,6 +53,7 @@ class SessionRow(Base):
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)
     companions: Mapped[list] = mapped_column(JSONB, default=list)
+    active_spells: Mapped[list] = mapped_column(JSONB, default=list)
     # The campaign journal (game/journal.py), the last turn it covers, and the host's switch.
     journal: Mapped[dict] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb"), default=dict

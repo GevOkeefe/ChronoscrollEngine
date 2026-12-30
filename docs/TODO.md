@@ -166,6 +166,17 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       sideways scrolling, spilled or cut text and poor contrast. Its first runs found a banner,
       ability scores and dice lines that could hardly be read in the light theme.
 
+## Step 10: Spells that change the dice
+
+- [x] **Buff and control spells with concentration:** 23 spells that only spent a slot now change the
+      rolls (`rules/spell_effects.py`, `game/magic.py`): Bless, Guidance, Magic Weapon, Divine Favor,
+      Shield of Faith, Mage Armor, Barkskin, Blur, Protection from Evil, Haste, Invisibility, Aid,
+      False Life, Lesser Restoration, Hunter's Mark, Hex, Hold Person, Blindness/Deafness, Bane,
+      Entangle, Faerie Fire, Hypnotic Pattern, Sleep. Rules checked on dndbeyond.com.
+- [ ] *(later)* Still story effects although they would change dice: Shield and Armor of Agathys (they
+      need reactions), Heroism, Resistance, Slow, Fear, Web, Ray of Enfeeblement, Warding Bond,
+      Beacon of Hope.
+
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.

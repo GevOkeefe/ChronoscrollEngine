@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ABILITIES, coins, label, signed,
-  type AbilityUse, type Character, type ClassAbility, type Note, type Rules,
+  ABILITIES, coins, label, signed, spellHint,
+  type AbilityUse, type ActiveSpell, type Character, type ClassAbility, type Note, type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
 import { useConfirm } from "./Confirm";
@@ -162,9 +162,15 @@ type Tab = (typeof TABS)[number];
 
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
-export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }: {
+export function CharacterSheet({
+  character: c, rules, onDrop, play, onShortcut, activeSpells = [], onStopSpell,
+}: {
   character: Character;
   rules: Rules;
+  /** Every spell at work in the game; the sheet picks its own. */
+  activeSpells?: ActiveSpell[];
+  /** Given, the character can let go of the spell they concentrate on. */
+  onStopSpell?: () => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   /** Given, class abilities can be used. */
@@ -184,7 +190,12 @@ export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0));
   const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
   const casting = c.spellcasting;
-  const effects = Object.entries(c.effects ?? {});
+  // What Aid lends is told by its spell, below.
+  const effects = Object.entries(c.effects ?? {}).filter(([key]) => key !== "aided");
+  const enchantments = activeSpells.filter((s) => s.targets.includes(c.id));
+  const held = activeSpells.find((s) => s.caster_id === c.id && s.concentration);
+  const casterOf = (s: ActiveSpell) =>
+    s.caster_id === c.id ? "" : play?.characters.find((x) => x.id === s.caster_id)?.name ?? "";
   const hurt = c.hp <= c.max_hp / 4 ? "low" : c.hp <= c.max_hp / 2 ? "half" : "";
 
   const panel = (name: Tab, children: ReactNode) => (
@@ -251,6 +262,29 @@ export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }
             <About key={key} name={label(key)} text={rules.condition_descriptions?.[key]} />
           ))}
         </>
+      )}
+
+      {(enchantments.length > 0 || held) && (
+        <div role="group" aria-label="Spells at work">
+          <p className="chips">
+            {enchantments.map((s, i) => (
+              <span key={i} className={`chip ${s.helps ? "good" : "bad"}`} title={s.about}>
+                {s.name}{casterOf(s) && ` from ${casterOf(s)}`}
+              </span>
+            ))}
+          </p>
+          {held && (
+            <p>
+              Concentrating on {held.name}{" "}
+              {onStopSpell && (
+                <button type="button" className="quiet" onClick={onStopSpell}
+                  aria-label={`Stop concentrating on ${held.name}`}>
+                  Stop
+                </button>
+              )}
+            </p>
+          )}
+        </div>
       )}
 
       <div className="stats">
@@ -412,7 +446,7 @@ export function CharacterSheet({ character: c, rules, onDrop, play, onShortcut }
                 <span>{spell?.name ?? key}</span>
                 <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
                 {spell?.kind && spell.kind !== "utility" && (
-                  <span className="tag">{spell.kind}</span>
+                  <span className="tag" title={spell.effect}>{spellHint(spell)}</span>
                 )}
                 {onShortcut && (
                   <button className="quiet drop" aria-label={`Cast ${spell?.name ?? key}`}

@@ -2,6 +2,8 @@ export interface Option {
   key: string;
   label: string;
   hint?: string;
+  /** Said on hovering, when there is more to say than the hint. */
+  title?: string;
 }
 
 /** The [value, text] pairs of a table of the rules, for a Select. */
@@ -26,7 +28,7 @@ export function Picker({ title, options, count, selected, onChange }: {
       {options.map((option) => {
         const checked = selected.includes(option.key);
         return (
-          <label key={option.key} title={option.hint}>
+          <label key={option.key} title={option.title || option.hint}>
             <input
               type="checkbox"
               checked={checked}

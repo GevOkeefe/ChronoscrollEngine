@@ -1,0 +1,133 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { ActiveSpell, Character, Rules, Seat, Snapshot } from "../api";
+import { ActionBar } from "./Adventure";
+import { CharacterSheet } from "./CharacterSheet";
+import { CombatStrip } from "./CombatStrip";
+import { Party } from "./Party";
+
+const zero = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+const mira = {
+  id: "c1", player_id: "p1", name: "Mira", class_name: "cleric", class_label: "Cleric", level: 1,
+  abilities: zero, modifiers: zero, saving_throws: zero, skills: {}, proficient_skills: [],
+  proficiency_bonus: 2, hp: 8, max_hp: 13, temp_hp: 0, armor_class: 15, hit_die: 8,
+  hit_dice_remaining: 1, spell_slots: { "1": { max: 2, used: 0 } }, conditions: [], status: "ok",
+  death_successes: 0, death_failures: 0, items: [], language_labels: [], traits: [],
+  masteries: [], gold_cp: 0, caster: "full", feat_spells: [], feat_cast_used: false, xp: 0,
+  next_level_xp: 300, level_up: null, effects: { aided: "5" },
+  spells: ["bless", "shield_of_faith", "sleep", "light", "blur"],
+} as unknown as Character;
+const tor = { ...mira, id: "c2", player_id: "p2", name: "Tor", effects: {} } as Character;
+const fallen = { ...mira, id: "c3", player_id: "p3", name: "Una", status: "dead" } as Character;
+
+const spell = (key: string, name: string, kind: string, extra: object = {}) =>
+  ({ key, name, kind, level: 1, area: false, classes: ["cleric"], ...extra });
+const rules = {
+  skills: {}, masteries: {}, spells: {
+    bless: spell("bless", "Bless", "boon", { aim: "ally", effect: "+1d4 to attack rolls" }),
+    shield_of_faith: spell("shield_of_faith", "Shield of Faith", "boon",
+      { aim: "ally", effect: "+2 to armor class", bonus_action: true }),
+    sleep: spell("sleep", "Sleep", "hinder", { aim: "enemy", area: true, effect: "sleep until harmed" }),
+    blur: spell("blur", "Blur", "boon", { aim: "self", effect: "hard to hit" }),
+    light: spell("light", "Light", "utility", { level: 0 }),
+  },
+} as unknown as Rules;
+
+const active = (key: string, name: string, tag: string, targets: string[], extra = {}): ActiveSpell =>
+  ({ spell: key, name, tag, about: "about it", caster_id: "c1", targets, concentration: true,
+    helps: true, ...extra });
+const goblin = { id: "g1", monster: "goblin", name: "Goblin", armor_class: 15, hp: 7, max_hp: 7 };
+const snapshot = (fight: boolean, spells: ActiveSpell[] = []) => ({
+  session: { id: "s1" }, spells, turns: [],
+  players: [
+    { id: "p1", display_name: "Kim", is_host: true }, { id: "p2", display_name: "Lee", is_host: false },
+  ],
+  characters: [mira, tor, fallen],
+  encounter: fight ? {
+    enemies: [goblin], current: 0, round: 1,
+    order: [{ id: "c1", side: "party", initiative: 9 }, { id: "g1", side: "enemy", initiative: 5 }],
+  } : { enemies: [] },
+}) as unknown as Snapshot;
+const seat = { token: "t", sessionId: "s1" } as unknown as Seat;
+
+let calls: [string, unknown][];
+beforeEach(() => {
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push([url, JSON.parse(String(init.body))]);
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const bar = (fight: boolean, key: string) => render(
+  <ActionBar seat={seat} rules={rules} snapshot={snapshot(fight)} character={mira}
+    dmBusy={false} offline={false} shortcut={{ n: 1, kind: "cast", choice: { spell: key } }} />);
+
+test("a helping spell offers the living party and says what it does", async () => {
+  bar(true, "bless");
+  const options = [...(screen.getByLabelText("Target") as HTMLSelectElement).options];
+  expect(options.map((o) => o.text)).toEqual(["Mira", "Tor"]);
+  expect(screen.getByText("+1d4 to attack rolls")).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText("Target"), "Tor");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][0]).toBe("/api/action/submit_turn");
+  expect(calls[0][1]).toMatchObject({ intent: { type: "cast", spell: "bless", target_id: "c2" } });
+});
+
+test("a bonus-action spell is cast at once in a fight, and as an action outside one", async () => {
+  bar(true, "shield_of_faith");
+  await userEvent.click(screen.getByRole("button", { name: "Cast (bonus action)" }));
+  expect(calls).toEqual([["/api/character/spells/quick",
+    { spell: "shield_of_faith", slot_level: 1, target_id: "c1" }]]);
+  cleanup();
+  bar(false, "shield_of_faith");
+  expect(screen.getByRole("button", { name: "Take action" })).toBeTruthy();
+});
+
+test("only what has no effect on the dice is called a story effect", () => {
+  bar(true, "sleep");
+  expect(screen.getByText("Against all enemies")).toBeTruthy();
+  cleanup();
+  bar(false, "sleep"); // a guard put to sleep, say
+  expect(screen.getByText("Story effect")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Take action" }) as HTMLButtonElement).disabled).toBe(false);
+  cleanup();
+  bar(true, "blur");
+  expect(screen.getByText("On yourself")).toBeTruthy();
+  cleanup();
+  bar(true, "light");
+  expect(screen.getByText("Story effect")).toBeTruthy();
+});
+
+test("the sheet shows the spells at work and lets go of the one held", async () => {
+  const stop = vi.fn();
+  const spells = [
+    active("bless", "Bless", "blessed", ["c1", "c2"]),
+    active("aid", "Aid", "aided", ["c1"], { caster_id: "c2", concentration: false }),
+  ];
+  render(<CharacterSheet character={mira} rules={rules} activeSpells={spells} onStopSpell={stop}
+    play={{ characters: [mira, tor], enemies: [], disabled: false, onUse: () => undefined }} />);
+  const atWork = within(screen.getByRole("group", { name: "Spells at work" }));
+  expect(atWork.getByText("Bless")).toBeTruthy();
+  expect(screen.getByText("Aid from Tor")).toBeTruthy();
+  expect(screen.queryByText("Aided")).toBeNull();
+  await userEvent.click(screen.getByLabelText("Stop concentrating on Bless"));
+  expect(stop).toHaveBeenCalledOnce();
+  cleanup();
+  render(<CharacterSheet character={tor} rules={rules} activeSpells={spells} onStopSpell={stop} />);
+  expect(screen.queryByText(/Concentrating/)).toBeNull();
+});
+
+test("tags show who is under a spell, once per spell", () => {
+  const spells = [
+    active("bless", "Bless", "blessed", ["c2"]),
+    active("bless", "Bless", "blessed", ["c2"], { caster_id: "c2" }),
+    active("hold_person", "Hold Person", "held", ["g1"], { helps: false }),
+  ];
+  render(<Party snapshot={snapshot(true, spells)} online={[]} token="t" isHost={false} disabled={false} />);
+  expect(screen.getAllByText("Blessed")).toHaveLength(1);
+  render(<CombatStrip snapshot={snapshot(true, spells)} />);
+  expect(screen.getByText("Held").className).toBe("chip bad");
+});

@@ -446,6 +446,15 @@ present), and descriptions go to the browser but never to the model.
 (`GET /api/reference`, `GET /api/reference/{section}/{key}`), and a test fails if a
 file goes unread.
 
+Lasting spells are one list on the session (`sessions.active_spells`, migration 0019): spell,
+caster, targets and time left, for party and enemies alike. `rules/spell_effects.py` is the table
+of what each does; `game/magic.py` (a mixin of `TurnContext`) casts and ends them and answers the
+engine's questions about armor class, advantage and extra dice. Nothing is copied onto those
+affected, except Aid's hit points, so removing the entry undoes a spell; `magic.tidy` drops
+entries whose caster or targets are gone whenever a game is loaded. Bonus-action spells use
+`POST /api/character/spells/quick` (no model call), and
+`DELETE /api/session/{id}/concentration` lets a spell go.
+
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
@@ -553,7 +562,7 @@ There are no optimistic updates: the screen shows only what the server has commi
 | One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
 | Trusted-network security model | Hashed bearer tokens, accounts, local-only game creation, input validation, optional HTTPS with a self-made certificate | A public certificate and a security review before any public exposure |
 | Snapshot size grows with party and history | Capped at 50 turns and 6 players: about 66 KB of turns (1.3 KB each, measured) plus the sheets | Not worth deltas on a home network; compress first if it ever matters |
-| Rules coverage | 12 classes, levels 1-5, simplified features, narrated utility spells | Movement, reactions, concentration, levelling, fuller class features |
+| Rules coverage | 12 classes, levels 1-5, simplified features, 23 lasting spells with concentration, the other utility spells narrated | Movement, reactions, higher levels, fuller class features |
 | Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
 
 ## Verification

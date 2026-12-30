@@ -77,6 +77,7 @@ class Encounter(BaseModel):
     # Whose described action in a fight the human DM has yet to answer.
     awaiting: str | None = None
     bonus_used: bool = False  # by whoever's turn it is
+    bonus_spell: bool = False  # it was a spell, so only a cantrip may follow
     extra_actions: int = 0  # from Action Surge
 
     @property
@@ -164,7 +165,19 @@ class Companion(BaseModel):
         return ALL_MONSTERS[self.monster].armor_class
 
 
+class ActiveSpell(BaseModel):
+    """A spell that lasts. What it does is in `rules/spell_effects.py`."""
+
+    spell: str
+    caster_id: str
+    targets: list[str] = Field(default_factory=list)  # characters or enemies
+    dc: int = 0  # for repeated saving throws
+    rounds: int = 10  # left in a fight, for spells of minutes
+    actions: int = 3  # its caster's actions left outside one
+
+
 class GameState(BaseModel):
+    spells: list[ActiveSpell] = Field(default_factory=list)
     companions: list[Companion] = Field(default_factory=list)
     characters: dict[str, Character] = Field(default_factory=dict)
     encounter: Encounter = Field(default_factory=Encounter)

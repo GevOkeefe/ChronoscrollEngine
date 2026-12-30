@@ -1,4 +1,4 @@
-import { ABILITIES, label, type Ability, type Rules } from "../../api";
+import { ABILITIES, label, spellHint, type Ability, type Rules } from "../../api";
 import type { Option } from "./Picker";
 
 /** Everything the player has entered so far. */
@@ -57,7 +57,8 @@ export function buildOf(rules: Rules, draft: Draft) {
   const spellOption = (s: (typeof spells)[number]): Option => ({
     key: s.key,
     label: s.level ? `${s.name} (level ${s.level})` : s.name,
-    hint: s.kind === "utility" ? "story effect" : s.kind,
+    hint: spellHint(s),
+    title: s.effect,
   });
   const skillOption = (s: string): Option => ({ key: s, label: label(s) });
 

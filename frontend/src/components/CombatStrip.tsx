@@ -1,4 +1,5 @@
 import { activeTurnId, type Snapshot } from "../api";
+import { SpellTags } from "./SpellTags";
 import { TurnClock, type TurnTime } from "./TurnClock";
 
 /**
@@ -60,6 +61,7 @@ export function CombatStrip({ snapshot, clock, onNudge }: {
               aria-label={`${enemy.name} hit points`}
             />
             <small>{enemy.hp}/{enemy.max_hp}</small>
+            <SpellTags spells={snapshot.spells} id={enemy.id} />
           </li>
         ))}
       </ul>

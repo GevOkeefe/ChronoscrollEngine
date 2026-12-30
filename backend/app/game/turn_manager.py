@@ -40,6 +40,7 @@ from app.llm.base import LLMError, ProviderRegistry
 from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character
 from app.rules.dice import RandomSource
+from app.rules.spells import SPELLS
 
 MAX_PLAYERS = 6
 JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -346,6 +347,37 @@ class GameTurnManager(
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
+    async def cast_quickly(
+        self, player: AuthPlayer, spell: str, slot_level: int, target_id: str
+    ) -> dict:
+        """Cast a bonus-action spell in a fight. The action is still to come."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            turn = TurnContext(state, character.id, self._rng)
+            if combat.active_id(turn) is None:
+                raise GameError("Outside a fight, cast it as your action", 409)
+            self._require_turn(turn, character.id)
+            if turn.state.encounter.awaiting == character.id:
+                raise GameError("Wait for the Dungeon Master to answer", 409)
+            if spell not in SPELLS or not SPELLS[spell].bonus_action:
+                raise GameError("That spell takes your action")
+            turn.cast(spell, slot_level, target_id or None)
+            turn.state.rest = None
+            await self._keep(db, session, state, turn, None)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def stop_concentrating(self, player: AuthPlayer) -> dict:
+        """Let go of a spell: possible at any moment, and costs nothing."""
+
+        async def change(db, session, state: GameState) -> None:
+            turn = TurnContext(state, self._own_character(player, state).id, self._rng)
+            turn.stop_concentrating()
+            await self._keep(db, session, state, turn, None)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
     # --- companions -------------------------------------------------------
 
     async def summon(self, player: AuthPlayer, spell: str, form: str, name: str) -> dict:
@@ -489,6 +521,8 @@ class GameTurnManager(
             human = session.dm_player_id is not None
             if human and turn.state.encounter.awaiting == character_id:
                 raise GameError("Wait for the Dungeon Master to answer", 409)
+            if not fighting:
+                turn.count_action()  # short spells run out as the story moves on
             turn.resolve_intent(intent)
             turn.state.rest = None  # the story moved on, so any planned rest is off
             # Moving the story along is what makes the area worth searching again.

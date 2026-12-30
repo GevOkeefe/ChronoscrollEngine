@@ -1247,3 +1247,10 @@ def test_other_levels_bring_no_improvement():
     assert level_up_choices(fighter)["ability_points"] == 0
     with pytest.raises(RuleError, match="no Ability Score Improvement"):
         level_up(fighter, [], {"str": 2})
+
+
+@pytest.mark.parametrize("name", ["N/A", "none", " ", None])
+def test_a_creature_without_a_real_name_gets_one(name):
+    turn = context(hero())
+    turn.spawn_enemy("goblin", name)
+    assert turn.living_enemies()[0].name == "Goblin 1"

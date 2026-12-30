@@ -159,6 +159,12 @@ class UseAbility(_Body):
     amount: int = Field(default=0, ge=0, le=100)
 
 
+class QuickCast(_Body):
+    spell: _text(40)
+    slot_level: int = Field(default=0, ge=0, le=9)
+    target_id: Annotated[str, StringConstraints(max_length=60)] = ""
+
+
 Username = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$"
 )]

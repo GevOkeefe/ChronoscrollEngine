@@ -47,7 +47,7 @@ def _raise_alarm(turn: TurnContext, watchers: list[Character], trancers: list[Ch
         *((c, "none") for c in watchers), *((c, "disadvantage") for c in trancers)
     ):
         bonus = character.proficiency_bonus if character.feat == "alert" else 0
-        roll = character.check("perception", advantage, turn.rng, bonus=bonus)
+        roll = turn.check(character, "perception", advantage, bonus=bonus)
         heard = roll.total >= WATCH_DC
         turn.record(
             f"{character.name} perception vs DC {WATCH_DC}: {roll.breakdown}, "
@@ -78,6 +78,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
 
     turn.record(f"The party begins a {kind} rest")
     turn.dismiss_companions("conjured")  # they do not last through a rest
+    turn.end_lasting("minutes")
     for shift in range(1, SHIFTS[kind] + 1):
         watchers = [c for c in resting if activity(c) == f"watch_{shift}"]
         names = ", ".join(c.name for c in watchers) or "nobody"
@@ -100,6 +101,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
             turn.record(
                 "The long rest is interrupted; the hours already slept count as a short rest"
             )
+            turn.end_lasting("hour")
             for character in resting:
                 if character.hp > 0:
                     for line in character.short_rest(_hit_dice(proposal, character), turn.rng):
@@ -110,6 +112,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         combat.sync(turn, surprised)
         return False
 
+    turn.end_lasting("hour", *(["day"] if kind == "long" else []))
     for character in resting:
         if character.hp == 0:
             character.heal_character(1)

@@ -80,8 +80,8 @@ class Monster:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
         if damage_type in self.immunities:
             return "immune"
-        # Nobody can get a magic or silvered weapon that works, so immunity to
-        # ordinary weapons only halves their damage: otherwise some fights never end.
+        # Only the Magic Weapon spell makes a weapon magical here, so immunity to
+        # ordinary weapons just halves their damage: otherwise some fights never end.
         ordinary = self.weapon_resistances | self.weapon_immunities
         if damage_type in self.resistances or (not magical and damage_type in ordinary):
             return "resistant"

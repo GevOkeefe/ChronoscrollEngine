@@ -90,7 +90,7 @@ languages), **Combat** (attacks and class abilities), **Spells**, **Features** a
 
 Rangers, rogues and warlocks have no separate counter (warlock slots return on a short
 rest). In a fight you may use one **bonus action** each turn, **before** your action,
-because your action ends the turn. Rage is no longer always on. Counts follow the 2014
+because your action ends the turn. Counts follow the 2014
 class tables; the effects are simplified, and other class features are not played out.
 
 ## A human Dungeon Master
@@ -187,6 +187,54 @@ Simplified compared with the rules: companions share their owner's place in the 
 order instead of rolling initiative, and positions, concentration, corpses for Animate
 Dead and the steed's extra abilities are not tracked.
 
+## Spells that last
+
+These spells change the dice. The server keeps track of them; the sheet, the party list and the
+enemies in the combat strip show who is under what, and the dice log says what each one added.
+
+| Spell | What it does here |
+|---|---|
+| Bless | +1d4 to attack rolls and saving throws, for up to three (one more per higher slot) |
+| Guidance | +1d4 to the next ability check |
+| Magic Weapon *(bonus action)* | +1 to hit and damage with any weapon the character uses, which counts as magical |
+| Divine Favor *(bonus action)* | +1d4 radiant damage on your weapon hits |
+| Shield of Faith *(bonus action)* | +2 to Armor Class |
+| Mage Armor | Armor Class 13 + DEX while wearing no armor; no concentration |
+| Barkskin | Armor Class of at least 16 |
+| Blur | Attacks against you have disadvantage |
+| Protection from Evil | The same, from aberrations, celestials, elementals, fey, fiends and undead |
+| Haste | +2 to Armor Class, advantage on DEX saves, one more strike when you attack |
+| Invisibility | Advantage on your attacks, disadvantage on those against you, until you attack or cast |
+| Aid | +5 current and maximum HP for up to three (5 more per higher slot); no concentration |
+| False Life | 1d4 + 4 temporary HP (5 more per higher slot); no concentration |
+| Lesser Restoration | Ends being blinded, deafened, paralyzed or poisoned |
+| Hunter's Mark, Hex *(bonus action)* | +1d6 damage on your hits against the target. When it falls, the mark moves to the next enemy you attack, for a bonus action |
+| Hold Person | A humanoid that fails a WIS save loses its turns; attacks have advantage and melee hits are critical. It saves again after each of its turns |
+| Blindness/Deafness | On a failed CON save it attacks with disadvantage and is attacked with advantage; it saves again after each turn. No concentration |
+| Bane | -1d4 to attacks and saves of up to three that fail a CHA save |
+| Entangle | Every enemy that fails a STR save attacks with disadvantage and is attacked with advantage |
+| Faerie Fire | Attacks have advantage against every enemy that fails a DEX save |
+| Hypnotic Pattern | Every enemy that fails a WIS save loses its turns until it is harmed |
+| Sleep | 5d8 HP of enemies (2d8 more per higher slot), weakest first, sleep until harmed. No concentration; not for undead |
+
+- **Concentration:** all others need it, and you can hold only one such spell. A new one ends the
+  old. After each hit you make a CON save against 10 or half the damage, whichever is higher. It
+  also ends at 0 HP or when you are incapacitated or stunned, or with **Stop** on the sheet.
+- **Bonus action:** in a fight these spells are cast at once and leave your action free. After one,
+  only a cantrip can be cast that turn.
+- **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
+  they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
+  hours (Mage Armor, Aid) with a long rest.
+- The same spell does not add up with itself. Different spells do.
+- These rules follow the [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting).
+
+Simplified compared with the rules: positions are not tracked, so an area spell reaches every enemy
+and no ally. Bless and Aid go to the ally you choose, then to the others in party order. Entangled
+creatures do not try to break free, nobody wakes a sleeper, Haste leaves no weariness behind, and
+Hex does not hinder ability checks. Spells that deal damage (Moonbeam, Spirit Guardians and so on)
+strike once and need no concentration, and neither do summoned creatures. With no enemy present, a
+spell that hinders enemies is a story effect, for example to put a guard to sleep.
+
 ## Searching for loot
 
 The **Loot** panel has a **Search for loot** button, usable outside combat. The server
@@ -251,10 +299,11 @@ and licence).
   every conscious character saves against it, since positions are not tracked, and it
   returns on the recharge roll. Damage resistance, immunity and
   vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
-  their damage here, because no magic or silvered weapon has an effect. Spellcasting,
+  their damage here, because only the Magic Weapon spell makes a weapon magical. Spellcasting,
   legendary actions, reactions and special traits are not played out by the engine.
 - **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
-  roll or saving throw are resolved by the engine; the rest are story effects.
+  roll or saving throw are resolved by the engine, and so are the
+  [spells that last](#spells-that-last); the rest are story effects.
 - **Items:** equipment granted or found has its real statistics. Healing potions work;
   other magic items are described, and their effects play out in the story.
 - **Descriptions:** open "About" under an item, spell or condition; hover over a skill,
@@ -339,7 +388,7 @@ this game's Dexterity value for them.
   - Restarting the server gives the current turn its full time again.
 - Players cannot choose advantage. Attacks gain it from vex or a prone target and lose
   it to blinded, frightened, poisoned, prone or restrained; frightened and poisoned also
-  hinder checks. The DM may grant either in a described action. A rogue's Sneak Attack
+  hinder checks. [Spells](#spells-that-last) can change both. The DM may grant either in a described action. A rogue's Sneak Attack
   needs advantage, or a conscious ally and no disadvantage.
 - A fight the DM starts rolls initiative before anyone attacks.
 - **Settings:** the header button opens one window for the Dungeon Master (who, model, reply length,
@@ -417,7 +466,6 @@ Splitting XP equally is this game's choice.
 **Spare the Dying** stabilises a dying ally and **Revivify** restores a dead one with
 1 HP. A player whose character has died can lay them to rest and create a new one, with
 fresh dice rolls; the old character's turns stay in the story.
-- Reactions, opportunity attacks, bonus actions and movement are not modelled.
 
 ## Notifications and suggestion limits
 
@@ -638,13 +686,15 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 
 ## Limits
 
-Levels 1-5, spell levels up to 3. Class and subclass features are
-simplified (for example, rage is a permanent +2 to Strength attacks). Combat has
-initiative but no movement. Spells marked
-"story effect" spend a slot and are left to the DM's narration. The push and slow
-masteries are narrated only. Movement, concentration, reactions, bonus actions,
-multiclassing and feats in place of ability score improvements are not modelled. A player has one active character per game; rejoining as a
-new player would give fresh dice rolls. One API instance only.
+- Levels 1-5, spell levels up to 3. Class and subclass features are simplified (for example, rage
+  gives +2 to Strength attacks and halves physical damage, and nothing else).
+- Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
+  reactions or opportunity attacks. The push and slow masteries are narrated only.
+- Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
+  tracked for the [spells that last](#spells-that-last) only.
+- Multiclassing and feats in place of ability score improvements are not offered.
+- A player has one active character per game; rejoining as a new player would give fresh dice rolls.
+- One API instance only.
 
 Rules content mixes 2014-style races with 2024-style weapon mastery. It is loosely based
 on SRD concepts (published by Wizards of the Coast under CC BY 4.0) with simplified

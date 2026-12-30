@@ -191,7 +191,20 @@ export interface Snapshot {
   usage?: { input: number; output: number; cached: number; turns: number };
   journal?: Journal;
   companions?: Companion[];
+  spells?: ActiveSpell[];
   chat?: ChatMessage[];
+}
+
+/** A spell at work on characters or enemies. */
+export interface ActiveSpell {
+  spell: string;
+  name: string;
+  tag: string;
+  about: string;
+  caster_id: string;
+  targets: string[];
+  concentration: boolean;
+  helps: boolean;
 }
 
 export interface Companion {
@@ -290,6 +303,10 @@ export interface Rules {
   spells: Record<string, {
     key: string; name: string; level: number; kind: string; area: boolean; classes: string[];
     description?: string;
+    /** For spells that last: who they are cast on, what they do, how quickly. */
+    aim?: "" | "self" | "ally" | "enemy";
+    effect?: string;
+    bonus_action?: boolean;
   }>;
   summons?: Record<string, {
     note: string; in_combat: boolean; forms: { key: string; name: string }[];
@@ -504,4 +521,9 @@ export function downloadText(filename: string, text: string): void {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+/** What a spell is, in a word or two, for lists to choose from. */
+export function spellHint(spell: Rules["spells"][string]): string {
+  return { utility: "story effect", boon: "helps", hinder: "hinders" }[spell.kind] ?? spell.kind;
 }

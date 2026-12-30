@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { ABILITIES, api, useRequest, type Ability, type Character, type Rules } from "../api";
+import {
+  ABILITIES, api, spellHint, useRequest, type Ability, type Character, type Rules,
+} from "../api";
 
 const NAMES: Record<Ability, string> = {
   str: "Strength", dex: "Dexterity", con: "Constitution",
@@ -85,7 +87,7 @@ export function LevelUp({ character, rules, token, disabled }: {
             const checked = picked.includes(key);
             const spell = rules.spells[key];
             return (
-              <label key={key}>
+              <label key={key} title={spell?.effect}>
                 <input
                   type="checkbox"
                   checked={checked}
@@ -96,6 +98,7 @@ export function LevelUp({ character, rules, token, disabled }: {
                 />
                 {spell?.name ?? key}
                 {spell?.level ? <small> level {spell.level}</small> : null}
+                {spell?.kind && <small> {spellHint(spell)}</small>}
               </label>
             );
           })}

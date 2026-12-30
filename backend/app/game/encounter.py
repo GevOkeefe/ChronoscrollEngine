@@ -48,7 +48,7 @@ def _flee(turn: TurnContext, runners: list[Character]) -> bool:
     escaped = 0
     for character in runners:
         skill = max(("athletics", "acrobatics"), key=character.skill_modifier)
-        roll = character.check(skill, "none", turn.rng)
+        roll = turn.check(character, skill)
         passed = roll.total >= FLEE_DC
         escaped += passed
         turn.record(
@@ -82,7 +82,7 @@ def _negotiate(turn: TurnContext, proposal: RestProposal) -> bool:
         for c in standing
     )
     dc = min(MAX_DC, NEGOTIATE_BASE_DC + len(turn.living_enemies()))
-    roll = speaker.check(proposal.approach, "advantage" if helped else "none", turn.rng)
+    roll = turn.check(speaker, proposal.approach, "advantage" if helped else "none")
     success = roll.total >= dc
     turn.record(
         f"{speaker.name} {proposal.approach} vs DC {dc}: {roll.breakdown}, "

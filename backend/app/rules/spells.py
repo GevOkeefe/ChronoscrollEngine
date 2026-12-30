@@ -1,6 +1,7 @@
 """Spell list for spell levels 0-3.
 
 kind: attack (roll to hit), save (target saves), auto (always lands), heal,
+boon and hinder (they last and change the dice, see spell_effects.py),
 utility (the engine spends the slot and the DM narrates the effect).
 """
 
@@ -8,6 +9,7 @@ import re
 from dataclasses import dataclass, replace
 
 from app.rules import srd
+from app.rules.spell_effects import EFFECTS
 from app.rules.srd import key_for
 
 _CLASS_CODES = {
@@ -31,6 +33,11 @@ class Spell:
     add_ability_modifier: bool = False
     damage_type: str = ""
     description: str = ""
+    # For spells that last: who they are cast on, what they do, and whether a bonus action
+    # is enough.
+    aim: str = ""  # self | ally | enemy
+    effect: str = ""
+    bonus_action: bool = False
 
 
 def _spell(level: int, name: str, codes: str, kind: str = "utility", dice: str = "",
@@ -215,6 +222,12 @@ def _add_srd_spells() -> None:
         damage_type = record.get("damage", {}).get("damage_type", {}).get("index", "")
         SPELLS[key] = replace(
             SPELLS[key], damage_type=damage_type, description="\n".join(text)
+        )
+    for key, effect in EFFECTS.items():
+        SPELLS[key] = replace(
+            SPELLS[key], kind="hinder" if effect.aim == "enemy" else "boon",
+            area=effect.count == 0, aim=effect.aim, effect=effect.about,
+            save_ability=effect.save, bonus_action=effect.bonus_action,
         )
 
 

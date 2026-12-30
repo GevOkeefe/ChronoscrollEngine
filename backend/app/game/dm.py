@@ -10,7 +10,7 @@ from difflib import SequenceMatcher
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from app.game import companions, prose, referee
+from app.game import companions, magic, prose, referee
 from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
@@ -270,7 +270,7 @@ _TOOLS = {t.name: t for t in (
           "Use an empty item_name for their default weapon.", PlayerAttackArgs,
           lambda c, a: c.attack(a.target_id, a.item_name or None, a.advantage)),
     _Tool("cast_spell", "The acting character casts a spell. slot_level is 0 for cantrips. "
-          "Healing spells take a character id as target, others an enemy id.", CastSpellArgs,
+          "Healing and protecting spells take a character id as target, others an enemy id.", CastSpellArgs,
           lambda c, a: c.cast(a.spell, a.slot_level, a.target_id or None)),
     _Tool("use_item", "The acting character drinks or administers a healing potion.",
           UseItemArgs, lambda c, a: c.use_item(a.item_name, a.target_id or None)),
@@ -371,7 +371,7 @@ class DMOutcome:
     cached_tokens: int = 0
 
 
-def _character_state(c: Character, acting: bool) -> dict:
+def _character_state(c: Character, acting: bool, armor_class: int) -> dict:
     """Full detail for the acting character; just enough about everyone else."""
     entry = {
         "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
@@ -387,7 +387,7 @@ def _character_state(c: Character, acting: bool) -> dict:
             "subclass": c.subclass_rules.label if c.subclass_rules else "",
             "background": BACKGROUNDS[c.background].label,
             "feat": FEATS[c.feat].label,
-            "armor_class": c.armor_class,
+            "armor_class": armor_class,
             "gold_gp": c.gold_cp / 100,
             "spell_slots": {lvl: p.remaining for lvl, p in c.spell_slots.items()},
             "known_spells": [*c.spells, *c.feat_spells],
@@ -401,7 +401,7 @@ def _state_json(turn: TurnContext) -> str:
     state = {
         "acting_character_id": turn.actor_id,
         "characters": [
-            _character_state(c, c.id == turn.actor_id)
+            _character_state(c, c.id == turn.actor_id, turn.armor_class(c))
             for c in turn.state.characters.values()
         ],
         "enemies": [
@@ -409,6 +409,8 @@ def _state_json(turn: TurnContext) -> str:
             for e in turn.living_enemies()
         ],
     }
+    if turn.state.spells:
+        state["active_spells"] = magic.told(turn.state)
     if turn.state.companions:
         characters = turn.state.characters
         state["companions"] = [

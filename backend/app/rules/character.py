@@ -83,7 +83,8 @@ class Character(BaseModel):
     feat_ability: str = ""
     feat_cast_used: bool = False  # Magic Initiate's free casting, back on a long rest
     resources_used: dict[str, int] = Field(default_factory=dict)  # rage, ki and so on
-    # Lasting effects: raging, guarded, inspired (the value is the die).
+    # Lasting effects: raging, guarded, inspired (the value is the die), aided (the hit
+    # points the Aid spell lends; spells otherwise live on the game state).
     effects: dict[str, str] = Field(default_factory=dict)
 
     def take_inspiration(self, rng: RandomSource | None = None) -> int:
@@ -200,19 +201,33 @@ class Character(BaseModel):
             return f"{self.name} takes {remaining} damage and is killed outright"
         return f"{self.name} takes {remaining} damage and falls unconscious"
 
-    def death_save(self, rng: RandomSource | None = None) -> str:
+    def gain_aid(self, amount: int) -> int:
+        """The Aid spell: a higher maximum, and as many hit points. Wakes the fallen."""
+        self.end_aid()
+        self.max_hp += amount
+        self.effects = {**self.effects, "aided": str(amount)}
+        return self.heal_character(amount)
+
+    def end_aid(self) -> None:
+        if lent := int(self.effects.get("aided", 0)):
+            self.max_hp -= lent
+            self.hp = min(self.hp, self.max_hp)
+            self.effects = {k: v for k, v in self.effects.items() if k != "aided"}
+
+    def death_save(self, rng: RandomSource | None = None, bonus: int = 0) -> str:
         if self.status != "dying":
             raise RuleError("Death saving throws are only made while dying")
         roll = roll_d20(0, "none", rng)
         if roll.natural == 20:
             self.heal_character(1)
             return f"Death save {roll.natural}: {self.name} regains 1 HP"
-        if roll.natural >= 10:
+        if roll.natural + bonus >= 10 and roll.natural > 1:
             self.death_successes += 1
         else:
             self.death_failures = min(3, self.death_failures + (2 if roll.natural == 1 else 1))
         return (
-            f"Death save {roll.natural}: {self.death_successes} successes, "
+            f"Death save {roll.natural}{f' {bonus:+d}' if bonus else ''}: "
+            f"{self.death_successes} successes, "
             f"{self.death_failures} failures ({self.status})"
         )
 
@@ -225,6 +240,21 @@ class Character(BaseModel):
         self.death_successes = self.death_failures = 0
         self.hp = 1
         self.set_condition("unconscious", False)
+
+    @property
+    def wears_armor(self) -> bool:
+        """Whether the character carries armor their class can use (it counts as worn)."""
+        return any(
+            i.properties.get("armor") in self.rules.armor
+            and i.properties["armor"] != "shield" for i in self.items
+        )
+
+    def unarmored_class(self, base: int) -> int:
+        """Armor class without armor when a spell sets its base (Mage Armor)."""
+        subclass = self.subclass_rules
+        return armor_class_for(
+            self.rules, self.abilities, self.items, subclass.ac_bonus if subclass else 0, base
+        )
 
     def refit_armor(self) -> None:
         """Recompute Armor Class after armor is gained or lost."""
@@ -270,6 +300,7 @@ class Character(BaseModel):
     def long_rest(self) -> list[str]:
         if self.hp == 0:
             raise RuleError("A character needs at least 1 HP to rest")
+        self.end_aid()
         self.hp = self.max_hp
         self.temp_hp = 0
         for pool in self.spell_slots.values():
@@ -285,7 +316,7 @@ class Character(BaseModel):
         self.resources_used = {
             k: v for k, v in self.resources_used.items() if k not in keys
         }
-        self.effects = {}
+        self.effects = {k: v for k, v in self.effects.items() if k == "aided"}
 
     def change_gold(self, copper: int) -> None:
         if self.gold_cp + copper < 0:
@@ -350,7 +381,9 @@ class Character(BaseModel):
         return item
 
 
-def armor_class_for(rules, abilities: dict[str, int], items: list[Item], bonus: int) -> int:
+def armor_class_for(
+    rules, abilities: dict[str, int], items: list[Item], bonus: int, unarmored_base: int = 0
+) -> int:
     """Best armor the class can use (or unarmored defense), plus shield and bonus."""
     dex = calculate_modifier("dex", abilities["dex"])
     worn = []
@@ -377,5 +410,6 @@ def armor_class_for(rules, abilities: dict[str, int], items: list[Item], bonus: 
                 rules.unarmored_ability, abilities[rules.unarmored_ability]
             )
             base += max(0, extra)
+        base = max(base, unarmored_base + dex)
     return base + shield + bonus
 

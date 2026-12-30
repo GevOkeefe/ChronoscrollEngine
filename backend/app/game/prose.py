@@ -7,10 +7,13 @@ import re
 
 # Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
 _SKIPPED = re.compile(
-    r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:", re.IGNORECASE
+    r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:"
+    r"|^The spell can put \d+ hit points", re.IGNORECASE
 )
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
+    (r" \((?:helpless|[a-z ]+ [+-]\d+)\)", ""),
+    (r"^(.+) has \d+ temporary HP$", r"\1 is bolstered"),
     (r"joins the encounter", "joins the fight"),
     (r"\. Each party member gains \d+ XP", ""),
     # Attacks: "A attacks B (Bite): <dice> vs AC 13, hit. B takes ..."
@@ -32,7 +35,7 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"^(.+?) \w+ to get away vs DC \d+: .*, caught$", r"\1 is caught"),
     (r"^(.+?) perception vs DC \d+: .*, (hears them coming|notices nothing)$", r"\1 \2"),
     (r"^(.+?) (\w+) (check|saving throw): .*$", r"\1 makes a \2 \3"),
-    (r"^(?:Death save|Hit die) \d+: ", ""),
+    (r"^(?:Death save|Hit die) \d+(?: [+-]\d+)?: ", ""),
     (r": \d+ successes, \d+ failures \((\w+)\)", r" is \1"),
     (r" \(\d+/\d+ HP\)", ""),
     (r" and has \d+/\d+ HP", " and is still standing"),
