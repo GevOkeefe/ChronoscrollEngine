@@ -102,6 +102,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
                 "The long rest is interrupted; the hours already slept count as a short rest"
             )
             turn.end_lasting("hour")
+            turn.end_afflictions("hour")
             for character in resting:
                 if character.hp > 0:
                     for line in character.short_rest(_hit_dice(proposal, character), turn.rng):
@@ -113,6 +114,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         return False
 
     turn.end_lasting("hour", *(["day"] if kind == "long" else []))
+    turn.end_afflictions("fight", "hour", *(["day"] if kind == "long" else []))
     for character in resting:
         if character.hp == 0:
             character.heal_character(1)

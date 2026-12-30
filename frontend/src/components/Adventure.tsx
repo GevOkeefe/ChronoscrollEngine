@@ -144,6 +144,9 @@ const KINDS: [Intent["type"], string][] = [
   ["use_item", "Use an item"],
 ];
 
+/** Conditions that take a turn away; the server decides, this only explains. */
+const INCAPACITATING = ["incapacitated", "paralyzed", "petrified", "stunned"];
+
 /** A request from elsewhere on the page to fill in the action bar. `n` makes each one new. */
 export interface Shortcut {
   n: number;
@@ -203,8 +206,13 @@ export function ActionBar(
   const waitingFor = turnOf && turnOf !== character.id
     ? (snapshot.characters.find((c) => c.id === turnOf)?.name ?? "another combatant")
     : null;
-  // "Hold back" exists only in combat.
-  const active: Intent["type"] = dying ? "death_save" : kind === "pass" && !turnOf ? "free" : kind;
+  const conditions = character.conditions ?? [];
+  // In a fight someone paralyzed can do nothing but wait for a better saving throw.
+  const stuck = turnOf && !dying ? conditions.find((c) => INCAPACITATING.includes(c)) : undefined;
+  const held = conditions.some((c) => c === "grappled" || c === "restrained");
+  // "Hold back" exists only in combat, "Break free" only while something holds on.
+  const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held);
+  const active: Intent["type"] = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const spell = pick("spell", spells);
   const spellInfo = rules.spells[spell];
@@ -354,11 +362,14 @@ export function ActionBar(
       <div className="row">
         {dying ? (
           <strong>You are dying: make a death saving throw.</strong>
+        ) : stuck ? (
+          <strong>You are {label(stuck).toLowerCase()}: you can only hold back this turn.</strong>
         ) : (
-          <select aria-label="Action type" value={kind} onChange={(e) => setKind(e.target.value as Intent["type"])}>
+          <select aria-label="Action type" value={active} onChange={(e) => setKind(e.target.value as Intent["type"])}>
             {KINDS.filter(([k]) => k !== "cast" || spells.length > 0).map(([k, name]) => (
               <option key={k} value={k}>{name}</option>
             ))}
+            {held && <option value="escape">Break free</option>}
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
@@ -439,6 +450,8 @@ function defaultText(intent: Intent, targets: { id: string; name: string }[]): s
       return `I use ${intent.item} on ${target}.`;
     case "pass":
       return "I hold back and watch.";
+    case "escape":
+      return "I struggle to break free.";
     default:
       return "I cling to life.";
   }

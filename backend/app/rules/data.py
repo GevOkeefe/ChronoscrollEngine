@@ -39,6 +39,8 @@ CONDITIONS = (
     "frightened",
     "grappled",
     "incapacitated",
+    "paralyzed",
+    "petrified",
     "poisoned",
     "prone",
     "restrained",

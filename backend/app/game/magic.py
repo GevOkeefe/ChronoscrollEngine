@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 
 from app.game.state import (
-    FAILED, INCAPACITATING, PASSED, ActiveSpell, Enemy, GameState, _combine, _required,
+    FAILED, HELPLESS, INCAPACITATING, PASSED, ActiveSpell, Enemy, GameState, _combine, _required,
 )
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
@@ -168,19 +168,28 @@ class MagicMixin:
         """A character's check or saving throw, with the spells on them."""
         if save and any(name in e.advantage_on for _, e in self.spells_on(character.id)):
             advantage = _combine(advantage, "advantage")
+        if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
+            return D20Result(0, 0, [], 0, "none", f"no roll ({min(held)})")
+        if save and name == "dex" and "restrained" in character.conditions:
+            advantage = _combine(advantage, "disadvantage")
         roll = character.check(name, advantage, self.rng, save=save, bonus=bonus)
         return self._with_spells(roll, character.id, "save" if save else "check", name)
 
     def enemy_save(
-        self, enemy: Enemy, ability: str, dc: int, advantage: Advantage = "none"
+        self, enemy: Enemy, ability: str, dc: int, advantage: Advantage = "none",
+        magical: bool = True,
     ) -> tuple[bool, int, str]:
         """A creature's saving throw: whether it held, the total, and a note on spells."""
         if ability in ("str", "dex") and self.under(enemy.id, "helpless"):
             return False, 0, " (helpless)"
+        resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance
         snared = ability == "dex" and self.under(enemy.id, "snared")
         roll = roll_d20(
             MONSTERS[enemy.monster].save_modifiers[ability],
-            _combine(advantage, "disadvantage" if snared else "none"), self.rng,
+            _combine(
+                advantage, "disadvantage" if snared else "none",
+                "advantage" if resistant else "none",
+            ), self.rng,
         )
         extras = self._extras(enemy.id, "save", ability)
         total = roll.total + sum(amount for amount, _ in extras)
@@ -221,7 +230,7 @@ class MagicMixin:
                 continue
             harm = self._hurt_enemy(
                 target, self._damage_roll([effect.extra_damage], critical),
-                effect.damage_type or weapon_type, magical=True,
+                effect.damage_type or weapon_type, magical=True, critical=critical,
             )
             messages.append(self.record(f"{SPELLS[key].name}: {harm}"))
         return messages
@@ -272,7 +281,7 @@ class MagicMixin:
             messages.append(self.record(f"{actor.name} has {actor.temp_hp} temporary HP"))
         elif spell.key == "lesser_restoration":
             ailment = self._ailment(targets[0])
-            targets[0].set_condition(ailment, False)
+            self.clear_condition(targets[0], ailment)
             messages.append(self.record(f"{targets[0].name} is no longer {ailment}"))
         elif not caught:
             messages.append(self.record("Nobody is affected", FAILED))

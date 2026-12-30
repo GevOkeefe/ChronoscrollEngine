@@ -256,6 +256,42 @@ concentration, and neither do summoned creatures. With no enemy present, a spell
 enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
 the reference data; they follow the published rules from memory.
 
+## Conditions and monster hits
+
+The server applies these after a creature's hit, and asks for the saving throws itself.
+
+| Effect | Examples | How it ends |
+|---|---|---|
+| More damage unless a save succeeds, sometimes half on a success | Giant spider, giant centipede, wyvern | At once. Spider poison that brings you to 0 HP leaves you stable |
+| Knocked prone | Wolf, dire wolf, mastiff | You get up as your turn begins, unless something holds you |
+| Paralyzed | Ghoul (not elves), ghast | A new save at the end of each of your turns |
+| Poisoned | Ettercap, quasit, couatl | A new save each turn, the end of the fight, or a rest, as the creature's text says |
+| Grappled, often restrained too | Crocodile, constrictor snake, giant crab | **Break free** (your action): the better of Athletics and Acrobatics against the creature's escape DC. It also ends when the creature falls or cannot act |
+
+| Condition | What it does |
+|---|---|
+| Paralyzed, petrified, stunned | You can only hold back; Strength and Dexterity saves fail; attacks against you have advantage. A melee hit on someone paralyzed is critical |
+| Restrained | Attacks against you have advantage; your attacks and Dexterity saves have disadvantage |
+| Prone | Melee attacks against you have advantage, ranged ones disadvantage; your attacks have disadvantage |
+| Blinded | Attacks against you have advantage, yours have disadvantage |
+| Poisoned, frightened | Disadvantage on your attacks and checks |
+
+Some traits count as well: **Pack Tactics** (wolves), **Martial Advantage** (hobgoblins), **Undead
+Fortitude** (zombies), **Relentless** (boars), **Regeneration** (trolls; acid and fire stop it) and
+**Magic Resistance**. Dwarves and stout halflings have advantage on saves against poison and take
+half its damage.
+
+Simplified compared with the rules: positions are not tracked, so any other creature that can act
+counts as near for Pack Tactics and Martial Advantage. A creature with one attack a turn uses the
+one with an effect: a ghoul claws. One that holds somebody keeps attacking them. A hit that brings
+you to 0 HP has no further effect. A troll at 0 HP is dead. Spider poison does not leave you
+paralyzed. Companions take the extra damage but have no conditions, and do not use traits. If the AI
+Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
+
+Left to the story: lycanthropy, diseases, mummy rot, a lowered maximum HP, turning to stone, wounds
+that keep bleeding, falling unconscious from poison, and traits about distance or surprise such as
+Charge and Pounce.
+
 ## Searching for loot
 
 The **Loot** panel has a **Search for loot** button, usable outside combat. The server
@@ -321,7 +357,9 @@ and licence).
   returns on the recharge roll. Damage resistance, immunity and
   vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
   their damage here, because only the Magic Weapon spell makes a weapon magical. Spellcasting,
-  legendary actions, reactions and special traits are not played out by the engine.
+  legendary actions, reactions and most special traits are not played out by the engine.
+- **What a hit does besides damage** is read from the creature's own text; see
+  [Conditions and monster hits](#conditions-and-monster-hits).
 - **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
   roll or saving throw are resolved by the engine, and so are the
   [spells that last](#spells-that-last); the rest are story effects.

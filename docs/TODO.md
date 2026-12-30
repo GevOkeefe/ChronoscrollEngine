@@ -182,6 +182,19 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       Suggestion are left to the story on purpose, and Counterspell has nothing to counter while
       monsters do not cast.
 
+## Step 11: Monsters that do more than damage
+
+- [x] **Hits with an effect and six traits** (`rules/riders.py`, `game/afflictions.py`): poison, prone,
+      paralysis, grips with a **Break free** action; Pack Tactics, Martial Advantage, Undead Fortitude,
+      Relentless, Regeneration, Magic Resistance. Conditions on characters now also help attackers.
+- [ ] **Fight size limit:** in a simulation, fights that fill `ENEMY_XP_PER_LEVEL` became much more
+      dangerous (four level 1 characters against four wolves: the party lost 3% before, 14% now; four
+      hobgoblins: 1% before, 35% now). Fights of about half the limit are still nearly always won.
+      Decide whether to lower the limit.
+- [ ] *(later)* Monsters that cast spells: about 18 creatures up to challenge 6. Gives Counterspell a use.
+- [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
+      curses; they need state that outlasts a fight. Charge and Pounce need positions.
+
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.

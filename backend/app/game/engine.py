@@ -6,6 +6,7 @@ TurnContext, so the same rules and limits apply to each. All dice come from here
 
 from collections.abc import Callable
 
+from app.game.afflictions import AfflictionsMixin
 from app.game.dm_actions import DmActionsMixin
 from app.game.magic import MagicMixin
 from app.game.state import (  # noqa: F401 (re-exported: callers import these from here)
@@ -24,7 +25,7 @@ from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, Spell
 
 
-class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
+class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
     def __init__(self, state: GameState, actor_id: str, rng: RandomSource | None = None):
@@ -123,7 +124,10 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
         encounter.bonus_spell = False
         self.record(message)
         self.end_lasting("minutes")
+        self.loosen()
+        self.end_afflictions("fight")
         for character in self.state.characters.values():  # rage ends with the fight
+            self.stand_up(character)
             character.effects = {
                 k: v for k, v in character.effects.items() if k in ("inspired", "aided")
             }
@@ -170,7 +174,9 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
                 self.record(f"{prefix}, miss", FAILED)
                 continue
             outcomes = [
-                self._hurt_enemy(enemy, self._damage_roll([dice], critical), damage_type)
+                self._hurt_enemy(
+                    enemy, self._damage_roll([dice], critical), damage_type, critical=critical
+                )
                 for dice, damage_type in attack.damage if enemy.hp > 0
             ]
             self.record(f"{prefix}, hit. {'. '.join(outcomes)}", PASSED)
@@ -178,6 +184,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
     def enemy_turn(self, enemy_id: str, character_id: str) -> None:
         """A monster's turn: it gets to its feet and attacks."""
         enemy = self.enemy(enemy_id)
+        self.loosen()
         if self.under(enemy.id, "loses_turn"):
             tags = [e.tag for _, e in self.spells_on(enemy.id) if e.loses_turn]
             self.record(f"{enemy.name} is {tags[0]} and does nothing")
@@ -192,7 +199,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
             if effect.start_save and not self._resists(enemy, effect, active.dc):
                 self.record(f"{enemy.name} retches and does nothing")
                 return
-        self.enemy_attack(enemy_id, character_id)
+        self.enemy_attack(enemy_id, self.prey_of(enemy) or character_id)
 
     def end_if_won(self) -> None:
         if self.state.encounter.enemies and not self.living_enemies():
@@ -227,6 +234,12 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
 
     def resolve_intent(self, intent: Intent) -> None:
         actor = self.actor
+        stuck = INCAPACITATING & set(actor.conditions)
+        if (
+            stuck and actor.status == "ok" and self.living_enemies()
+            and intent.type not in ("pass", "death_save")
+        ):
+            raise RuleError(f"{actor.name} is {min(stuck)} and can only hold back")
         if intent.type == "death_save":
             self.record_death_save(actor)
             self.action_used = True
@@ -258,6 +271,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
             )
         elif intent.type == "cast":
             self.cast(_required(intent.spell, "spell"), intent.slot_level, intent.target_id)
+        elif intent.type == "escape":
+            self.break_free()
         elif intent.type == "use_item":
             self.use_item(_required(intent.item, "item"), intent.target_id)
 
@@ -384,7 +399,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
             damage = max(0, added + bonus + rolled)
             messages.append(self.record(
                 f"{prefix}, {'critical hit' if critical else 'hit'}. "
-                f"{self._hurt_enemy(target, damage, harm, magical)}", PASSED,
+                f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
             ))
             messages += self.extra_damage(target, critical, harm)
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
@@ -392,7 +407,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
                 holy = self._damage_roll([f"{1 + smite}d8"], critical)
                 messages.append(self.record(
                     "Divine Smite flares: "
-                    f"{self._hurt_enemy(target, holy, 'radiant', magical=True)}"
+                    f"{self._hurt_enemy(target, holy, 'radiant', magical=True, critical=critical)}"
                 ))
                 smite = 0
             if mastery == "cleave" and not cleaved:
@@ -425,7 +440,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
         damage = max(0, bonus + self._damage_roll([dice], critical))
         return self.record(
             f"The swing cleaves into {target.name}: {roll_text}. "
-            f"{self._hurt_enemy(target, damage, harm, magical)}", PASSED,
+            f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
         )
 
     def _apply_mastery(self, mastery: str, target: Enemy, modifier: int) -> str:
@@ -439,7 +454,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
         immune = "prone" in MONSTERS[target.monster].condition_immunities
         if mastery == "topple" and not target.prone and not immune:
             dc = 8 + actor.proficiency_bonus + modifier
-            saved, total, note = self.enemy_save(target, "con", dc)
+            saved, total, note = self.enemy_save(target, "con", dc, magical=False)
             if saved:
                 return f"{target.name} keeps its footing ({total} vs DC {dc}){note}"
             target.prone = True
@@ -576,7 +591,9 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
                     messages.append(self.record(f"{roll_text}, misses {target.name}", FAILED))
                     continue
                 damage = self._damage_roll([notation], critical) + damage_bonus
-                harmed = self._hurt_enemy(target, damage, spell.damage_type, magical=True)
+                harmed = self._hurt_enemy(
+                    target, damage, spell.damage_type, magical=True, critical=critical
+                )
                 messages.append(self.record(f"{roll_text}, hits. {harmed}", PASSED))
                 messages += self.extra_damage(target, critical, weapon=False)
             else:
@@ -670,7 +687,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
         return "+".join([spell.dice, *[spell.per_extra_slot] * extra])
 
     def _hurt_enemy(
-        self, enemy: Enemy, amount: int, damage_type: str | None = None, magical: bool = False
+        self, enemy: Enemy, amount: int, damage_type: str | None = None, magical: bool = False,
+        critical: bool = False,
     ) -> str:
         standing = enemy.hp > 0
         defence = None
@@ -680,13 +698,20 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin):
         if defence:
             amount = {"immune": 0, "resistant": amount // 2, "vulnerable": amount * 2}[defence]
             note = f" ({defence} to {damage_type})"
-        enemy.hp = max(0, enemy.hp - amount)
+        if amount and damage_type in MONSTERS[enemy.monster].traits.regeneration_stopped_by:
+            enemy.seared = True
+        left = max(0, enemy.hp - amount)
+        if standing and not left:
+            clings = self.clings_on(enemy, amount, damage_type, critical)
+            left, note = (1, note + clings) if clings else (0, note)
+        enemy.hp = left
         state = "is defeated" if enemy.hp == 0 else f"has {enemy.hp}/{enemy.max_hp} HP"
         message = f"{enemy.name} takes {amount} damage{note} and {state}"
         if amount and enemy.hp:
             message += self.wake(enemy)
         if standing and enemy.hp == 0:
             self.forget(enemy)
+            self.loosen()
             message += f". {self.award_xp([enemy])}"
             self.state.loot.remains = [
                 *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)

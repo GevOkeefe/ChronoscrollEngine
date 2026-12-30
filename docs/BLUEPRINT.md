@@ -457,6 +457,10 @@ entries whose caster or targets are gone whenever a game is loaded. Bonus-action
 in a fixed order: Sanctuary, images, the roll, Shield, damage, halving, a shared wound, what strikes
 back. Shield is the one reaction: the server casts it if the player has allowed it
 (`characters.auto_shield`, migration 0020, `PATCH /api/character/reactions`).
+What a hit does besides damage is parsed once from the SRD wording (`rules/riders.py`; wording it
+does not understand gives nothing) and applied by `game/afflictions.py`. `characters.conditions`
+stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
+caused some of them and what ends them: a repeated save, an escape DC, the fight or a rest.
 
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,

@@ -233,7 +233,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
               <>
                 {select("sheet", "Sheet of", characters.map((c) => [c.id, c.name]))}
                 {/* No drop, ability or shortcut handlers: the DM can read, not change. */}
-                {shown && <CharacterSheet character={shown} rules={rules} />}
+                {shown && <CharacterSheet character={shown} rules={rules}
+                  afflictions={encounter.afflictions} />}
               </>
             );
           })()}

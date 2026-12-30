@@ -2,13 +2,15 @@
 
 Spells such as Shield, Mirror Image and Sanctuary act after an attack is announced or
 rolled, and some spells pass damage on. The order is: Sanctuary, images, the roll, Shield,
-the damage, halving, concentration, the share of a Warding Bond, and what strikes back.
+the damage, halving, concentration, the share of a Warding Bond, what strikes back, and
+what the hit does besides (`afflictions.py`).
 """
 
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, ActiveSpell, Companion, Enemy, _combine,
 )
 from app.rules.character import Character
+from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, RollResult
 from app.rules.monsters import Attack
 from app.rules.spell_effects import EFFECTS
@@ -48,10 +50,14 @@ class WardsMixin:
         """One attack by a creature, from the roll to everything that follows from it."""
         companion = isinstance(target, Companion)
         effects = {} if companion else target.effects
+        traits = MONSTERS[enemy.monster].traits
+        backed = (traits.pack_tactics or traits.martial_advantage) and self.has_backing(enemy)
         mode = _combine(
             advantage, self.enemy_attack_mode(enemy, target.id),
             # Of the attacks of a sapped creature only the next roll suffers.
             "disadvantage" if "guarded" in effects or enemy.sapped else "none",
+            "advantage" if traits.pack_tactics and backed else "none",
+            *([] if companion else self.exposure(target, attack.melee)),
         )
         enemy.sapped = False
         if not companion and self._drawn_to_image(enemy, attack, target, mode):
@@ -62,16 +68,26 @@ class WardsMixin:
         hit = critical or roll.natural != 1 and roll.total >= armor
         if hit and not critical and not companion and self._raise_shield(target, roll.total):
             hit, armor = False, self.armor_class(target)
+        # Struck up close, someone paralyzed cannot turn the blow aside.
+        if hit and attack.melee and not companion and "paralyzed" in target.conditions:
+            critical = True
         prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
         if not hit:
             return [self.record(f"{prefix}, miss", PASSED)]
         weak = attack.melee and self.under(enemy.id, "enfeebled")
         parts = [(self._damage_roll([dice], critical), kind) for dice, kind in attack.damage]
+        if traits.martial_advantage and backed:  # its owner has one attack a turn
+            extra = self._damage_roll([traits.martial_advantage], critical)
+            self.record(f"{enemy.name} presses the advantage of numbers: {extra} more damage")
+            parts.append((extra, attack.damage[0][1]))
         if companion:
             harm = self.hurt_companion(
                 target, [(amount // 2 if weak else amount, kind) for amount, kind in parts]
             )
-            return [self.record(f"{prefix}, hit. {harm}", FAILED)]
+            return [
+                self.record(f"{prefix}, hit. {harm}", FAILED),
+                *self.apply_rider(enemy, attack.rider, target),
+            ]
         damage = sum(amount for amount, _ in parts)
         if weak:
             damage //= 2
@@ -82,7 +98,7 @@ class WardsMixin:
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
             lines.append(self.record(f"{SPELLS[active.spell].name} strikes back: {hurt}", PASSED))
-        return lines
+        return lines + self.apply_rider(enemy, attack.rider, target)
 
     def harm(
         self, target: Character, amount: int, critical: bool = False, resisted: bool = False,

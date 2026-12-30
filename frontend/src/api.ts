@@ -121,6 +121,26 @@ export interface Enemy {
   max_hp: number;
 }
 
+/** Why a character has some of their conditions, and what ends them. */
+export interface Affliction {
+  target_id: string;
+  source: string;
+  conditions: string[];
+  /** The ability of a new saving throw after each turn, or "". */
+  ability: string;
+  dc: number;
+  escape_dc: number;
+  lasts: "fight" | "hour" | "day";
+}
+
+/** The words that say how an affliction ends. */
+export function wayOut(affliction: Affliction): string {
+  if (affliction.escape_dc) return `Break free: DC ${affliction.escape_dc}`;
+  if (affliction.ability) return `${affliction.ability.toUpperCase()} save after each turn`;
+  if (affliction.lasts === "fight") return "Until the fight is over";
+  return affliction.lasts === "day" ? "Until a long rest" : "Until a rest";
+}
+
 export interface Turn {
   id: string;
   sequence: number;
@@ -175,6 +195,7 @@ export interface Snapshot {
   former_characters: { id: string; name: string }[];
   encounter: {
     enemies: Enemy[];
+    afflictions?: Affliction[];
     order?: { id: string; side: "party" | "enemy"; initiative: number }[];
     current?: number;
     round?: number;
@@ -342,7 +363,7 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape";
   skill?: string;
   save?: boolean;
   group?: boolean;

@@ -334,6 +334,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             character={mine}
             rules={rules}
             activeSpells={snapshot.spells}
+            afflictions={snapshot.encounter.afflictions}
             onStopSpell={offline ? undefined : () => run(() =>
               api(`/session/${seat.sessionId}/concentration`, {
                 token: seat.token, method: "DELETE",

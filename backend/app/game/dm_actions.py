@@ -349,7 +349,13 @@ class DmActionsMixin:
         )
         if active and condition == "frightened" and self.under(target.id, "fearless"):
             raise RuleError(f"{target.name} is under Heroism and cannot be frightened")
-        target.set_condition(condition, active)
+        if active:
+            fresh = condition not in target.conditions
+            target.set_condition(condition, True)
+            if fresh and condition in INCAPACITATING and not self.human_dm:
+                self.disable(target, condition)
+        else:
+            self.clear_condition(target, condition)
         verb = "is now" if active else "is no longer"
         change = self.record(f"{target.name} {verb} {condition}")
         return ". ".join([change, *self.test_concentration(target)])

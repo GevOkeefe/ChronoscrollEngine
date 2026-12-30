@@ -1,24 +1,21 @@
 """Monsters, read from the SRD data.
 
 The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, damage
-defences, weapon-like attacks (with Multiattack) and damaging breath weapons.
-Spellcasting, legendary actions, reactions and special traits are not played out by
-the engine; the rulebook shows them.
+defences, weapon-like attacks (with Multiattack), what a hit does beyond its damage, a few
+traits (both in `riders.py`) and damaging breath weapons. Spellcasting, legendary actions,
+reactions and other traits are not played out by the engine; the rulebook shows them.
 """
 
 import re
 from dataclasses import dataclass
 
 from app.rules import srd
+from app.rules.riders import DAMAGE_TYPES, Rider, Traits, read_rider, read_traits
 
 _ABILITY_FIELDS = {
     "str": "strength", "dex": "dexterity", "con": "constitution",
     "int": "intelligence", "wis": "wisdom", "cha": "charisma",
 }
-DAMAGE_TYPES = (
-    "acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic",
-    "piercing", "poison", "psychic", "radiant", "slashing", "thunder",
-)
 MAX_ATTACKS = 4
 _MINDLESS_KINDS = ("undead", "construct", "ooze", "plant", "elemental")
 _CANNOT_SPEAK = re.compile(r"can't speak|doesn't speak|cannot speak")
@@ -38,6 +35,7 @@ class Attack:
     to_hit: int
     damage: tuple[tuple[str, str], ...]  # (dice, damage type)
     melee: bool = False
+    rider: Rider | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +75,7 @@ class Monster:
     # The armor it wears and the names of its attacks; loot picks the real objects.
     gear: tuple[str, ...] = ()
     breath: Breath | None = None
+    traits: Traits = Traits()
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
@@ -107,6 +106,7 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
         a["name"].lower(): Attack(
             a["name"], a["attack_bonus"], _damage(a),
             melee="melee" in a.get("desc", "").split(":")[0].lower(),
+            rider=read_rider(a.get("desc", "")),
         )
         for a in actions
         if "attack_bonus" in a and _damage(a)
@@ -126,7 +126,12 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
         if attack:
             count = str(step.get("count", 1))
             attacks += [attack] * (int(count) if count.isdigit() else 1)
-    return tuple(attacks[:MAX_ATTACKS]) or (next(iter(usable.values())),)
+    if attacks:
+        return tuple(attacks[:MAX_ATTACKS])
+    # One attack a turn: a ghoul claws and a constrictor squeezes rather than bite.
+    return (next(
+        (a for a in usable.values() if a.melee and a.rider), next(iter(usable.values()))
+    ),)
 
 
 def _breath(record: dict) -> Breath | None:
@@ -202,6 +207,7 @@ def _monster(record: dict) -> Monster:
         condition_immunities=frozenset(c["index"] for c in record["condition_immunities"]),
         about=f"{record['size'].lower()} {record['type']}, {record['alignment']}",
         breath=_breath(record),
+        traits=read_traits(record),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
             *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),

@@ -103,6 +103,9 @@ def tidy(state: GameState) -> None:
             combat.leave(state, entry.id)
     combat.repair(state)
     magic.tidy(state)
+    state.encounter.afflictions = [
+        a for a in state.encounter.afflictions if a.target_id in state.characters
+    ]
     state.companions = [c for c in state.companions if c.owner_id in state.characters]
     if state.rest:
         if state.rest.proposed_by not in state.characters:

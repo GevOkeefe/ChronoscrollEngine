@@ -8,7 +8,7 @@ rarity. The data has no treasure tables, so the chances and coins are this game'
 
 from uuid import uuid4
 
-from app.game.engine import HINDERS_CHECKS, GameState, Loot, LootItem, TurnContext
+from app.game.engine import HINDERS_CHECKS, INCAPACITATING, GameState, Loot, LootItem, TurnContext
 from app.rules import items
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS, Monster
@@ -93,7 +93,7 @@ def search_blocker(state: GameState) -> str | None:
 
 
 def _require_able(character: Character) -> None:
-    if character.status != "ok" or {"incapacitated", "stunned"} & set(character.conditions):
+    if character.status != "ok" or INCAPACITATING & set(character.conditions):
         raise RuleError(f"{character.name} is in no state to do that")
 
 

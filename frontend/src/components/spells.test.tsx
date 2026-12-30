@@ -170,3 +170,51 @@ test("the images left are counted", () => {
   render(<Party snapshot={snapshot(true, spells)} online={[]} token="t" isHost={false} disabled={false} />);
   expect(screen.getByText("Mirrored (2)")).toBeTruthy();
 });
+
+const gripped = { ...mira, conditions: ["grappled", "restrained"] } as Character;
+const withConditions = (character: Character, fight = true) => render(
+  <ActionBar seat={seat} rules={rules} snapshot={snapshot(fight)} character={character}
+    dmBusy={false} offline={false} shortcut={null} />);
+
+test("breaking free is offered only while something holds on", async () => {
+  withConditions(mira);
+  expect(screen.queryByRole("option", { name: "Break free" })).toBeNull();
+  cleanup();
+  const { rerender } = withConditions(gripped);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Break free");
+  rerender(<ActionBar seat={seat} rules={rules} snapshot={snapshot(true)} character={mira}
+    dmBusy={false} offline={false} shortcut={null} />);
+  expect((screen.getByLabelText("Action type") as HTMLSelectElement).value).toBe("free");
+  rerender(<ActionBar seat={seat} rules={rules} snapshot={snapshot(true)} character={gripped}
+    dmBusy={false} offline={false} shortcut={null} />);
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({
+    intent: { type: "escape" }, action_text: "I struggle to break free.",
+  });
+});
+
+test("someone paralyzed can only hold back, and only a fight takes the choice away", async () => {
+  const still = { ...mira, conditions: ["paralyzed"] } as Character;
+  withConditions(still);
+  expect(screen.queryByLabelText("Action type")).toBeNull();
+  expect(screen.getByText(/You are paralyzed: you can only hold back/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({ intent: { type: "pass" } });
+  cleanup();
+  withConditions(still, false);
+  expect(screen.getByLabelText("Action type")).toBeTruthy();
+});
+
+test("the sheet says who holds the character and what ends it", () => {
+  const base = { target_id: "c1", source: "Crocodile", ability: "", dc: 0, escape_dc: 0, lasts: "fight" as const };
+  render(<CharacterSheet character={gripped} rules={rules} afflictions={[
+    { ...base, conditions: ["grappled", "restrained"], escape_dc: 12 },
+    { ...base, source: "Ghoul", conditions: ["paralyzed"], ability: "con", dc: 10 },
+    { ...base, source: "Couatl", conditions: ["poisoned"], lasts: "day" },
+    { ...base, target_id: "c2", source: "Wolf", conditions: ["poisoned"] },
+  ]} />);
+  expect(screen.getByText("Grappled, Restrained from Crocodile. Break free: DC 12.")).toBeTruthy();
+  expect(screen.getByText("Paralyzed from Ghoul. CON save after each turn.")).toBeTruthy();
+  expect(screen.getByText("Poisoned from Couatl. Until a long rest.")).toBeTruthy();
+  expect(screen.queryByText(/Wolf/)).toBeNull();
+});

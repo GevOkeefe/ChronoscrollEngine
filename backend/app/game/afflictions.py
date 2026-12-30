@@ -1,0 +1,277 @@
+"""What creatures' hits leave behind: poison, paralysis, a grip, and how each one ends.
+
+A character's `conditions` list is what everyone sees. An `Affliction` on the encounter
+says who caused some of them and what ends them. A condition without one came from the
+story and stays until the story ends it.
+"""
+
+from app.game.state import (
+    GROUP_DC, HINDERS_CHECKS, FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy,
+    _combine,
+)
+from app.rules.character import Character, RuleError
+from app.rules.data import MONSTERS
+from app.rules.dice import Advantage, roll_d20
+from app.rules.monsters import ALL_MONSTERS
+from app.rules.riders import Rider
+
+# Attacks against a character in one of these have advantage.
+EXPOSES = {"blinded", "paralyzed", "petrified", "restrained", "stunned"}
+HOLDS = {"grappled", "restrained"}
+
+
+class AfflictionsMixin:
+    """The part of TurnContext that keeps track of what holds or sickens a character."""
+
+    # --- what conditions change -------------------------------------------
+
+    def exposure(self, target: Character, melee: bool) -> list[Advantage]:
+        """How the target's conditions sway an attack on it."""
+        modes: list[Advantage] = []
+        if EXPOSES & set(target.conditions):
+            modes.append("advantage")
+        if "prone" in target.conditions:
+            modes.append("advantage" if melee else "disadvantage")
+        return modes
+
+    def has_backing(self, enemy: Enemy) -> bool:
+        """Whether another creature on its side can act (positions are not tracked)."""
+        return any(
+            e.id != enemy.id and not e.turned and not self.under(e.id, "loses_turn")
+            for e in self.living_enemies()
+        )
+
+    # --- how they begin ---------------------------------------------------
+
+    def apply_rider(
+        self, enemy: Enemy, rider: Rider | None, target: Character | Companion
+    ) -> list[str]:
+        """The extra effect of a hit that left its target standing."""
+        if rider is None or target.hp <= 0 or enemy.hp <= 0:
+            return []
+        if isinstance(target, Companion):
+            return self._rider_on_companion(rider, target)
+        if {target.race, "humanoid"} & set(rider.spares):
+            return []
+        if rider.escape_dc:
+            return self._afflict(enemy, rider, target)
+        # Nothing to win or lose: it is on the ground, or ill, already.
+        if not rider.damage and set(rider.conditions) <= set(target.conditions):
+            return []
+        poison = "poisoned" in rider.conditions or bool(
+            rider.damage and rider.damage[1] == "poison"
+        )
+        hardy = poison and target.resists_poison
+        roll = self.check(target, rider.ability, "advantage" if hardy else "none", save=True)
+        saved = roll.total >= rider.dc
+        lines = [self.record(
+            f"{target.name} {rider.ability} save vs DC {rider.dc}: {roll.breakdown}, "
+            f"{'success' if saved else 'failure'}", PASSED if saved else FAILED,
+        )]
+        if rider.damage and (not saved or rider.half_on_save):
+            dice, kind = rider.damage
+            amount = self._roll(dice).total
+            if saved:
+                amount //= 2
+            outcome, amount = self.harm(target, amount, resisted=hardy)
+            lines.append(self.record(f"{kind.capitalize()}: {outcome}", FAILED))
+            if rider.stable and target.status == "dying":
+                target.stabilize()
+                lines.append(self.record(f"{target.name} is stable"))
+            lines += self.aftermath(target, amount)
+        if not saved and target.hp:
+            lines += self._afflict(enemy, rider, target)
+        return lines
+
+    def _rider_on_companion(self, rider: Rider, target: Companion) -> list[str]:
+        """Companions have no conditions, but poison hurts them all the same."""
+        if not rider.damage:
+            return []
+        modifier = ALL_MONSTERS[target.monster].save_modifiers[rider.ability]
+        roll = roll_d20(modifier, "none", self.rng)
+        saved = roll.total >= rider.dc
+        if saved and not rider.half_on_save:
+            return []
+        dice, kind = rider.damage
+        amount = self._roll(dice).total // (2 if saved else 1)
+        return [self.record(
+            f"{target.name} {rider.ability} save {roll.total} vs DC {rider.dc}: "
+            f"{'success' if saved else 'failure'}. {self.hurt_companion(target, [(amount, kind)])}",
+            PASSED if saved else FAILED,
+        )]
+
+    def _afflict(self, enemy: Enemy, rider: Rider, target: Character) -> list[str]:
+        known = [a for a in self.state.encounter.afflictions if a.target_id == target.id]
+        if rider.escape_dc and any(a.source_id == enemy.id and a.escape_dc for a in known):
+            return []
+        fresh = [c for c in rider.conditions if c not in target.conditions]
+        if not fresh and not rider.escape_dc:
+            return []
+        for condition in rider.conditions:
+            target.set_condition(condition, True)
+        if rider.conditions != ("prone",):  # which ends by standing up
+            self._keep(Affliction(
+                target_id=target.id, source_id=enemy.id, source=enemy.name,
+                conditions=list(rider.conditions), dc=rider.dc if rider.saves_again else 0,
+                ability=rider.ability if rider.saves_again else "",
+                escape_dc=rider.escape_dc, lasts=rider.lasts,
+            ))
+        if rider.escape_dc:
+            line = f"{enemy.name} holds {target.name}: {' and '.join(rider.conditions)}"
+        else:
+            line = f"{target.name} is {' and '.join(fresh)}"
+        return [self.record(line, FAILED), *self.test_concentration(target)]
+
+    def _keep(self, affliction: Affliction) -> None:
+        encounter = self.state.encounter
+        encounter.afflictions = [*encounter.afflictions, affliction]
+
+    def disable(self, target: Character, condition: str) -> None:
+        """The AI took away a character's turns: they get a saving throw to win them back,
+        so that a model that forgets about it cannot end someone's game."""
+        self._keep(Affliction(
+            target_id=target.id, conditions=[condition], ability="con", dc=GROUP_DC
+        ))
+
+    # --- how they end -----------------------------------------------------
+
+    def _free(self, affliction: Affliction) -> None:
+        """Take it away, with the conditions that nothing else causes."""
+        encounter = self.state.encounter
+        encounter.afflictions = [a for a in encounter.afflictions if a is not affliction]
+        target = self.state.characters.get(affliction.target_id)
+        if target is None:
+            return
+        others = {
+            c for a in encounter.afflictions if a.target_id == target.id for c in a.conditions
+        }
+        for condition in affliction.conditions:
+            if condition not in others:
+                target.set_condition(condition, False)
+
+    def clear_condition(self, target: Character, condition: str) -> None:
+        """Healing magic or the Dungeon Master ends a condition, whatever caused it."""
+        for affliction in list(self.state.encounter.afflictions):
+            if affliction.target_id == target.id and condition in affliction.conditions:
+                self._free(affliction)
+        target.set_condition(condition, False)
+
+    def end_afflictions(self, *lasts: str) -> None:
+        """A fight or a rest is over."""
+        for affliction in list(self.state.encounter.afflictions):
+            if affliction.lasts in lasts:
+                self._free(affliction)
+
+    def loosen(self) -> None:
+        """A creature that fell or cannot act lets go, and so does one whose prey is down."""
+        able = {
+            e.id for e in self.living_enemies()
+            if not e.turned and not self.under(e.id, "loses_turn")
+        }
+        for affliction in list(self.state.encounter.afflictions):
+            target = self.state.characters.get(affliction.target_id)
+            if affliction.escape_dc and (
+                affliction.source_id not in able or target is None or not target.hp
+            ):
+                self._free(affliction)
+                if target:
+                    self.record(f"{affliction.source} lets go of {target.name}")
+
+    def prey_of(self, enemy: Enemy) -> str | None:
+        """Whom it is holding: it keeps attacking them."""
+        return next((
+            a.target_id for a in self.state.encounter.afflictions
+            if a.source_id == enemy.id and a.escape_dc
+        ), None)
+
+    def break_free(self) -> str:
+        """The action to escape a grip, with the better of Athletics and Acrobatics."""
+        actor = self.actor
+        if not HOLDS & set(actor.conditions):
+            raise RuleError(f"Nothing is holding {actor.name}")
+        self._use_action()
+        grips = [
+            a for a in self.state.encounter.afflictions
+            if a.target_id == actor.id and HOLDS & set(a.conditions)
+        ]
+        grip = max(grips, key=lambda a: a.escape_dc, default=None)
+        dc = grip.escape_dc if grip and grip.escape_dc else GROUP_DC
+        skill = max(("athletics", "acrobatics"), key=actor.skill_modifier)
+        hindered = HINDERS_CHECKS & set(actor.conditions)
+        roll = self.check(actor, skill, "disadvantage" if hindered else "none")
+        free = roll.total >= dc
+        self.action_used = True
+        line = self.record(
+            f"{actor.name} {skill} check to break free vs DC {dc}: {roll.breakdown}, "
+            f"{'success' if free else 'failure'}", PASSED if free else FAILED,
+        )
+        if free and grip:
+            self._free(grip)
+        elif free:  # held by something in the story
+            for condition in HOLDS:
+                actor.set_condition(condition, False)
+        if free:
+            still = " but something else still holds on" if HOLDS & set(actor.conditions) else ""
+            line += ". " + self.record(f"{actor.name} is free{still}", PASSED)
+        return line
+
+    # --- turns ------------------------------------------------------------
+
+    def stand_up(self, character: Character) -> None:
+        """Rising takes half a turn's movement, which nobody needs for anything else here."""
+        stuck = (HOLDS | INCAPACITATING) & set(character.conditions)
+        if "prone" in character.conditions and character.status == "ok" and not stuck:
+            character.set_condition("prone", False)
+            self.record(f"{character.name} gets up")
+
+    def end_character_turn(self, character: Character) -> None:
+        """The saving throws that a character repeats at the end of each turn."""
+        for affliction in list(self.state.encounter.afflictions):
+            if (
+                affliction.target_id != character.id or not affliction.ability
+                or affliction not in self.state.encounter.afflictions
+                or character.status == "dead"
+            ):
+                continue
+            hardy = "poisoned" in affliction.conditions and character.resists_poison
+            roll = self.check(
+                character, affliction.ability, "advantage" if hardy else "none", save=True
+            )
+            saved = roll.total >= affliction.dc
+            self.record(
+                f"{character.name} {affliction.ability} save vs DC {affliction.dc}: "
+                f"{roll.breakdown}, {'success' if saved else 'failure'}",
+                PASSED if saved else FAILED,
+            )
+            if saved:
+                self._free(affliction)
+                self.record(f"{character.name} is no longer "
+                            f"{' or '.join(affliction.conditions)}", PASSED)
+
+    def start_enemy_turn(self, enemy: Enemy) -> None:
+        """Regeneration, unless something stopped it since its last turn."""
+        traits = MONSTERS[enemy.monster].traits
+        stopped, enemy.seared = enemy.seared, False
+        if not traits.regeneration or enemy.hp >= enemy.max_hp:
+            return
+        if stopped:
+            self.record(f"{enemy.name}'s wounds do not close")
+            return
+        before = enemy.hp
+        enemy.hp = min(enemy.max_hp, enemy.hp + traits.regeneration)
+        self.record(f"{enemy.name} regenerates {enemy.hp - before} HP")
+
+    def clings_on(
+        self, enemy: Enemy, amount: int, damage_type: str | None, critical: bool
+    ) -> str:
+        """Whether a creature survives a blow that should fell it, and why ("" if not)."""
+        traits = MONSTERS[enemy.monster].traits
+        if 0 < amount <= traits.relentless and not enemy.relentless_spent:
+            enemy.relentless_spent = True
+            return " (relentless)"
+        if traits.undead_fortitude and not critical and damage_type != "radiant":
+            dc = 5 + amount
+            saved, total, note = self.enemy_save(enemy, "con", dc, magical=False)
+            if saved:
+                return f" (undead fortitude: con save {total} vs DC {dc}{note})"
+        return ""

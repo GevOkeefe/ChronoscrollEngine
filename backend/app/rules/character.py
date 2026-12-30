@@ -123,6 +123,11 @@ class Character(BaseModel):
             return "ok"
         return "stable" if self.death_successes >= 3 else "dying"
 
+    @property
+    def resists_poison(self) -> bool:
+        """Dwarves and stout halflings: advantage on the saves, and half the damage."""
+        return self.race == "dwarf" or self.subrace == "stout"
+
     def modifier(self, ability: str) -> int:
         return calculate_modifier(ability, self.abilities[ability])
 

@@ -20,7 +20,9 @@ MAX_LISTED_ENEMIES = 16
 MAX_EFFECT_ROLL = 120
 MAX_GRANTS_PER_TURN = 3
 MAX_GRANT_QUANTITY = 10
-INCAPACITATING = {"incapacitated", "stunned"}
+INCAPACITATING = {"incapacitated", "paralyzed", "petrified", "stunned"}
+# In these a character cannot even try to dodge: Strength and Dexterity saves fail.
+HELPLESS = {"paralyzed", "petrified", "stunned"}
 # Conditions that give disadvantage on attack rolls and on ability checks.
 HINDERS_ATTACKS = {"blinded", "frightened", "poisoned", "prone", "restrained"}
 HINDERS_CHECKS = {"frightened", "poisoned"}
@@ -50,6 +52,8 @@ class Enemy(BaseModel):
     turned: bool = False  # loses its next turn
     sapped: bool = False  # disadvantage on its next attack
     prone: bool = False  # attacks against it have advantage
+    relentless_spent: bool = False  # it has already refused to fall once
+    seared: bool = False  # damage that stops its next regeneration
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
 
 
@@ -67,8 +71,23 @@ class Combatant(BaseModel):
     initiative: int
 
 
+class Affliction(BaseModel):
+    """Why a character has some conditions, and what ends them."""
+
+    target_id: str
+    source_id: str = ""  # the creature, if one caused it
+    source: str = ""  # its name
+    conditions: list[str]
+    ability: str = ""  # a new saving throw at the end of each turn
+    dc: int = 0
+    escape_dc: int = 0  # to break free of a grip
+    lasts: Literal["fight", "hour", "day"] = "fight"
+
+
 class Encounter(BaseModel):
     enemies: list[Enemy] = Field(default_factory=list)
+    # Some outlast the fight, until a rest.
+    afflictions: list[Affliction] = Field(default_factory=list)
     spawned: int = 0
     order: list[Combatant] = Field(default_factory=list)  # empty outside combat
     current: int = 0
@@ -192,7 +211,8 @@ class Intent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal[
-        "free", "check", "attack", "cast", "use_item", "death_save", "pass"
+        "free", "check", "attack", "cast", "use_item", "death_save", "pass",
+        "escape",
     ] = "free"
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False

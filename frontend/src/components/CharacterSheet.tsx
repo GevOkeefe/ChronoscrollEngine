@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ABILITIES, coins, label, signed, spellHint,
-  type AbilityUse, type ActiveSpell, type Character, type ClassAbility, type Note, type Rules,
+  ABILITIES, coins, label, signed, spellHint, wayOut,
+  type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Note, type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
 import { useConfirm } from "./Confirm";
@@ -163,12 +163,15 @@ type Tab = (typeof TABS)[number];
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
 export function CharacterSheet({
-  character: c, rules, onDrop, play, onShortcut, activeSpells = [], onStopSpell, onAutoShield,
+  character: c, rules, onDrop, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
+  onAutoShield,
 }: {
   character: Character;
   rules: Rules;
   /** Every spell at work in the game; the sheet picks its own. */
   activeSpells?: ActiveSpell[];
+  /** What monsters did to the party; the sheet picks its own. */
+  afflictions?: Affliction[];
   /** Given, the character can let go of the spell they concentrate on. */
   onStopSpell?: () => void;
   /** Given, the player can let the server cast Shield when it stops a hit. */
@@ -260,6 +263,11 @@ export function CharacterSheet({
               </span>
             ))}
           </p>
+          {afflictions.filter((a) => a.target_id === c.id).map((a, i) => (
+            <p key={i} className="subtitle">
+              {a.conditions.map(label).join(", ")}{a.source && ` from ${a.source}`}. {wayOut(a)}.
+            </p>
+          ))}
           {c.conditions.map((key) => (
             <About key={key} name={label(key)} text={rules.condition_descriptions?.[key]} />
           ))}

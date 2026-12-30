@@ -152,6 +152,8 @@ def _advance(turn: TurnContext) -> None:
     encounter.awaiting = None  # the turn it was about is over
     if finished := encounter.active_id:
         turn.end_enemy_turn(finished)
+        if character := turn.state.characters.get(finished):
+            turn.end_character_turn(character)
     for _ in range(len(encounter.order)):
         encounter.current += 1
         if encounter.current >= len(encounter.order):
@@ -168,6 +170,8 @@ def _advance(turn: TurnContext) -> None:
                     k: v for k, v in character.effects.items() if k != "guarded"
                 }
                 turn.record(f"It is {character.name}'s turn")
+                turn.loosen()
+                turn.stand_up(character)
                 turn.start_turn(character)
                 return
             if character:  # nobody to give orders, so their companions fend alone
@@ -178,6 +182,8 @@ def _advance(turn: TurnContext) -> None:
         enemy = next((e for e in turn.living_enemies() if e.id == entry.id), None)
         targets = [c for c in turn.state.characters.values() if c.hp > 0]
         targets += turn.state.companions
+        if enemy:
+            turn.start_enemy_turn(enemy)
         if enemy and targets:
             if encounter.manual:  # the human DM decides what it does
                 turn.record(f"It is {enemy.name}'s turn")
