@@ -11,12 +11,14 @@ from difflib import SequenceMatcher
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.game import companions, prose, referee
+from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
 from app.game.ledger import apply_story_changes
 from app.game.reply_length import prompt_line, reply_cap
 from app.game.story import (  # noqa: F401 (some re-exported for callers)
-    HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, story,
+    HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, polish,
+    story, without_leaks,
 )
 from app.llm.base import (
     CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
@@ -37,8 +39,6 @@ REPEAT_MIN_LENGTH = 80
 TURN_TIMEOUT_SECONDS = 600
 COMPARE_LIMIT = 2000  # characters compared when looking for repetition
 logger = logging.getLogger("chronoscroll.llm")
-# Small models sometimes continue with an invented copy of a prompt section.
-_INTERNAL = re.compile(r"^\s*(?:\*\*)?(?:DM|Dungeon Master)(?:\*\*)?:\s*| \(id [\w-]+\)")
 # A player who goes for a fight in their own words; the model must then also bring the
 # creatures into the engine, or no fight ever starts.
 _FIGHTING = re.compile(
@@ -55,7 +55,6 @@ SPAWN_PROMPT = (
     "Add nothing the narration does not mention. Write no story."
 )
 _SPAWN_CALLS = 3
-_LEAKED_SECTION =re.compile(r"</?(?:journal|story_so_far|game_state|player_action|engine_results)>")
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
 adventure: an impartial referee and a vivid storyteller. You serve the truth of the \
@@ -351,6 +350,7 @@ class DMContext:
     unestablished: tuple[str, ...] = ()  # things the player spoke of that are not there
     reply_length: str = "normal"  # the host's setting: short, normal or long
     journal: dict = field(default_factory=dict)  # what the story established earlier
+    draft: Draft | None = None  # given, the reply is shown while it is being written
 
     @property
     def narration_cap(self) -> int | None:
@@ -541,11 +541,6 @@ def _problem_with(narrative: str, context: DMContext) -> str | None:
     return None
 
 
-def _polish(narrative: str) -> str:
-    """Remove the speaker label and internal ids that models sometimes copy."""
-    return _INTERNAL.sub("", narrative).strip()
-
-
 def _end_cleanly(text: str, cut_short: bool) -> str:
     """Never show a reply that stops mid-sentence.
 
@@ -597,6 +592,18 @@ def _start(context: DMContext, system: str, user: str, tools: list[ToolSpec]):
     return context.provider.start(context.model, system, user, tools, max_tokens=cap)
 
 
+async def _step(context: DMContext, conversation, allow_tools: bool, usage: "_Usage") -> Step:
+    """One model reply of the narration, shown as it is written if anyone is watching."""
+    draft = context.draft
+    if draft is None:
+        step = await conversation.step(allow_tools)
+    else:
+        step = await conversation.step(allow_tools, on_text=draft.writing)
+        draft.step_done(step.text)
+    usage.add(step)
+    return step
+
+
 async def _converse(
     context: DMContext, action: str, notices: list[str], usage: _Usage
 ) -> str:
@@ -605,8 +612,7 @@ async def _converse(
     texts: list[str] = []
     for round_number in range(MAX_ROUNDS):
         allow_tools = bool(tools) and round_number < MAX_ROUNDS - 1
-        step = await conversation.step(allow_tools)
-        usage.add(step)
+        step = await _step(context, conversation, allow_tools, usage)
         if step.text:
             texts.append(step.text)
         if step.notice and step.notice not in notices:
@@ -619,7 +625,7 @@ async def _converse(
             for index, call in enumerate(step.tool_calls)
         ]
         conversation.add_tool_results(results)
-    return _LEAKED_SECTION.split(clean("\n\n".join(texts)))[0].strip()
+    return without_leaks("\n\n".join(texts))
 
 
 def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
@@ -670,12 +676,13 @@ async def _spawn_told(
 
 async def _narrate_again(context: DMContext, action: str, usage: _Usage) -> str:
     """Retry narration only, with no history to copy. Tools have already run."""
+    if context.draft:
+        context.draft.restart()
     conversation = _start(
         context, NARRATOR_PROMPT, build_prompt(context, action, include_story=False), [],
     )
-    step = await conversation.step(False)
-    usage.add(step)
-    return _LEAKED_SECTION.split(clean(step.text))[0].strip()
+    step = await _step(context, conversation, False, usage)
+    return without_leaks(step.text)
 
 
 async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
@@ -745,7 +752,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         narrative = _engine_account(context)
         reason = f"The model {problem}" if problem else "The model gave no narration"
         notices.append(f"{reason}, so the engine's account is shown.")
-    narrative = _end_cleanly(_polish(narrative), CUT_SHORT_NOTICE in notices)
+    narrative = _end_cleanly(polish(narrative), CUT_SHORT_NOTICE in notices)
     # Events are already fully resolved by the engine; only played actions can hand
     # things over in the telling.
     if from_model and not context.scene:

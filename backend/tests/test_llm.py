@@ -149,6 +149,35 @@ class _Messages:
             raise outcome
         return outcome
 
+    def stream(self, **params):
+        self.calls.append((self.beta, params))
+        return _Stream(self.outcomes.pop(0))
+
+
+class _Stream:
+    """The part of the SDK's streaming helper the adapter uses."""
+
+    def __init__(self, outcome):
+        self.outcome = outcome
+
+    async def __aenter__(self):
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self
+
+    async def __aexit__(self, *exc):
+        return None
+
+    @property
+    async def text_stream(self):
+        for block in self.outcome.content:
+            if block.type == "text":
+                for word in block.text.split(" "):
+                    yield word + " "
+
+    async def get_final_message(self):
+        return self.outcome
+
 
 def claude(*outcomes):
     calls, queue = [], list(outcomes)
@@ -590,3 +619,105 @@ def test_the_length_setting_reaches_both_real_providers():
     claude = AnthropicProvider(client=object(), max_reply_tokens=900)
     assert claude.start("m", "s", "u", [], max_tokens=300)._max_tokens == 300
     assert claude.start("m", "s", "u", [])._max_tokens == 900
+
+
+# --- streaming --------------------------------------------------------------
+
+def events(*chunks, done=True, kind="text/event-stream"):
+    lines = [f"data: {json.dumps(c)}\n\n" for c in chunks] + (["data: [DONE]\n\n"] if done else [])
+    return httpx.Response(200, text=": hello\n\n" + "".join(lines), headers={"content-type": kind})
+
+
+def delta(finish=None, **fields):
+    return {"choices": [{"delta": fields, "finish_reason": finish}]}
+
+
+def call(index, call_id=None, name=None, arguments=None):
+    return {"index": index, "id": call_id, "function": {"name": name, "arguments": arguments}}
+
+
+def test_a_streamed_reply_equals_an_ordinary_one():
+    sent, seen = [], []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return events(
+            delta(role="assistant", content=""), delta(content="<think>hm"),
+            delta(content="m</think>A wolf "), delta(content="howls."),
+            delta(tool_calls=[call(0, "a", "spawn_enemy", "")]),
+            delta(tool_calls=[call(0, None, None, '{"mon')]),
+            delta(tool_calls=[call(0, None, None, 'ster":"wolf"}')]),
+            delta(tool_calls=[call(0, "b", "ability_check", "{}")]),  # numbered 0 again
+            delta("tool_calls"),
+            {"choices": [], "usage": {"prompt_tokens": 50, "completion_tokens": 9}},
+        )
+
+    conversation = compat(handler).start("m", "s", "u", TOOL_SPECS)
+    step = run(conversation.step(on_text=seen.append))
+    assert sent[0]["stream"] is True and sent[0]["stream_options"] == {"include_usage": True}
+    assert step.text == "A wolf howls." and seen == ["", "A wolf", "A wolf howls."]
+    assert [(c.id, c.name, c.arguments) for c in step.tool_calls] == [
+        ("a", "spawn_enemy", {"monster": "wolf"}), ("b", "ability_check", {})]
+    assert (step.input_tokens, step.output_tokens) == (50, 9)
+    assert conversation.messages[-1]["tool_calls"][0]["function"]["arguments"] == '{"monster":"wolf"}'
+
+
+def test_a_streamed_reply_that_hits_the_cap_says_so():
+    provider = compat(lambda r: events(delta(content="It mov"), delta("length")))
+    assert "cut short" in run(provider.start("m", "s", "u", []).step(on_text=print)).notice
+
+
+def test_a_server_that_cannot_stream_is_asked_plainly():
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content)["stream"])
+        if sent[-1]:
+            return httpx.Response(400, json={"error": "stream_options is not supported with tools"})
+        return reply({"content": "Whole."})
+
+    conversation = compat(handler).start("m", "s", "u", TOOL_SPECS)
+    step = run(conversation.step(on_text=print))
+    assert step.text == "Whole." and step.notice is None  # the tools were kept
+    run(conversation.step(on_text=print))
+    assert sent == [True, False, False]  # and it is not asked to stream again
+    ignored = compat(lambda r: reply({"content": "Whole."})).start("m", "s", "u", [])
+    assert run(ignored.step(on_text=print)).text == "Whole."
+
+
+@pytest.mark.parametrize("response, told", [
+    (events({"error": {"message": "out of memory"}}), "out of memory"),
+    (events(delta(content="The door"), done=False), "broke off"),
+    (events({"choices": [{"delta": "odd"}]}), "unexpected"),
+    (httpx.Response(200, text="data: {broken\n\n",
+                    headers={"content-type": "text/event-stream"}), "unexpected"),
+    (httpx.Response(500, json={"error": "crashed"}), "crashed"),
+])
+def test_a_stream_that_goes_wrong_is_a_model_error(response, told):
+    with pytest.raises(LLMError, match=told):
+        run(compat(lambda r: response).start("m", "s", "u", []).step(on_text=print))
+
+
+def test_claude_streams_and_reads_the_final_message():
+    seen = []
+    provider, calls = claude(message("tool_use", TEXT, TOOL), message("refusal", TEXT))
+    conversation = provider.start("claude-opus-5-5", "system", "user", TOOL_SPECS)
+    step = run(conversation.step(on_text=seen.append))
+    assert step.text == "The door opens." and step.tool_calls[0].name == "spawn_enemy"
+    assert seen[0] == "The " and seen[-1].strip() == "The door opens."
+    assert calls[0][0] is True and calls[0][1]["fallbacks"] == "default"  # the same route
+    with pytest.raises(LLMError, match="declined"):
+        run(conversation.step(on_text=seen.append))
+
+
+def test_claude_drops_the_tool_calls_of_a_model_that_declined_midway():
+    half = SimpleNamespace(type="text", text="The door ")
+    rest = SimpleNamespace(type="text", text="opens.")
+    mark = SimpleNamespace(type="fallback")
+    thought = SimpleNamespace(type="thinking", thinking="")
+    given_up = SimpleNamespace(type="tool_use", id="t0", name="grant_item", input={})
+    provider, _ = claude(message("tool_use", thought, half, given_up, mark, rest, TOOL))
+    conversation = provider.start("claude-opus-5-5", "system", "user", TOOL_SPECS)
+    step = run(conversation.step(on_text=print))
+    assert step.text == "The door opens." and [c.id for c in step.tool_calls] == ["t1"]
+    assert conversation.messages[-1]["content"] == [half, mark, rest, TOOL]

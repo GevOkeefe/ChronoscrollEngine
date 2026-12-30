@@ -1,6 +1,7 @@
 """Claude adapter built on the official SDK, with a manual tool loop."""
 
 import json
+from collections.abc import Callable
 
 import anthropic
 
@@ -39,6 +40,18 @@ def _translate(exc: anthropic.APIError) -> LLMError:
     return LLMError("The Anthropic request failed")
 
 
+def _around_fallback(content: list) -> tuple[list, list]:
+    """A streamed reply keeps what a model wrote before it declined and another took over.
+
+    Its text stands, but its thinking and tool calls must be neither used nor sent back.
+    The marker between the two stays where it is. Without one, everything is "after".
+    """
+    marks = [i for i, b in enumerate(content) if b.type == "fallback"]
+    if not marks:
+        return [], content
+    return [b for b in content[:marks[-1]] if b.type in ("text", "fallback")], content[marks[-1]:]
+
+
 class AnthropicConversation:
     def __init__(self, client, model: str, system: str, user: str, tools: list[ToolSpec],
                  max_tokens: int = DEFAULT_REPLY_TOKENS):
@@ -52,7 +65,23 @@ class AnthropicConversation:
         ]
         self.messages: list[dict] = [{"role": "user", "content": user}]
 
-    async def step(self, allow_tools: bool = True) -> Step:
+    async def _ask(self, params: dict, on_text: Callable[[str], None] | None):
+        messages = self._client.messages
+        if self._model in FALLBACK_MODELS:
+            messages = self._client.beta.messages
+            params = {**params, "betas": [FALLBACK_BETA], "fallbacks": "default"}
+        if on_text is None:
+            return await messages.create(**params)
+        text = ""
+        async with messages.stream(**params) as stream:
+            async for piece in stream.text_stream:
+                text += piece
+                on_text(text)
+            return await stream.get_final_message()
+
+    async def step(
+        self, allow_tools: bool = True, on_text: Callable[[str], None] | None = None
+    ) -> Step:
         params = {
             "model": self._model,
             "max_tokens": self._max_tokens,
@@ -63,14 +92,11 @@ class AnthropicConversation:
             params["tools"] = self._tools
             params["tool_choice"] = {"type": "auto" if allow_tools else "none"}
         try:
-            if self._model in FALLBACK_MODELS:
-                response = await self._client.beta.messages.create(
-                    **params, betas=[FALLBACK_BETA], fallbacks="default"
-                )
-            else:
-                response = await self._client.messages.create(**params)
+            response = await self._ask(params, on_text)
         except anthropic.APIError as exc:
             raise _translate(exc) from exc
+        except ValueError as exc:  # a tool call cut off in the middle of its arguments
+            raise LLMError("Claude's answer arrived incomplete") from exc
 
         # Check the stop reason before trusting any content.
         if response.stop_reason == "refusal":
@@ -80,10 +106,14 @@ class AnthropicConversation:
         if response.stop_reason == "model_context_window_exceeded":
             raise LLMError("The story is too long for this model", retryable=False)
 
-        text = "\n".join(b.text for b in response.content if b.type == "text").strip()
+        before, after = _around_fallback(response.content)
+        # The model that took over goes on in the middle of the other one's sentence.
+        text = "".join(
+            "\n".join(b.text for b in blocks if b.type == "text") for blocks in (before, after)
+        ).strip()
         calls = [
             ToolCall(b.id, b.name, b.input if isinstance(b.input, dict) else None)
-            for b in response.content
+            for b in after
             if b.type == "tool_use"
         ]
         notice = None
@@ -92,7 +122,7 @@ class AnthropicConversation:
                 raise LLMError("The model ran out of output tokens mid-action")
             notice = CUT_SHORT_NOTICE
         # Content goes back unchanged so thinking blocks stay valid within the turn.
-        self.messages = [*self.messages, {"role": "assistant", "content": response.content}]
+        self.messages = [*self.messages, {"role": "assistant", "content": [*before, *after]}]
         usage = getattr(response, "usage", None)
         sent = sum(getattr(usage, name, 0) or 0 for name in (
             "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))

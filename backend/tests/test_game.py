@@ -1094,3 +1094,60 @@ def test_a_nudge_reaches_only_the_player_whose_turn_it_is(client, fake):
         guest.call("POST", f"/api/session/{host.session_id}/chat", json={"message": "hi"})
         _, seen = receive_until(guests, "chat")
         assert "nudge" not in [m["type"] for m in seen]
+
+
+def watch(client, seat):
+    return client.websocket_connect(f"/api/ws/session/{seat.session_id}")
+
+
+def test_everyone_sees_the_reply_while_it_is_written(client, fake, caplog):
+    host = host_game(client)
+    guest = join(client, host)
+    fake.pieces = 0.12
+    fake.script = [Step(text="DM: The heavy door groans open upon a hall of pale and silent stone.")]
+    with watch(client, host) as one, ThreadPoolExecutor(max_workers=1) as pool:
+        one.send_json({"type": "auth", "token": host.token})
+        receive_until(one, "presence")
+        turn = pool.submit(guest.act, "I push the door", "push-door-1")
+        first, seen = receive_until(one, "turn_draft")
+        assert "turn_started" in [m["type"] for m in seen]
+        assert first["client_action_id"] == "push-door-1" and first["text"].startswith("The heavy")
+        with watch(client, guest) as late:  # joining midway shows what is there already
+            late.send_json({"type": "auth", "token": guest.token})
+            started, _ = receive_until(late, "turn_started")
+            assert started["turn"]["draft"].startswith("The heavy")
+        finished, seen = receive_until(one, "turn_finished")
+        assert turn.result().status_code == 200
+    drafts = [m["text"] for m in seen if m["type"] == "turn_draft"]
+    assert drafts == sorted(drafts, key=len) and drafts[-1].endswith("silent stone.")
+    assert "draft" not in finished["turn"]
+    assert host.state()["turns"][-1]["narrative"] == drafts[-1]
+    assert "heavy door" not in caplog.text
+
+
+def test_a_failed_reply_leaves_only_a_draft_behind(client, fake):
+    host = host_game(client)
+    fake.pieces = 0.03
+    fake.script = [damage(host.character_id), LLMError("The model server broke off")]
+    fake.script[0] = Step(text="The floor gives way beneath your feet.",
+                          tool_calls=fake.script[0].tool_calls)
+    with watch(client, host) as socket:
+        socket.send_json({"type": "auth", "token": host.token})
+        receive_until(socket, "presence")
+        assert host.act().status_code == 502
+        failed, seen = receive_until(socket, "turn_failed")
+    assert "turn_draft" in [m["type"] for m in seen] and "draft" not in failed["turn"]
+    assert host.state()["turns"] == [] and host.character()["hp"] == 14
+
+
+def test_a_client_that_is_behind_misses_drafts_but_stays_connected():
+    from app.game.session_actor import SUBSCRIBER_BUFFER, Hub
+
+    hub = Hub()
+    slow = hub.subscribe("s", "p")
+    hub.turn_draft("s", "too early")  # no turn in progress
+    hub.turn_started("s", {"client_action_id": "a"})
+    for number in range(3 * SUBSCRIBER_BUFFER):
+        hub.turn_draft("s", f"text {number}")
+    assert not slow.overflowed.is_set() and slow.queue.qsize() == SUBSCRIBER_BUFFER // 2
+    assert hub.active_turn("s")["draft"].endswith(str(3 * SUBSCRIBER_BUFFER - 1))

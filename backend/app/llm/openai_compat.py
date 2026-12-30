@@ -2,6 +2,8 @@
 
 import json
 import re
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import httpx
@@ -42,6 +44,51 @@ def _error_message(response: httpx.Response) -> str:
     return str(message)[:200]
 
 
+def _add_calls(calls: list[dict], fragments: list[dict]) -> None:
+    """Tool calls arrive in pieces: the name first, then the arguments bit by bit."""
+    for piece in fragments:
+        index, call_id = piece.get("index"), piece.get("id")
+        # Some servers number every call 0, so a new id also means a new call.
+        known = next((c for c in reversed(calls) if c["index"] == index
+                      and (not call_id or not c["id"] or c["id"] == call_id)), None)
+        if known is None:
+            known = {"index": index, "id": call_id, "function": {"name": "", "arguments": ""}}
+            calls.append(known)
+        known["id"] = known["id"] or call_id
+        function = piece.get("function") or {}
+        known["function"]["name"] += function.get("name") or ""
+        known["function"]["arguments"] += function.get("arguments") or ""
+
+
+async def _gather(lines: AsyncIterator[str], on_text: Callable[[str], None]) -> dict:
+    """A streamed reply, put together into the shape of an ordinary one."""
+    content, calls, finish, usage, ended = "", [], None, None, False
+    async for line in lines:
+        if not line.startswith("data:"):
+            continue  # comments, event names and the blank lines between events
+        data = line.removeprefix("data:").strip()
+        if data == "[DONE]":
+            ended = True
+            break
+        chunk = json.loads(data)
+        if error := chunk.get("error"):
+            told = error.get("message") if isinstance(error, dict) else error
+            raise LLMError(f"The model server failed while answering: {str(told)[:200]}")
+        usage = chunk.get("usage") or usage
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            finish = choice.get("finish_reason") or finish
+            _add_calls(calls, delta.get("tool_calls") or [])
+            if delta.get("content"):
+                content += delta["content"]
+                on_text(_clean(content))
+    if not ended and not finish:
+        raise LLMError("The model server broke off in the middle of its answer")
+    return {"usage": usage, "choices": [{
+        "finish_reason": finish, "message": {"content": content, "tool_calls": calls},
+    }]}
+
+
 class OpenAICompatConversation:
     def __init__(self, provider: "OpenAICompatProvider", model: str, system: str, user: str,
                  tools: list[ToolSpec], max_tokens: int | None = None):
@@ -55,28 +102,41 @@ class OpenAICompatConversation:
         ]
         self._token_field = "max_tokens"
         self._notice: str | None = None
+        self._streams = True  # until the server says it cannot
         self.messages: list[dict] = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
 
-    async def _post(self, allow_tools: bool) -> dict:
-        for _ in range(3):  # at most one retry per unsupported feature
+    async def _post(self, allow_tools: bool, on_text: Callable[[str], None] | None) -> dict:
+        for _ in range(4):  # at most one retry per unsupported feature
             payload = {"model": self._model, "messages": self.messages,
                        self._token_field: self._max_tokens, "stream": False}
             if self._tools:
                 payload["tools"] = self._tools
                 payload["tool_choice"] = "auto" if allow_tools else "none"
-            response = await self._provider.request(
-                "POST", "/chat/completions", json=payload, timeout=CHAT_TIMEOUT
-            )
+            if on_text and self._streams:
+                payload |= {"stream": True, "stream_options": {"include_usage": True}}
+                async with self._provider.stream(
+                    "POST", "/chat/completions", json=payload, timeout=CHAT_TIMEOUT
+                ) as response:
+                    kind = response.headers.get("content-type", "")
+                    if response.status_code == 200 and "text/event-stream" in kind:
+                        return await _gather(response.aiter_lines(), on_text)
+                    await response.aread()  # an error, or a server that ignored the wish
+            else:
+                response = await self._provider.request(
+                    "POST", "/chat/completions", json=payload, timeout=CHAT_TIMEOUT
+                )
             if response.status_code == 200:
                 try:
                     return response.json()
                 except ValueError as exc:
                     raise LLMError("The model server returned invalid JSON") from exc
             body = response.text.lower()
-            if response.status_code == 400 and "max_completion_tokens" in body \
+            if response.status_code in (400, 422) and payload["stream"] and "stream" in body:
+                self._streams = False
+            elif response.status_code == 400 and "max_completion_tokens" in body \
                     and self._token_field == "max_tokens":
                 self._token_field = "max_completion_tokens"
             elif response.status_code == 400 and self._tools and len(self.messages) == 2 \
@@ -91,10 +151,11 @@ class OpenAICompatConversation:
                 )
         raise LLMError(f"{self._provider.label} rejected the request", retryable=False)
 
-    async def step(self, allow_tools: bool = True) -> Step:
-        data = await self._post(allow_tools)
+    async def step(
+        self, allow_tools: bool = True, on_text: Callable[[str], None] | None = None
+    ) -> Step:
         try:
-            return self._read(data, allow_tools)
+            return self._read(await self._post(allow_tools, on_text), allow_tools)
         except (AttributeError, TypeError, ValueError, KeyError) as exc:
             # Servers differ; an odd shape must be a retryable model error, not a crash.
             raise LLMError("The model server returned an unexpected response") from exc
@@ -167,6 +228,19 @@ class OpenAICompatProvider:
             raise LLMError(f"{self.label} timed out") from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc:
             raise LLMError(f"Cannot reach {self.label}. Is the server running?") from exc
+
+    @asynccontextmanager
+    async def stream(self, method: str, path: str, **kwargs) -> AsyncIterator[httpx.Response]:
+        """Like request, but the reply can be read as it arrives."""
+        try:
+            async with self._client.stream(
+                method, self._base_url + path, headers=self._headers, **kwargs
+            ) as response:
+                yield response
+        except httpx.TimeoutException as exc:
+            raise LLMError(f"{self.label} timed out") from exc
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            raise LLMError(f"Lost the connection to {self.label}. Is the server running?") from exc
 
     async def list_models(self) -> list[ModelInfo]:
         response = await self.request("GET", "/models", timeout=LIST_TIMEOUT)

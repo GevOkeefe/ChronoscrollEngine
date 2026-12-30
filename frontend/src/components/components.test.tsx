@@ -934,6 +934,26 @@ test("the story downloads as a named Markdown file", () => {
   vi.unstubAllGlobals();
 });
 
+test("a reply is shown while it is written and gives way to the finished turn", () => {
+  const snapshot = (turns: object[]) =>
+    ({ characters: [hero], former_characters: [], turns }) as unknown as Snapshot;
+  const turn = { client_action_id: "a5", character_id: hero.id, action_text: "I search" };
+  let state = gameReducer(initialState, { type: "turn_started", turn });
+  const { container, rerender } = render(<NarrativeLog snapshot={snapshot([])} activeTurn={state.activeTurn} />);
+  expect(container.textContent).toContain("is thinking");
+  state = gameReducer(state, { type: "turn_draft", client_action_id: "a5", text: "The door gro" });
+  state = gameReducer(state, { type: "turn_draft", client_action_id: "old", text: "Something else" });
+  rerender(<NarrativeLog snapshot={snapshot([])} activeTurn={state.activeTurn} onStop={() => undefined} />);
+  expect(container.textContent).toContain("The door gro");
+  expect(container.textContent).toContain("is writing");
+  expect(screen.getByRole("button", { name: "Stop this answer" })).toBeTruthy();
+  // The snapshot with the finished turn comes a moment before "turn_finished".
+  rerender(<NarrativeLog snapshot={snapshot([storyTurn(5)])} activeTurn={state.activeTurn} />);
+  expect(container.textContent).toContain("Story 5");
+  expect(container.textContent).not.toContain("The door gro");
+  expect(gameReducer(state, { type: "turn_failed", turn, error: "x" }).activeTurn).toBeNull();
+});
+
 // --- lobby and remembered games -----------------------------------------------------
 
 const seatOne = { token: "t1", playerId: "p1", sessionId: "s1", title: "The Sunken Vault" };

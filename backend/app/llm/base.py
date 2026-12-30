@@ -5,6 +5,7 @@ so switching provider or model between turns is always safe.
 """
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -68,7 +69,12 @@ class ModelInfo:
 
 
 class Conversation(Protocol):
-    async def step(self, allow_tools: bool = True) -> Step: ...
+    async def step(
+        self, allow_tools: bool = True, on_text: Callable[[str], None] | None = None
+    ) -> Step:
+        """The model's next reply. With on_text it is streamed: on_text is called with the
+        text of this reply so far, each time more has arrived."""
+        ...
 
     def add_tool_results(self, results: list[ToolResult]) -> None: ...
 

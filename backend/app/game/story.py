@@ -10,6 +10,10 @@ REPLY_EXCERPT = 350  # characters, at most
 ACTION_EXCERPT = 100
 EVENT_HISTORY = 2  # an event turn only needs to know roughly where the party is
 _UNSTORABLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
+# Small models sometimes continue with an invented copy of a prompt section.
+_LEAKED_SECTION = re.compile(
+    r"</?(?:journal|story_so_far|game_state|player_action|engine_results)>")
+_INTERNAL = re.compile(r"^\s*(?:\*\*)?(?:DM|Dungeon Master)(?:\*\*)?:(?:\*\*)?\s*| \(id [\w-]+\)")
 # A sentence ends at . ! ? or an ellipsis, plus any closing quote or bracket after it.
 SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]*]*(?=\s|$)")
 
@@ -25,6 +29,21 @@ def clean(text: str) -> str:
     """Strip what the database cannot store from model output: control characters
     (other than newlines and tabs) and unpaired surrogates."""
     return _UNSTORABLE.sub("", text)
+
+
+def without_leaks(text: str) -> str:
+    """The model's text up to where it starts copying the prompt."""
+    return _LEAKED_SECTION.split(clean(text))[0].strip()
+
+
+def polish(narrative: str) -> str:
+    """Remove the speaker label and internal ids that models sometimes copy."""
+    return _INTERNAL.sub("", narrative).strip()
+
+
+def tidy(text: str) -> str:
+    """Model text as players may see it."""
+    return polish(without_leaks(text))
 
 
 def fence(text: str) -> str:

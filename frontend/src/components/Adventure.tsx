@@ -52,6 +52,9 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
     if (atBottom) setBehind(false);
   };
   const newest = turns[turns.length - 1]?.sequence;
+  // The finished turn arrives just before the word that it is finished: never show both.
+  const pending = activeTurn
+    && !turns.some((t) => t.client_action_id === activeTurn.client_action_id);
   useEffect(() => {
     if (following.current) toLatest();
     else setBehind(true);
@@ -108,13 +111,15 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
           )}
         </article>
       ))}
-      {activeTurn && (
+      {pending && activeTurn && (
         <article className="pending">
           <p className="action">
             <strong>{nameOf(activeTurn.character_id)}:</strong> {activeTurn.action_text}
           </p>
+          {/* Not read out bit by bit: the finished turn is announced instead. */}
+          {activeTurn.draft && <p className="narrative" aria-live="off">{activeTurn.draft}</p>}
           <p>
-            The Dungeon Master is thinking&hellip;{" "}
+            The Dungeon Master is {activeTurn.draft ? "writing" : "thinking"}&hellip;{" "}
             {onStop && (
               <button type="button" className="quiet" onClick={onStop}>Stop this answer</button>
             )}

@@ -28,7 +28,7 @@ class MockConversation:
             return ToolCall("mock-1", "spawn_enemy", {"monster": "goblin", "name": ""})
         return None
 
-    async def step(self, allow_tools: bool = True) -> Step:
+    async def step(self, allow_tools: bool = True, on_text=None) -> Step:
         if allow_tools and not self._called:
             self._called = True
             call = self._pick_call()

@@ -5,12 +5,15 @@ export interface ActiveTurn {
   client_action_id: string;
   character_id: string;
   action_text: string;
+  /** The reply so far, while the model is still writing it. The finished turn may differ. */
+  draft?: string;
 }
 
 export type ServerMessage =
   | { type: "snapshot"; state: Snapshot }
   | { type: "presence"; online: string[] }
   | { type: "turn_started"; turn: ActiveTurn }
+  | { type: "turn_draft"; client_action_id: string; text: string }
   | { type: "turn_finished"; turn: ActiveTurn }
   | { type: "turn_failed"; turn: ActiveTurn; error: string }
   | { type: "chat"; message: ChatMessage }
@@ -96,6 +99,10 @@ export function gameReducer(state: GameState, action: Action): GameState {
       return { ...state, online: action.online };
     case "turn_started":
       return { ...state, activeTurn: action.turn, failure: null };
+    case "turn_draft":
+      // Meant for a turn that is no longer the one in progress: ignore it.
+      if (state.activeTurn?.client_action_id !== action.client_action_id) return state;
+      return { ...state, activeTurn: { ...state.activeTurn, draft: action.text } };
     case "turn_finished":
       return { ...state, activeTurn: null };
     case "turn_failed":

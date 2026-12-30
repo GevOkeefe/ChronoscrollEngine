@@ -26,6 +26,7 @@ from app.game.common import (  # noqa: F401 (re-exported for callers)
 from app.game.dm import (
     HISTORY_TURNS, DMContext, DMOutcome, HistoryEntry, send_prompt_to_dm,
 )
+from app.game.draft import Draft
 from app.game.engine import (
     Encounter, GameState, Intent, TurnContext,
 )
@@ -524,6 +525,7 @@ class GameTurnManager(CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMi
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
             journal=session.journal if session.journal_on else {},
+            draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[
                 HistoryEntry(
                     names.get(t.character_id, "Dungeon Master"), t.action_text, t.narrative

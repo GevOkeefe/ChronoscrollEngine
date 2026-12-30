@@ -101,11 +101,13 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Cancel turn** (host) and **Retry** (player) for a stuck or failed DM turn. Host: "Stop this
       answer" (`POST /session/{id}/turn/cancel`, cancels the model call only, nothing changes).
       Player: the text and action id stay in the box, so Send again is a safe retry.
-- [ ] **`submit_turn` returns 202 at once;** the UI relies on the existing
-      `turn_started` / `turn_finished` socket events. `routes.py`, `turn_manager.py`,
-      `Adventure.tsx`.
-- [ ] **Stream narration** over the socket (`turn_delta`). `ws.py`, `useGameSocket.ts`,
-      `llm/*`.
+- [x] **`submit_turn` returns 202 at once:** decided against. Progress, results and failures
+      already reach every client over the socket, the POST is idempotent, and nginx allows it 900
+      seconds; a 202 would only add a second way to learn that a turn failed.
+- [x] **Stream narration** over the socket: `turn_draft` with the whole text so far (`draft.py`,
+      `llm/*`, `session_actor.py`). With `gemma-4-e4b` in LM Studio the first words came after 6
+      to 10 s and the finished turn after 12 to 14 s (longer when a dice check needs a second model
+      call). The Claude route is tested with a stub only.
 
 ## Step 5: Human DM tools
 

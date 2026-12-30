@@ -38,7 +38,8 @@ backend/app/
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
-                        loot, ledger, referee, prose, story (recent turns for the prompt), journal
+                        loot, ledger, referee, prose, story (recent turns for the prompt),
+                        draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper,
                         repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
@@ -80,7 +81,8 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
 - **REST carries commands, the WebSocket carries state.** The socket is push-only (clients just
   authenticate and ping). Game state in the client comes only from server snapshots, which carry a
   per-session `version`; there are no optimistic updates. Chat, whispers, nudges, presence and turn
-  progress are separate events. Turns are idempotent via `client_action_id`.
+  progress (with the reply's draft while the model writes) are separate events. Turns are
+  idempotent via `client_action_id`.
 - **Auth:** per-seat bearer token (`Authorization: Bearer`, only its SHA-256 is stored); optional
   account token in `X-Account-Token` (scrypt hashes, 90-day logins). Game creation is limited to the
   host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP: trusted networks only.

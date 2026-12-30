@@ -82,6 +82,7 @@ class FakeProvider:
     def __init__(self):
         self.script: list = [Step(text="Nothing happens.")]
         self.delay = 0.0
+        self.pieces = 0.0  # seconds between the words of a streamed reply; 0 sends it whole
         self.running = 0
         self.max_running = 0
         self.prompts: list[str] = []
@@ -125,13 +126,18 @@ class _FakeConversation:
         self.provider = provider
         self.script = script
 
-    async def step(self, allow_tools: bool = True):
+    async def step(self, allow_tools: bool = True, on_text=None):
         provider = self.provider
         provider.running += 1
         provider.max_running = max(provider.max_running, provider.running)
         try:
             await asyncio.sleep(provider.delay)
             item = self.script.pop(0) if self.script else Step(text="The end.")
+            if on_text and isinstance(item, Step) and provider.pieces:
+                words = item.text.split(" ")
+                for end in range(1, len(words) + 1):
+                    on_text(" ".join(words[:end]))
+                    await asyncio.sleep(provider.pieces)
             if isinstance(item, Exception):
                 raise item
             return item

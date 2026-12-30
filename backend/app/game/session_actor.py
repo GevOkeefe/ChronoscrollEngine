@@ -121,10 +121,25 @@ class Hub:
         self._active[session_id] = turn
         self.publish(session_id, {"type": "turn_started", "turn": turn})
 
+    def turn_draft(self, session_id: str, text: str) -> None:
+        """The reply so far. Drafts are dropped for a client that is behind: the next one
+        carries the whole text again, and it must not lose its connection over them."""
+        turn = self._active.get(session_id)
+        if turn is None:
+            return
+        self._active[session_id] = {**turn, "draft": text}
+        message = {
+            "type": "turn_draft", "client_action_id": turn["client_action_id"], "text": text,
+        }
+        for subscriber in self._rooms.get(session_id, set()):
+            if subscriber.queue.qsize() < SUBSCRIBER_BUFFER // 2:
+                subscriber.send(message)
+
     def turn_finished(self, session_id: str, error: str | None = None) -> None:
         turn = self._active.pop(session_id, None)
         if turn is None:
             return
+        turn = {key: value for key, value in turn.items() if key != "draft"}
         if error:
             self.publish(session_id, {"type": "turn_failed", "turn": turn, "error": error})
         else:

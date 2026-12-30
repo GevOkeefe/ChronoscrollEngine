@@ -338,6 +338,10 @@ this game's Dexterity value for them.
   output tokens, the share read from the prompt cache, and the last turn). It counts the narration,
   tool rounds, the story ledger and the helper call that adds missing creatures. Providers that
   do not report usage show nothing.
+- **Replies appear as they are written:** everyone sees the AI Dungeon Master's text grow while
+  it writes, and the host can stop it midway. Until the turn is finished this is a draft: it may be
+  trimmed, or replaced if the model repeated itself, and the dice and the outcome are saved only
+  with the finished turn. A model server that cannot stream shows the reply all at once.
 - **Export story:** the button in **Settings** saves the whole game as a Markdown file: every action,
   the narration and its dice lines, in order. Party chat, whispers and notices are left out.
 - **Earlier turns:** a game sends its last 50 turns. **Load earlier turns** at the top of the

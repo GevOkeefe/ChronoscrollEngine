@@ -438,6 +438,12 @@ whisper between a human DM and one player: it is left out of the shared snapshot
 `Hub.publish_to` as a `whisper` event to those two seats only, and read back with
 `GET /session/{id}/whispers`.
 
+Narration is streamed as drafts. While the model writes, `turn_draft` events carry the whole
+text so far, cleaned like the final text and at most four a second (`game/draft.py`), so a lost
+or late one does no harm. The hub keeps the latest for players who join mid-turn and skips
+drafts for a client that is behind. The turn itself is still judged and committed from the
+complete reply.
+
 The campaign journal (migration 0017) is the model's long-term memory. After every five
 turns `journal_keeper` starts a background task, outside the session queue, that asks the
 model for updates; the server merges them by name into the row as it then stands, without
