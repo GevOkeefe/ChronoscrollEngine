@@ -43,15 +43,17 @@ def _attacks(character: Character) -> list[dict]:
             strong = character.modifier("str") > character.modifier("dex")
             ability = "str" if strong else "dex"
         modifier = character.modifier(ability)
+        claws = not armed and character.worn.claws
         proficient = not armed or character.is_proficient(weapon, power)
-        dice = props.get("damage", "1d6") if armed else ("1d6" if monk else "1")
-        added = modifier + extra + power.bonus + 2 * power.archer
+        dice = props.get("damage", "1d6") if armed else (
+            "1d8" if claws else "1d6" if monk else "1")
+        added = modifier + extra + power.bonus + 2 * power.archer + claws
         if "raging" in character.effects and ability == "str" and not ranged:
             added += 2
         mastery = (props or {}).get("mastery")
         result.append({
             "name": name,
-            "to_hit": modifier + power.bonus + (character.proficiency_bonus if proficient else 0),
+            "to_hit": modifier + power.bonus + claws + (character.proficiency_bonus if proficient else 0),
             "damage": f"{dice}{added:+d}" if added else dice,
             "ability": ability,
             "mastery": mastery if (props or {}).get("weapon") in character.masteries else "",

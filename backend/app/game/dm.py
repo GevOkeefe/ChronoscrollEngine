@@ -192,11 +192,13 @@ class CastSpellArgs(_Args):
     spell: str
     slot_level: int = 0
     target_id: str = ""
+    choice: str = ""
 
 
 class UseItemArgs(_Args):
     item_name: str
     target_id: str = ""
+    choice: str = ""
 
 
 class SpawnEnemyArgs(_Args):
@@ -270,12 +272,14 @@ _TOOLS = {t.name: t for t in (
           "Use an empty item_name for their default weapon.", PlayerAttackArgs,
           lambda c, a: c.attack(a.target_id, a.item_name or None, a.advantage)),
     _Tool("cast_spell", "The acting character casts a spell. slot_level is 0 for cantrips. "
-          "Healing and protecting spells take a character id as target, others an enemy id.", CastSpellArgs,
-          lambda c, a: c.cast(a.spell, a.slot_level, a.target_id or None)),
+          "Healing and protecting spells take a character id as target, others an enemy id. "
+          "choice: the effect of Enhance Ability, Enlarge/Reduce, Protection from Energy or "
+          "Bestow Curse, such as bull, reduce, fire or attacks.", CastSpellArgs,
+          lambda c, a: c.cast(a.spell, a.slot_level, a.target_id or None, a.choice)),
     _Tool("use_item", (
         "The acting character drinks or administers a potion, reads a spell scroll, or "
         "uses a magic item that has charges."),
-          UseItemArgs, lambda c, a: c.use_item(a.item_name, a.target_id or None)),
+          UseItemArgs, lambda c, a: c.use_item(a.item_name, a.target_id or None, choice=a.choice)),
     _Tool("spawn_enemy", "Add monsters to the encounter. monster is a creature such as "
           "goblin or brown bear; count is how many of that kind; name may be empty.",
           SpawnEnemyArgs,
@@ -396,6 +400,7 @@ def _character_state(c: Character, acting: bool, armor_class: int) -> dict:
             "items": [
                 f"{i.name}{f' x{i.quantity}' if i.quantity > 1 else ''}"
                 f"{(' (held)' if i.place == 'held' else ' (worn)') if i.worn else ''}"
+                f"{' (cursed)' if i.curse_known else ''}"
                 for i in c.items
             ],
         }

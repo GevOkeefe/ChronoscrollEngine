@@ -107,6 +107,10 @@ class WearItem(_Body):
     worn: bool
 
 
+class CopyScroll(_Body):
+    item_id: _text(40)
+
+
 class Summon(_Body):
     spell: _text(40)
     form: _text(40)

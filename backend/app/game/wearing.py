@@ -15,6 +15,7 @@ from app.rules.gear import NOTHING, Cast, Power, scroll_power
 from app.rules.potions import Potion, potion
 from app.rules.spells import SPELLS
 
+COPY_GP = 50  # for each level of a spell copied into a spellbook
 SLOT_RETURNED = 3  # the highest slot a Pearl of Power gives back
 # A player who says in their own words that they put something on or take it off.
 _ON = r"put on|don(?!['’]?t)|wear|equip|strap on|slip on|pull on|attune to"
@@ -36,6 +37,7 @@ class Source:
     to_hit: int
     pay: Callable[[], None]
     own: bool = True
+    choice: str = ""  # for a spell that offers several effects
 
 
 class _Fizzled(Exception):
@@ -53,12 +55,15 @@ class WearingMixin:
         if actor.status != "ok":
             raise RuleError(f"{actor.name} is in no state to do that")
         fighting = bool(self.living_enemies())
+        self.act_freely()
         item = actor.find_item(item_ref, worn=not worn)
+        if fighting and item.place != "shield":
+            raise RuleError(
+                f"In a fight there is no time for {item.name}; only a shield can change"
+            )
+        if (leaves := self._leaves(item, worn)) and self.clings(leaves):
+            return False
         if fighting:
-            if item.place != "shield":
-                raise RuleError(
-                    f"In a fight there is no time for {item.name}; only a shield can change"
-                )
             self._use_action()
         if worn:
             item, old = actor.put_on(item.id)
@@ -75,6 +80,14 @@ class WearingMixin:
             self.record(f"{before[key]} ends")
         self.action_used = self.action_used or fighting
         return fighting
+
+    def _leaves(self, item: Item, worn: bool) -> Item | None:
+        """What would have to come off: the item itself, or the one whose place it takes."""
+        if not worn:
+            return item
+        if item.place in ("", "ring", "held") or self.actor.wear_blocker(item):
+            return None
+        return next((i for i in self.actor.items if i.worn and i.place == item.place), None)
 
     def dress_as_told(self, text: str) -> None:
         """Outside a fight, "I put on my chain mail" does just that, if it names one thing."""
@@ -100,10 +113,12 @@ class WearingMixin:
 
     def use_item(
         self, item_ref: str, target_id: str | None, spell_key: str | None = None,
-        charges: int = 0, quick: bool = False,
+        charges: int = 0, quick: bool = False, choice: str = "",
     ) -> str:
-        """Drink, read or use something. `quick`: a scroll read as a bonus action."""
+        """Drink, read or use something. `quick`: a scroll read as a bonus action. `choice`:
+        the effect, for a scroll of a spell that offers several."""
         self._use_action()
+        self.act_freely()
         actor = self.actor
         item = actor.find_item(item_ref)
         if not item.charges_left:  # another of the same name may have some
@@ -111,7 +126,7 @@ class WearingMixin:
                 i for i in actor.items if i.name == item.name and i.charges_left
             ), item)
         if item.gear.scroll:
-            return self._read_scroll(item, target_id, quick)
+            return self._read_scroll(item, target_id, quick, choice)
         if item.item_type != "potion":
             return self._use_charges(item, target_id, spell_key, charges)
         if known := potion(item.name):
@@ -157,7 +172,9 @@ class WearingMixin:
         settle(self.state)
         return self.record(f"{actor.name} uses {item.name}: {target.name} is {effect.tag}")
 
-    def _read_scroll(self, item: Item, target_id: str | None, quick: bool) -> str:
+    def _read_scroll(
+        self, item: Item, target_id: str | None, quick: bool, choice: str
+    ) -> str:
         """Cast the spell on a scroll: no slot, and the scroll is gone."""
         actor, encounter = self.actor, self.state.encounter
         if reason := actor.scroll_blocker(item):
@@ -185,17 +202,47 @@ class WearingMixin:
                 )
                 if not read:
                     raise _Fizzled
-            self._show_hand(spell)
+            self._show_hand(spell, choice)
 
         dc, to_hit = scroll_power(spell.level)
         try:
             return self._work(spell, Source(
                 level=spell.level, text=f" ({item.name})", modifier=actor.modifier(ability),
-                dc=dc, to_hit=to_hit, pay=pay, own=False,
+                dc=dc, to_hit=to_hit, pay=pay, own=False, choice=choice,
             ), target_id)
         except _Fizzled:
             self.action_used = True
             return self.record(f"The writing fades from {item.name}, and nothing happens", FAILED)
+
+    def copy_scroll(self, item_ref: str) -> bool:
+        """A wizard writes the spell of a scroll into the spellbook. Returns False: it is
+        nothing for a fight, so it never takes the action."""
+        actor = self.actor
+        item = actor.find_item(item_ref)
+        if actor.status != "ok" or self.living_enemies():
+            raise RuleError("Copying a spell takes hours of peace and quiet")
+        self.act_freely()
+        if reason := actor.copy_blocker(item):
+            raise RuleError(reason)
+        spell = SPELLS[item.gear.scroll]
+        price, dc = COPY_GP * spell.level, 10 + spell.level
+        if actor.gold_cp < price * 100:
+            raise RuleError(f"Copying {spell.name} takes {price} gp for ink and materials")
+        actor.gold_cp -= price * 100
+        actor.remove_item(item.id)
+        self.record(f"{actor.name} spends {price} gp on fine ink to copy {spell.name}")
+        roll = self.check(actor, "arcana")
+        copied = roll.total >= dc
+        self.record(
+            f"{actor.name} arcana check to copy the spell vs DC {dc}: {roll.breakdown}, "
+            f"{'success' if copied else 'failure'}", PASSED if copied else FAILED,
+        )
+        if copied:
+            actor.spells = [*actor.spells, spell.key]
+            self.record(f"{actor.name} now knows {spell.name}", PASSED)
+        else:
+            self.record(f"The writing fades from {item.name}, and nothing is learned", FAILED)
+        return False
 
     def _ready(self, item: Item, charges: int = 1) -> None:
         """Refuse an item that is not worn, or has too few charges."""

@@ -252,6 +252,7 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .inventory li { flex-wrap: wrap; }
 .inventory li span { margin-right: auto; }
 .inventory .works { display: block; opacity: 0.85; }
+.cursed { color: var(--danger); }
 .inventory .drop { padding: 0.1rem 0.45rem; font-size: 0.72rem; }
 .about summary { margin: 0; font-size: 0.8rem; color: var(--muted); }
 .about[open] { flex-basis: 100%; }

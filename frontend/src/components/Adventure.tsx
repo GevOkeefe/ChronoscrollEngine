@@ -226,7 +226,14 @@ export function ActionBar(
   const itemCast = casts.find((c) => c.spell === choice.itemSpell) ?? casts[0];
   const casting = active === "cast" || Boolean(itemCast);
   const spell = itemCast ? itemCast.spell : pick("spell", spells);
-  const spellInfo = rules.spells[spell];
+  const known = rules.spells[spell];
+  // Some spells offer several effects, and the effect decides who can be the target.
+  const effects = casting ? known?.choices ?? [] : [];
+  const effect = effects.find((e) => e.key === choice.effect) ?? effects[0];
+  const spellInfo = effect
+    ? { ...known, aim: effect.aim, effect: effect.effect,
+      kind: effect.aim === "enemy" ? "hinder" : "boon" }
+    : known;
   const slots = Object.entries(character.spell_slots)
     .filter(([level, p]) => spellInfo && Number(level) >= spellInfo.level && p.max > p.used)
     .map(([level]) => level);
@@ -294,11 +301,13 @@ export function ActionBar(
           type: "cast", spell,
           slot_level: spellInfo?.level ? Number(pick("slot", slots)) : 0,
           target_id: untargeted ? undefined : target,
+          ...(effect && { choice: effect.key }),
         };
       case "use_item":
         return {
           type: "use_item", item: item?.name, target_id: untargeted ? undefined : target,
           ...(itemCast && !scroll && { spell, charges: Number(pick("charges", castCharges)) }),
+          ...(effect && { choice: effect.key }),
         };
       case "wake":
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
@@ -321,7 +330,7 @@ export function ActionBar(
       return;
     }
     const actionText = text.trim() || (active === "free" ? "" : defaultText(
-      intent, active === "wake" ? sleepers : targetOptions,
+      intent, active === "wake" ? sleepers : targetOptions, effect?.label,
     ));
     if (!actionText) return;
     const payload = JSON.stringify([actionText, intent]);
@@ -362,6 +371,8 @@ export function ActionBar(
       value={value ?? pick(key, options.map(([v]) => v))}
       onChange={(next) => setChoice({ ...choice, [key]: next })} />
   );
+  const effectSelect = effects.length > 0
+    && select("effect", "Effect", effects.map((e) => [e.key, e.label]), effect?.key);
   const targetSelect = select("target", "Target", targetOptions.map((t) => [t.id, t.name]), target);
 
   const cannotAct = character.status === "dead" || character.status === "stable";
@@ -430,6 +441,7 @@ export function ActionBar(
           <>
             {select("spell", "Spell", spells.map((s) => [s, rules.spells[s]?.name ?? s]))}
             {spellInfo?.level > 0 && select("slot", "Spell slot", slots.map((s) => [s, s === "0" ? "Free (feat)" : `Level ${s} slot`]))}
+            {effectSelect}
             {!untargeted ? targetSelect : (
               <span>
                 {inStory ? "Story effect"
@@ -449,11 +461,13 @@ export function ActionBar(
               casts.map((c) => [c.spell, rules.spells[c.spell]?.name ?? label(c.spell)]), spell)}
             {itemCast && castCharges.length > 0 && select("charges", "Charges",
               castCharges.map((n) => [n, charges(n)]))}
+            {effectSelect}
             {!untargeted ? targetSelect : (
               <span>{!itemCast || inStory ? "Story effect" : spellInfo?.aim === "self" ? "On yourself"
                 : allyKind ? "On the party" : "Against all enemies"}</span>
             )}
             {!itemCast && item?.works && <small>{item.works}</small>}
+            {effect && !inStory && <small>{effect.effect}</small>}
           </>
         )}
       </div>
@@ -483,7 +497,9 @@ export function ActionBar(
 
 const charges = (n: string) => `${n} charge${n === "1" ? "" : "s"}`;
 
-function defaultText(intent: Intent, targets: { id: string; name: string }[]): string {
+function defaultText(
+  intent: Intent, targets: { id: string; name: string }[], effect?: string,
+): string {
   const target = targets.find((t) => t.id === intent.target_id)?.name;
   switch (intent.type) {
     case "check":
@@ -491,7 +507,7 @@ function defaultText(intent: Intent, targets: { id: string; name: string }[]): s
     case "attack":
       return `I attack ${target} with my ${intent.item ?? "fists"}.`;
     case "cast":
-      return `I cast ${label(intent.spell ?? "")}${target ? ` at ${target}` : ""}.`;
+      return `I cast ${label(intent.spell ?? "")}${effect ? `, ${effect},` : ""}${target ? ` at ${target}` : ""}.`;
     case "use_item":
       return `I use ${intent.item}${target ? ` on ${target}` : ""}.`;
     case "pass":

@@ -1,10 +1,11 @@
-"""A character's life outside the story: rolling, creating, replacing and levelling up."""
+"""A character's life outside the story: rolling, creating, replacing, levelling up, and
+what they carry."""
 
 from datetime import UTC, datetime
 
 from app.game import repository
 from app.game.common import AuthPlayer, GameError
-from app.game.engine import GameState
+from app.game.engine import GameState, TurnContext
 from app.models import CharacterRow, PlayerRow, SessionRow, new_id
 from app.rules.character import Character, RuleError
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
@@ -119,3 +120,33 @@ class CharactersMixin:
                 character.auto_counterspell = counterspell
 
         return await self._mutate(player.session_id, change, owner=player.id)
+
+    # --- belongings -------------------------------------------------------
+
+    async def drop_item(self, player: AuthPlayer, item_id: str, quantity: int) -> dict:
+        """Throw away something the player's character carries. It is gone for good."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if character.status != "ok":
+                raise GameError(f"{character.name} is in no state to do that", 409)
+            item = character.find_item(item_id)
+            fighting = any(e.hp > 0 for e in state.encounter.enemies)
+            if item.worn and fighting:
+                raise GameError(f"In a fight there is no time to take off {item.name}", 409)
+            if item.worn and item.gear.curse:
+                turn = TurnContext(state, character.id, self._rng)
+                turn.clings(turn.actor.find_item(item_id))
+                await self._keep(db, session, state, turn, None)
+                return
+            character.remove_item(item_id, quantity)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def wear_item(self, player: AuthPlayer, item_id: str, worn: bool) -> dict:
+        """Put on or take off something carried. In a fight only a shield, as the action."""
+        return await self._act_at_once(player, lambda turn: turn.wear(item_id, worn), told=False)
+
+    async def copy_scroll(self, player: AuthPlayer, item_id: str) -> dict:
+        """A wizard copies the spell on a scroll into the spellbook, for gold and a check."""
+        return await self._act_at_once(player, lambda turn: turn.copy_scroll(item_id))

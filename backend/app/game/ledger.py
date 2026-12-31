@@ -189,6 +189,8 @@ class _Ledger:
                 "potion" if "potion" in what.lower() else "gear")
             self.turn.atomically(
                 lambda: self.turn.grant_item(target.id, name, quantity, kind))
+        elif held and held.worn and held.gear.curse:
+            self.turn.atomically(lambda: str(self.turn.clings(held)))
         elif held:
             self.turn.atomically(lambda: self.turn.take_item(
                 target.id, held.id, min(quantity, held.quantity)))

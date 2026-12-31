@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ABILITIES, label, signed, spellHint, wayOut,
-  type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Note, type Rules,
+  type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Item, type Note,
+  type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
 import { About } from "./About";
@@ -154,7 +155,7 @@ type Tab = (typeof TABS)[number];
 /** The character as the server reports it. Nothing here can be edited: stats and
  * belongings change only through the story. */
 export function CharacterSheet({
-  character: c, rules, onDrop, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
+  character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
   onAutoShield, onAutoCounterspell, onWear,
 }: {
   character: Character;
@@ -171,6 +172,7 @@ export function CharacterSheet({
   onAutoCounterspell?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
+  onCopy?: (itemId: string) => void;
   /** Given, things can be put on and taken off. */
   onWear?: (itemId: string, worn: boolean) => void;
   /** Given, class abilities can be used. */
@@ -184,6 +186,12 @@ export function CharacterSheet({
     if (await confirm(`Throw away ${quantity} × ${name}? It is gone for good.`, "Throw away")) {
       onDrop?.(id, quantity);
     }
+  };
+  const copy = async (item: Item) => {
+    if (!item.copy) return;
+    const question = `Copy ${item.name} into your spellbook? It costs ${item.copy.price_gp} gp and takes `
+      + `an Arcana check against DC ${item.copy.dc}. The gold and the scroll are gone even if it fails.`;
+    if (await confirm(question, "Copy it")) onCopy?.(item.id);
   };
   const spells = [...new Set([...c.spells, ...c.feat_spells])]
     .map((key) => ({ key, spell: rules.spells[key] }))
@@ -257,7 +265,7 @@ export function CharacterSheet({
               <span className="chip bad">Conditions: {c.conditions.map(label).join(", ")}</span>
             )}
             {effects.map(([key, value]) => (
-              <span key={key} className="chip good">
+              <span key={key} className={`chip ${key === "berserk" ? "bad" : "good"}`}>
                 {label(key)}{key === "inspired" ? ` (${value})` : ""}
               </span>
             ))}
@@ -520,7 +528,8 @@ export function CharacterSheet({
 
       {panel("Bag", (
         <Bag character={c} rules={rules} fighting={Boolean(play?.enemies.length)}
-          onDrop={onDrop && drop} onWear={onWear} onShortcut={onShortcut} />
+          onDrop={onDrop && drop} onWear={onWear} onCopy={onCopy && copy}
+          onShortcut={onShortcut} />
       ))}
       {dialog}
     </section>

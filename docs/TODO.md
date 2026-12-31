@@ -177,9 +177,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       the server casts it when it stops a hit), Armor of Agathys, Mirror Image, Sanctuary, Warding Bond,
       Heroism, Resistance, True Strike, Beacon of Hope, Slow, Fear, Web, Ray of Enfeeblement, Hideous
       Laughter, Stinking Cloud, Color Spray, Grease.
-- [ ] *(later)* Story effects that would need more: Bestow Curse and Enhance Ability (the caster chooses
-      an effect), Enlarge/Reduce, Protection from Poison, Gaseous Form. Charm Person, Command and
-      Suggestion are left to the story on purpose.
+- [x] **Seven more spells, four with a choice:** Enhance Ability, Enlarge/Reduce, Protection from Energy, Bestow
+      Curse, Protection from Poison, Gaseous Form, Remove Curse. Charm Person, Command and Suggestion
+      are left to the story on purpose.
+- [ ] *(later)* Creatures that cast the spells with a choice.
 
 ## Step 11: Monsters that do more than damage
 
@@ -199,6 +200,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       creatures that counter the party's spells.
 - [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
       curses; they need state that outlasts a fight. Charge and Pounce need positions.
+      Decided: being turned to stone ends on a long rest.
 
 ## Step 12: Wearing things, and magic items that work
 
@@ -212,8 +214,11 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       scrolls cast their spell, with a check for the hard ones.
 - [ ] *(later)* **Fight size and magic:** in a simulation four level 5 characters with typical items lost none of
       the largest fights (6% without). Left as it is; decide again after some real sessions.
-- [ ] *(later)* Copying a scroll into a spellbook; the damage of a Potion of Poison on later turns.
-- [ ] *(later)* Curses (Berserker Axe, Armor of Vulnerability), flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
+- [x] **Copying a scroll into a spellbook** (wizards; gold and an Arcana check).
+- [x] **Cursed items** (`game/curses.py`): Berserker Axe, Demon Armor, Armor of Vulnerability, Shield of Missile
+      Attraction. Hidden until they strike; Remove Curse frees the wearer.
+- [ ] *(later)* The damage of a Potion of Poison on later turns.
+- [ ] *(later)* Flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
 
 ## Code health (do alongside any step that touches the file)
 

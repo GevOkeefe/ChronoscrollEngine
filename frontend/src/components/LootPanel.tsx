@@ -48,6 +48,7 @@ export function LootPanel({ snapshot, token, character, disabled }: {
             <li key={item.id} title={item.description}>
               {item.quantity} &times; {item.name}{" "}
               {item.works && <small>{item.works} </small>}
+              {item.curse && <small className="cursed">Cursed: {item.curse}. </small>}
               <button
                 className="quiet"
                 aria-label={`Take ${item.name}`}

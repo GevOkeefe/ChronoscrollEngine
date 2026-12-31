@@ -39,7 +39,7 @@ backend/app/
                         mixes in dm_actions and magic, the spells that last, and wards, which
                         settle attacks on the party, afflictions: what hits leave behind,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
-                        scrolls, charges, magic weapons) with state (limits, GameState and its models), dm (AI
+                        scrolls, charges, magic weapons, and curses: cursed items) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal

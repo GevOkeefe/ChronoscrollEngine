@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, replace
 
 from app.rules import srd
-from app.rules.spell_effects import EFFECTS
+from app.rules.spell_effects import CHOICES, EFFECTS
 from app.rules.srd import key_for
 
 # These bring a creature into play, so they are cast from the Companions panel.
@@ -41,6 +41,8 @@ class Spell:
     effect: str = ""
     bonus_action: bool = False
     reaction: bool = False  # cast by the server when it helps, never as an action
+    # Where the caster chooses: each option's key, label, aim and effect.
+    choices: tuple[dict[str, str], ...] = ()
 
 
 def _spell(level: int, name: str, codes: str, kind: str = "utility", dice: str = "",
@@ -235,6 +237,10 @@ def _add_srd_spells() -> None:
             area=effect.count == 0, aim=effect.aim, effect=effect.about,
             save_ability=effect.save, bonus_action=effect.bonus_action,
             reaction=effect.reaction,
+            choices=tuple(
+                {"key": option, "label": label, "aim": chosen.aim, "effect": chosen.about}
+                for option, (label, chosen) in CHOICES.get(key, {}).items()
+            ),
         )
 
 

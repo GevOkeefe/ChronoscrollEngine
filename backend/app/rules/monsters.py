@@ -36,6 +36,7 @@ class Attack:
     to_hit: int
     damage: tuple[tuple[str, str], ...]  # (dice, damage type)
     melee: bool = False
+    ranged: bool = False  # only that, and with a weapon
     rider: Rider | None = None
 
 
@@ -78,6 +79,7 @@ class Monster:
     breath: Breath | None = None
     traits: Traits = Traits()
     casting: Casting | None = None
+    subtype: str = ""  # demon, goblinoid, ...
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
@@ -108,6 +110,7 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
         a["name"].lower(): Attack(
             a["name"], a["attack_bonus"], _damage(a),
             melee="melee" in a.get("desc", "").split(":")[0].lower(),
+            ranged=a.get("desc", "").lower().startswith("ranged weapon attack"),
             rider=read_rider(a.get("desc", "")),
         )
         for a in actions
@@ -211,6 +214,7 @@ def _monster(record: dict) -> Monster:
         breath=_breath(record),
         traits=read_traits(record),
         casting=read_casting(record),
+        subtype=record.get("subtype", ""),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
             *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),

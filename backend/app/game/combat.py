@@ -24,7 +24,7 @@ def _roll_character(turn: TurnContext, character: Character, surprised: bool) ->
     hindered = (
         surprised or not character.hp or bool(INCAPACITATING & set(character.conditions))
     )
-    alert = "initiative" in character.worn.keen
+    alert = "initiative" in character.worn.keen or turn.adept(character, "dex")
     mode: Advantage = "none" if hindered == alert else "advantage" if alert else "disadvantage"
     roll = roll_d20(character.initiative, mode, turn.rng)
     turn.record(f"{character.name} rolls initiative: {roll.breakdown}")

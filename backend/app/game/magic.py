@@ -17,15 +17,38 @@ from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS, SKILLS
 from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.potions import potion
-from app.rules.spell_effects import CURABLE, EFFECTS, SpellEffect
+from app.rules.spell_effects import CHOICES, CURABLE, EFFECTS, SpellEffect
 from app.rules.spells import SPELLS, Spell
+from app.rules.srd import key_for
 
 if TYPE_CHECKING:
     from app.game.wearing import Source
 
 
 def effect_of(active: ActiveSpell) -> SpellEffect:
-    return potion(active.potion).effect if active.potion else EFFECTS[active.spell]
+    if active.potion:
+        return potion(active.potion).effect
+    return CHOICES[active.spell][active.choice][1] if active.choice else EFFECTS[active.spell]
+
+
+def choose(spell: str, choice: str) -> tuple[str, SpellEffect | None]:
+    """The chosen option's key ("" if the spell offers none) and the effect to cast.
+
+    A model may name the option in its own words: "Bull's Strength", "strength".
+    """
+    options = CHOICES.get(spell)
+    if options is None:
+        return "", EFFECTS.get(spell)
+    wanted = key_for(choice.strip())
+    found = [wanted] if wanted in options else [
+        key for key, (label, _) in options.items() if len(wanted) > 2 and wanted in key_for(label)
+    ]
+    if len(found) != 1:
+        raise RuleError(
+            f"Choose the effect of {SPELLS[spell].name}: "
+            + ", ".join(f"{key} ({label})" for key, (label, _) in options.items())
+        )
+    return found[0], options[found[0]][1]
 
 
 def name_of(active: ActiveSpell) -> str:
@@ -33,11 +56,11 @@ def name_of(active: ActiveSpell) -> str:
 
 
 def spells_on(state: GameState, target_id: str) -> list[tuple[ActiveSpell, SpellEffect]]:
-    """The spells affecting someone. The same spell cast twice does not stack."""
+    """The spells affecting someone. The same effect cast twice does not stack."""
     found = {}
     for active in state.spells:
         if target_id in active.targets:
-            found.setdefault(active.spell, (active, effect_of(active)))
+            found.setdefault((active.spell, active.choice), (active, effect_of(active)))
     return list(found.values())
 
 
@@ -67,7 +90,8 @@ def settle(state: GameState) -> None:
     release_lifted(state)
     for character in state.characters.values():
         if character.temp_from and not any(
-            s.spell == character.temp_from and character.id in s.targets for s in state.spells
+            s.spell == character.temp_from and character.id in s.targets
+            and (not s.choice or effect_of(s).temp_dice) for s in state.spells
         ):
             character.temp_hp, character.temp_from = 0, ""
         strength = max((e.strength for _, e in spells_on(state, character.id)), default=0)
@@ -97,6 +121,8 @@ def tidy(state: GameState) -> None:
         targets = [t for t in active.targets if t in present]
         if effect.unarmored_base:  # it ends for those who put on armor
             targets = [t for t in targets if not state.characters[t].wears_armor]
+        if effect.misty:
+            targets = [t for t in targets if state.characters[t].hp]
         if effect.thorns:  # it lasts as long as its temporary hit points
             targets = [t for t in targets if state.characters[t].temp_from == active.spell]
         active.targets = targets
@@ -188,24 +214,35 @@ class MagicMixin:
 
     def check(
         self, character: Character, name: str, advantage: Advantage = "none",
-        save: bool = False, bonus: int = 0, spell: bool = False,
+        save: bool = False, bonus: int = 0, spell: bool = False, foe: Enemy | None = None,
     ) -> D20Result:
         """A character's check or saving throw, with the spells on them.
 
-        `spell`: it is a save against one, which some magic items help with.
+        `spell`: it is a save against one, which some magic items help with. `foe`: the
+        creature whose doing it is.
         """
         if save and spell and character.worn.spell_saves:
             advantage = _combine(advantage, "advantage")
         if save and any(name in e.advantage_on for _, e in self.spells_on(character.id)):
             advantage = _combine(advantage, "advantage")
-        if not save and SKILLS.get(name, name) == "str" and self.under(character.id, "mighty"):
+        if not save and self.adept(character, SKILLS.get(name, name)):
             advantage = _combine(advantage, "advantage")
+        if save and self._hates(character, foe):
+            advantage = _combine(advantage, "disadvantage")
         if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
             return D20Result(0, 0, [], 0, "none", f"no roll ({min(held)})")
         if save and name == "dex" and "restrained" in character.conditions:
             advantage = _combine(advantage, "disadvantage")
         roll = character.check(name, advantage, self.rng, save=save, bonus=bonus)
         return self._with_spells(roll, character.id, "save" if save else "check", name)
+
+    def adept(self, character: Character, ability: str) -> bool:
+        """Whether a spell gives advantage on checks with this ability."""
+        return any(e.adept == ability for _, e in self.spells_on(character.id))
+
+    def hardy(self, character: Character) -> bool:
+        """Whether poison finds it hard to take hold: by birth, by an item or by a spell."""
+        return character.resists_poison or self.under(character.id, "antidote")
 
     def enemy_save(
         self, enemy: Enemy, ability: str, dc: int, advantage: Advantage = "none",
@@ -215,11 +252,13 @@ class MagicMixin:
         if ability in ("str", "dex") and self.under(enemy.id, "helpless"):
             return False, 0, " (helpless)"
         resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance
-        snared = ability == "dex" and self.under(enemy.id, "snared")
+        weak = ability == "dex" and self.under(enemy.id, "snared") or any(
+            e.weak_save == ability for _, e in self.spells_on(enemy.id)
+        )
         roll = roll_d20(
             MONSTERS[enemy.monster].save_modifiers[ability],
             _combine(
-                advantage, "disadvantage" if snared else "none",
+                advantage, "disadvantage" if weak else "none",
                 "advantage" if resistant else "none",
             ), self.rng,
         )
@@ -253,25 +292,33 @@ class MagicMixin:
                 worn.displaced and "located" not in target.effects
                 and not (INCAPACITATING | {"restrained"}) & set(target.conditions)
             )
-        return "disadvantage" if veiled or self.under(enemy.id, "hampered") else "none"
+        averse = any(
+            e.averse and s.caster_id == target_id for s, e in self.spells_on(enemy.id)
+        )
+        hampered = veiled or averse or self.under(enemy.id, "hampered")
+        return "disadvantage" if hampered else "none"
 
     def weapon_bonus(self, character: Character) -> int:
         return sum(e.weapon_bonus for _, e in self.spells_on(character.id))
 
     def extra_damage(
         self, target: Enemy, critical: bool, weapon_type: str | None = None,
-        weapon: bool = True,
+        weapon: bool = True, struck: bool = True,
     ) -> list[str]:
-        """Damage that the acting character's spells add to a hit."""
-        actor, messages = self.actor, []
-        found = {s.spell: s for s in self.state.spells if (
+        """Damage that the acting character's spells add to a hit, or (not `struck`) to a
+        spell that needed none."""
+        actor, messages, added = self.actor, [], set()
+        found = {(s.spell, s.choice): s for s in self.state.spells if (
             s.caster_id == actor.id and target.id in s.targets
-            if effect_of(s).mark else actor.id in s.targets
+            if effect_of(s).mark or effect_of(s).haunts else actor.id in s.targets
         )}
         for active in found.values():
             effect = effect_of(active)
             if not effect.extra_damage or target.hp <= 0 or effect.weapon_only and not weapon:
                 continue
+            if not struck and not effect.haunts or effect.tag in added:
+                continue  # a Potion of Growth and Enlarge make no giant twice over
+            added.add(effect.tag)
             harm = self._hurt_enemy(
                 target, self._damage_roll([effect.extra_damage], critical),
                 effect.damage_type or weapon_type, magical=True, critical=critical,
@@ -287,7 +334,7 @@ class MagicMixin:
         """Cast a spell from the table. None if there is nothing here for it to act on,
         so that it remains an effect in the story (a sleeping guard, a cured illness).
         """
-        actor, effect = self.actor, EFFECTS[spell.key]
+        actor, (choice, effect) = self.actor, choose(spell.key, source.choice)
         extra = max(0, source.level - spell.level) if spell.level else 0
         if effect.aim == "enemy":
             if not self.living_enemies():
@@ -299,6 +346,8 @@ class MagicMixin:
         else:
             targets = self._party_targets(spell, effect, extra, target_id)
             if spell.key == "lesser_restoration" and not self._ailment(targets[0]):
+                return None
+            if spell.key == "remove_curse" and not targets[0].cursed_by():
                 return None
         power = self._power(effect, extra, source.modifier)
         if effect.thorns and actor.temp_hp >= power:
@@ -313,7 +362,9 @@ class MagicMixin:
             caught = self._overcome(spell, effect, targets, extra)
         elif effect.spell_attack:
             caught = [t for t in targets if self._touches(t, source.to_hit, hidden)]
-        elif effect.save and effect.aim == "enemy" and not (effect.slick or effect.start_save):
+        elif effect.save and effect.aim == "enemy" and not (
+            effect.slick or effect.start_save and not effect.count  # a cloud: it saves later
+        ):
             caught = [t for t in targets if not self._resists(t, effect, dc)]
         else:
             caught = targets
@@ -325,10 +376,12 @@ class MagicMixin:
             ailment = self._ailment(targets[0])
             self.clear_condition(targets[0], ailment)
             messages.append(self.record(f"{targets[0].name} is no longer {ailment}"))
+        elif spell.key == "remove_curse":
+            messages += self.lift_curses(targets[0])
         elif not caught:
             messages.append(self.record("Nobody is affected", FAILED))
         else:
-            self._begin(spell, effect, caught, dc, power)
+            self._begin(spell, effect, caught, dc, power, choice)
             if spell.key == "aid":
                 for ally in caught:
                     healed = ally.gain_aid(5 * (1 + extra))
@@ -358,6 +411,11 @@ class MagicMixin:
             if effect.thorns:
                 target.gain_temp_hp(power, "armor_of_agathys")
                 messages.append(self.record(f"{target.name} has {power} temporary HP"))
+            if effect.temp_dice:
+                target.gain_temp_hp(self._roll(effect.temp_dice).total, "enhance_ability")
+                messages.append(self.record(f"{target.name} has {target.temp_hp} temporary HP"))
+            if effect.antidote:
+                self.clear_condition(target, "poisoned")
             if effect.fearless:
                 target.set_condition("frightened", False)
             if effect.topples and "prone" not in MONSTERS[target.monster].condition_immunities:
@@ -375,7 +433,8 @@ class MagicMixin:
     def _touches(self, enemy: Enemy, to_hit: int, hidden: bool) -> bool:
         """A spell attack that decides whether a lasting spell takes hold."""
         mode = _combine(
-            "advantage" if hidden or enemy.prone else "none", self.attack_mode(enemy.id)
+            "advantage" if hidden or enemy.prone else "none", self.attack_mode(enemy.id),
+            self.cursed_aim(enemy),
         )
         hit, _, text = self.aim_at(enemy, to_hit, mode, roller=self.actor_id)
         self.record(
@@ -384,7 +443,8 @@ class MagicMixin:
         return hit
 
     def _begin(
-        self, spell: Spell, effect: SpellEffect, targets: list, dc: int, power: int
+        self, spell: Spell, effect: SpellEffect, targets: list, dc: int, power: int,
+        choice: str = "",
     ) -> None:
         reached = [t.id for t in targets]
         if effect.shares_damage:  # one bond at a time for either side of it
@@ -396,7 +456,7 @@ class MagicMixin:
         if not effect.concentration:  # cast again, it replaces itself
             self.replace_effect(spell.key, reached)
         self.state.spells = [*self.state.spells, ActiveSpell(
-            spell=spell.key, caster_id=self.actor_id, targets=reached, dc=dc, power=power,
+            spell=spell.key, choice=choice, caster_id=self.actor_id, targets=reached, dc=dc, power=power,
             rounds=effect.rounds, actions=3 if effect.rounds >= 10 else 1,
         )]
 

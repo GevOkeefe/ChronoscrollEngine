@@ -146,3 +146,24 @@ test("a potion says what it does", async () => {
   await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
   expect(screen.getByText("+1d4 weapon damage.")).toBeTruthy();
 });
+
+test("a scroll that can be copied offers it, but not in a fight", async () => {
+  const copy = vi.fn();
+  const scroll = thing({ name: "Spell Scroll (Fly)", scroll: "fly", copy: { price_gp: 150, dc: 13 } });
+  const other = thing({ name: "Spell Scroll (Bless)", scroll: "bless", copy: null });
+  const { rerender } = render(<Bag character={hero([scroll, other])} rules={rules} onCopy={copy} />);
+  const buttons = screen.getAllByRole("button", { name: /Copy into spellbook/ });
+  expect(buttons).toHaveLength(1);
+  await userEvent.click(buttons[0]);
+  expect(copy).toHaveBeenCalledWith(scroll);
+  rerender(<Bag character={hero([scroll])} rules={rules} onCopy={copy} fighting />);
+  expect(screen.queryByRole("button", { name: /Copy into spellbook/ })).toBeNull();
+});
+
+test("a curse is shown once it is known", () => {
+  const axe = thing({ name: "Berserker Axe (Greataxe)", place: "held", worn: true, curse: "" });
+  const { rerender } = render(<Bag character={hero([axe])} rules={rules} />);
+  expect(screen.queryByText(/Cursed/)).toBeNull();
+  rerender(<Bag character={hero([{ ...axe, curse: "you may go berserk" }])} rules={rules} />);
+  expect(screen.getByText("Cursed: you may go berserk.")).toBeTruthy();
+});

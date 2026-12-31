@@ -192,6 +192,7 @@ class EnemyMagicMixin:
         return (
             character.id not in self.state.encounter.reacted
             and not INCAPACITATING & set(character.conditions)
+            and not self.under(character.id, "misty")
         )
 
     def react(self, character: Character) -> None:
@@ -232,13 +233,13 @@ class EnemyMagicMixin:
                     targets += self.state.companions
                 self.blast(
                     targets, spell.save_ability, casting.dc, self._roll(dice).total,
-                    spell.damage_type, spell.half_on_save, spell=key,
+                    spell.damage_type, spell.half_on_save, spell=key, foe=enemy,
                 )
         return " ".join(self.log[start:])
 
     def blast(
         self, targets: list, ability: str, dc: int, rolled: int, kind: str, half: bool,
-        spell: str = "",
+        spell: str = "", foe: Enemy | None = None,
     ) -> list[str]:
         """Harm without an attack roll: each target saves, or simply suffers it."""
         lines = []
@@ -252,7 +253,7 @@ class EnemyMagicMixin:
                     modifier = ALL_MONSTERS[target.monster].save_modifiers[ability]
                     save = roll_d20(modifier, "none", self.rng)
                 else:
-                    save = self.check(target, ability, save=True, spell=bool(spell))
+                    save = self.check(target, ability, save=True, spell=bool(spell), foe=foe)
                 saved = save.total >= dc
                 if saved:
                     damage = rolled // 2 if half else 0
@@ -272,7 +273,7 @@ class EnemyMagicMixin:
             elif companion:
                 outcome = self.hurt_companion(target, [(damage, kind)])
             else:
-                outcome, damage = self.harm(target, [(damage, kind)])
+                outcome, damage = self.harm(target, [(damage, kind)], magical=bool(spell))
             lines.append(self.record(prefix + outcome, PASSED if saved else FAILED))
             if damage and not companion:
                 lines += self.aftermath(target, damage)
@@ -349,7 +350,7 @@ class EnemyMagicMixin:
             return struck
         caught = []
         for character in targets:
-            roll = self.check(character, effect.save, save=True, spell=True)
+            roll = self.check(character, effect.save, save=True, spell=True, foe=enemy)
             saved = roll.total >= casting.dc
             self.record(
                 f"{character.name} {effect.save} save vs DC {casting.dc}: {roll.breakdown}, "

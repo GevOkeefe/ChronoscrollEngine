@@ -45,8 +45,20 @@ class Item(BaseModel):
     charges_used: int = 0
 
     @property
+    def power(self) -> gear.Power | None:
+        """The magic of its name; one kind of armor is settled only when it is found."""
+        known = self.gear
+        if known.curse and known.curse.exposes:
+            return gear.exposed_armor(str(self.properties.get("resists", "")))
+        return known.power
+
+    @property
     def gear(self) -> gear.Gear:
         return gear.look_up(self.name, self.item_type)
+
+    @property
+    def curse_known(self) -> bool:
+        return bool(self.gear.curse and self.properties.get("curse_known"))
 
     @property
     def place(self) -> str:
@@ -62,7 +74,8 @@ class Item(BaseModel):
         return (
             self.name.lower() == other.name.lower() and self.item_type == other.item_type
             and not (self.worn or other.worn or self.charges_used or other.charges_used)
-            and self.properties.get("charges") == other.properties.get("charges")
+            and all(self.properties.get(k) == other.properties.get(k)
+                    for k in ("charges", "resists", "curse_known"))
         )
 
     @property
@@ -166,7 +179,7 @@ class Character(BaseModel):
     @property
     def worn(self) -> gear.Power:
         """What everything worn gives. A second copy of an item adds nothing."""
-        found = {i.name.lower(): i.gear.power for i in self.items if i.worn and i.gear.power}
+        found = {i.name.lower(): i.power for i in self.items if i.worn and i.gear.power}
         return gear.together(list(found.values())) if found else gear.NOTHING
 
     def score(self, ability: str) -> int:
@@ -403,6 +416,25 @@ class Character(BaseModel):
             return f"{spell.name} calls a companion, which works only from the Companions panel"
         if self.class_name not in spell.classes:
             return f"{spell.name} is not on the {self.rules.label.lower()} spell list"
+        return ""
+
+    def cursed_by(self, trait: str = "about") -> Item | None:
+        """The worn item whose curse has this trait (any curse has an "about")."""
+        return next((
+            i for i in self.items if i.worn and i.gear.curse and getattr(i.gear.curse, trait)
+        ), None)
+
+    def copy_blocker(self, scroll: Item) -> str:
+        """Why this character cannot copy a scroll into a spellbook, or ""."""
+        spell = SPELLS.get(scroll.gear.scroll)
+        if self.class_name != "wizard":
+            return "Only a wizard keeps a spellbook"
+        if spell is None or not spell.level or "wizard" not in spell.classes:
+            return f"{scroll.name} holds nothing for a wizard's spellbook"
+        if spell.key in [*self.spells, *self.feat_spells]:
+            return f"{self.name} already knows {spell.name}"
+        if spell.level > max((int(k) for k, p in self.spell_slots.items() if p.max), default=0):
+            return f"{spell.name} is still too difficult for {self.name}"
         return ""
 
     def is_proficient(self, weapon: Item, power: gear.Power) -> bool:

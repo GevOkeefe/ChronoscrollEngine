@@ -50,6 +50,8 @@ class WardsMixin:
         advantage: Advantage, using: str = "",
     ) -> list[str]:
         """One attack by a creature, from the roll to everything that follows from it."""
+        if not using:
+            target = self.draw_shot(attack, target)
         companion = isinstance(target, Companion)
         effects = {} if companion else target.effects
         traits = MONSTERS[enemy.monster].traits
@@ -84,6 +86,10 @@ class WardsMixin:
             extra = self._damage_roll([traits.martial_advantage], critical)
             self.record(f"{enemy.name} presses the advantage of numbers: {extra} more damage")
             parts.append((extra, attack.damage[0][1]))
+        if not using and self.under(enemy.id, "shrunk"):
+            less, (amount, kind) = self._roll("1d4").total, parts[0]
+            parts[0] = max(1, amount - less), kind
+            self.record(f"{enemy.name} is reduced: {less} less damage")
         if companion:
             harm = self.hurt_companion(
                 target, [(amount // 2 if weak else amount, kind) for amount, kind in parts]
@@ -95,7 +101,10 @@ class WardsMixin:
         if weak:
             parts = [(amount // 2, kind) for amount, kind in parts]
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
-        harm, damage = self.harm(target, parts, critical)
+        harm, damage = self.harm(
+            target, parts, critical, magical=bool(using),
+            halved=attack.ranged and not using and target.worn.missile_guard,
+        )
         lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
@@ -104,11 +113,15 @@ class WardsMixin:
 
     def harm(
         self, target: Character, parts: list[tuple[int, str]], critical: bool = False,
+        magical: bool = False, halved: bool = False,
     ) -> tuple[str, int]:
         """Deal damage of some kinds ("" is unknown) to a character: what to say, and how
-        much it was. Resistance halves it, once, however many sources of it there are.
+        much it was. Resistance halves it, once, however many sources of it there are; then
+        a curse may double it.
         """
-        worn, all_of_it = target.worn, self.under(target.id, "halves")
+        worn = target.worn
+        all_of_it = halved or self.under(target.id, "halves") or (
+            not magical and self.under(target.id, "misty"))
         resisted = set(worn.resists)
         if target.resists_poison:
             resisted.add("poison")
@@ -116,8 +129,18 @@ class WardsMixin:
             resisted |= PHYSICAL
         resisted |= {e.resists for _, e in self.spells_on(target.id) if e.resists}
         parts = [(amount, kind) for amount, kind in parts if kind not in worn.immune]
-        halved = sum(amount for amount, kind in parts if all_of_it or kind in resisted)
-        amount = sum(amount for amount, _ in parts) - halved + halved // 2
+        curse = target.cursed_by("exposes")
+        exposed = PHYSICAL - curse.power.resists if curse else set()
+        sums: dict[tuple[bool, bool], int] = {}
+        for amount, kind in parts:
+            how = all_of_it or kind in resisted, kind in exposed
+            sums[how] = sums.get(how, 0) + amount
+        amount = sum(
+            (total // 2 if half else total) * (2 if double else 1)
+            for (half, double), total in sums.items()
+        )
+        if any(double and total for (_, double), total in sums.items()):
+            self.reveal_curse(curse)
         if amount and worn.displaced and self.living_enemies():
             target.effects = {**target.effects, "located": True}  # until its next turn
         return target.take_damage(amount, critical), amount
@@ -125,10 +148,12 @@ class WardsMixin:
     def aftermath(self, target: Character, damage: int) -> list[str]:
         """What follows once a character is hurt: concentration, and spells that react."""
         lines = self.test_concentration(target, damage)
-        lines += self.rouse(target) if damage else []
+        lines += self.rouse(target) + self.enrage(target) if damage else []
         for active, effect in self.spells_on(target.id):
             if effect.thorns and target.temp_from != active.spell:
                 lines += self.end_spells([active])  # its temporary hit points are gone
+            if effect.misty and not target.hp and active in self.state.spells:
+                lines += self.end_spells([active])
             if effect.shares_damage and damage:
                 caster = self.state.characters[active.caster_id]
                 # Not halved or shared any further, so two bonds cannot feed each other.

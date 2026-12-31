@@ -7,9 +7,12 @@ from app.game.prose import tell
 from app.game.repository import character_view
 from app.rules import gear, items
 from app.rules.character import RuleError
+from app.rules.progression import level_up_choices
 from app.rules.spells import SPELLS
 from tests.conftest import ScriptedRng
 from tests.test_gear import carry
+from tests.test_game import client, fake  # noqa: F401 (fixtures)
+from tests.test_human_dm import _tool, table  # noqa: F401 (fixture)
 from tests.test_magic import log
 from tests.test_rules import context, hero
 from tests.test_wearing import ready
@@ -157,3 +160,72 @@ def test_a_dungeon_master_hands_out_a_real_scroll():
     assert SPELLS[found[1].gear.scroll].level == 1
     with pytest.raises(RuleError, match="too powerful"):
         turn.grant_item("c1", "Spell Scroll (5th)", 1, "gear")
+
+
+# --- copying into a spellbook ----------------------------------------------------------
+
+def copying(spell="Fireball", class_name="wizard", gold=1000, enemies=(), **kwargs):
+    turn = scroll(spell, class_name, enemies=enemies, **kwargs)
+    turn.actor.spells = ["light"]
+    turn.actor.gold_cp = gold * 100
+    turn.rng = ScriptedRng(fallback=20)
+    return turn
+
+
+def test_a_wizard_copies_a_scroll():
+    turn = copying()
+    assert character_view(turn.actor)["items"][0]["copy"] == {"price_gp": 150, "dc": 13}
+    assert not turn.copy_scroll(turn.actor.items[0].id)
+    assert turn.actor.spells == ["light", "fireball"] and not turn.actor.items
+    assert turn.actor.gold_cp == 85000 and "follows every sign" in tell(turn.log)
+
+
+def test_a_failed_copy_costs_the_scroll_and_the_gold():
+    turn = copying()
+    turn.rng = ScriptedRng(1)
+    turn.copy_scroll(turn.actor.items[0].id)
+    assert turn.actor.spells == ["light"] and not turn.actor.items
+    assert turn.actor.gold_cp == 85000 and "nothing is learned" in log(turn)
+
+
+@pytest.mark.parametrize("spell, why, more", [
+    ("Fireball", "Only a wizard", {"class_name": "sorcerer"}),
+    ("Fireball", "too difficult", {"level": 1}),
+    ("Fireball", "150 gp", {"gold": 149}),
+    ("Fireball", "peace and quiet", {"enemies": ("ogre",)}),
+    ("Light", "holds nothing", {}),
+    ("Bless", "holds nothing", {}),
+])
+def test_what_cannot_be_copied_costs_nothing(spell, why, more):
+    turn = copying(spell, **more)
+    gold = turn.actor.gold_cp
+    with pytest.raises(RuleError, match=why):
+        turn.copy_scroll(turn.actor.items[0].id)
+    assert turn.actor.items and turn.actor.gold_cp == gold and not log(turn)
+
+
+def test_a_known_spell_is_not_copied_again():
+    turn = copying()
+    turn.actor.spells = ["fireball"]
+    with pytest.raises(RuleError, match="already knows"):
+        turn.copy_scroll(turn.actor.items[0].id)
+    assert character_view(turn.actor)["items"][0]["copy"] is None
+
+
+def test_a_copied_spell_takes_no_place_at_the_next_level():
+    turn = copying("Shield", level=2)
+    turn.actor.xp = 10**6
+    before = level_up_choices(turn.actor)["spells"]
+    turn.copy_scroll(turn.actor.items[0].id)  # a reaction can be copied, though not read
+    assert "shield" in turn.actor.spells
+    after = level_up_choices(turn.actor)
+    assert after["spells"] == before and "shield" not in after["spell_options"]
+
+
+def test_copying_over_the_network(table):  # noqa: F811
+    host, dm = table  # a fighter
+    _tool(dm, "grant_item", character_id=host.character_id, name="Scroll of Shield", quantity=1,
+          item_type="gear")
+    mine = next(i for i in host.character()["items"] if i["scroll"])
+    refused = host.call("POST", "/api/character/items/copy", json={"item_id": mine["id"]})
+    assert refused.status_code == 422 and "Only a wizard" in refused.text

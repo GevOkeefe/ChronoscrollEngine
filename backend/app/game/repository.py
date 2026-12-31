@@ -13,6 +13,7 @@ from app.game.engine import (
 )
 from app.game.journal import Journal
 from app.game.loot import search_blocker
+from app.game.wearing import COPY_GP
 from app.models import (
     CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
 )
@@ -169,9 +170,13 @@ async def save_state(db: AsyncSession, session: SessionRow, state: GameState) ->
 
 def _described(item: Item | LootItem) -> dict:
     """An item plus what the reference data says about it (never stored or sent to the DM)."""
+    curse = gear.look_up(item.name, item.item_type).curse
+    known = bool(curse and item.properties.get("curse_known"))
     return {
-        **item.model_dump(), "description": description(item.name),
-        "works": gear.works(item.name, item.item_type),
+        **item.model_dump(), "description": description(item.name, known),
+        "works": gear.works(
+            item.name, item.item_type, str(item.properties.get("resists", ""))),
+        "curse": curse.about if known else "",
     }
 
 
@@ -185,6 +190,10 @@ def _carried(character: Character, item: Item) -> dict:
         "cannot_wear": character.wear_blocker(item) if item.place and not item.worn else "",
         "scroll": known.scroll,
         "cannot_read": character.scroll_blocker(item) if known.scroll else "",
+        "copy": {
+            "price_gp": COPY_GP * SPELLS[known.scroll].level,
+            "dc": 10 + SPELLS[known.scroll].level,
+        } if known.scroll and not character.copy_blocker(item) else None,
         "charges": {
             "max": item.charges_max, "left": item.charges_left,
             "casts": [

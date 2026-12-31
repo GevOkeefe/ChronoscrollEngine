@@ -88,10 +88,12 @@ class AfflictionsMixin:
         poison = "poisoned" in rider.conditions or bool(
             rider.damage and rider.damage[1] == "poison"
         )
-        hardy = poison and target.resists_poison
+        hardy = poison and self.hardy(target)
         if poison and target.worn.unpoisoned:
             return [self.record(f"The poison does nothing to {target.name}", PASSED)]
-        roll = self.check(target, rider.ability, "advantage" if hardy else "none", save=True)
+        roll = self.check(
+            target, rider.ability, "advantage" if hardy else "none", save=True, foe=enemy,
+        )
         saved = roll.total >= rider.dc
         lines = [self.record(
             f"{target.name} {rider.ability} save vs DC {rider.dc}: {roll.breakdown}, "
@@ -157,7 +159,7 @@ class AfflictionsMixin:
         lines = [self.record(f"Poison: {outcome}", FAILED), *self.aftermath(target, amount)]
         if not target.hp or target.worn.unpoisoned or "poisoned" in target.conditions:
             return lines
-        mode = "advantage" if target.resists_poison else "none"
+        mode = "advantage" if self.hardy(target) else "none"
         roll = self.check(target, "con", mode, save=True)
         saved = roll.total >= POISON_DC
         lines.append(self.record(
@@ -280,10 +282,13 @@ class AfflictionsMixin:
                 or character.status == "dead"
             ):
                 continue
-            hardy = "poisoned" in affliction.conditions and character.resists_poison
+            hardy = "poisoned" in affliction.conditions and self.hardy(character)
+            source = next((
+                e for e in self.state.encounter.enemies if e.id == affliction.source_id
+            ), None)
             roll = self.check(
                 character, affliction.ability, "advantage" if hardy else "none", save=True,
-                spell=bool(affliction.spell),
+                spell=bool(affliction.spell), foe=source,
             )
             saved = roll.total >= affliction.dc
             self.record(

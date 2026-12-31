@@ -290,11 +290,14 @@ def damage_type(name: str) -> str | None:
 
 
 @cache
-def description(name: str) -> str:
-    """A short account of an item, or "" if the data has none."""
+def description(name: str, curse_known: bool = False) -> str:
+    """A short account of an item, or "" if the data has none. It keeps quiet about a
+    curse that nobody has noticed yet."""
     magic, base = magic_parts(name)
     if magic:
         words = srd.text(MAGIC_ITEMS[magic])
+        if not curse_known:
+            words = words.split("\n***Curse.***")[0]
         if spell := scroll_spell(name):
             words = f"{spell.name}: {spell.description}\n{words}"
         if base:

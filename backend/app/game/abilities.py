@@ -15,6 +15,8 @@ def use(
         raise RuleError(f"{actor.name} has no such ability")
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to do that")
+    if ability.action == "action":
+        turn.act_freely()
     encounter = turn.state.encounter
     fighting = bool(turn.living_enemies())
     if ability.fight_only and not fighting:

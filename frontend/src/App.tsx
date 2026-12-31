@@ -367,6 +367,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                   token: seat.token, body: { item_id, worn },
                 }));
               }}
+            onCopy={offline || busy || mine.status !== "ok" ? undefined : (item_id) => {
+              run(() => api("/character/items/copy", { token: seat.token, body: { item_id } }));
+            }}
             onDrop={offline || mine.status !== "ok" ? undefined : (item_id, quantity) => {
               run(() => api("/character/items/drop", {
                 token: seat.token, body: { item_id, quantity },

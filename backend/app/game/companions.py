@@ -97,6 +97,7 @@ def summon(turn: TurnContext, spell_key: str, form: str, name: str = "") -> str:
     actor, rules = turn.actor, SUMMONS.get(spell_key)
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to cast a spell")
+    turn.act_freely()
     from_feat = spell_key in actor.feat_spells
     if rules is None or (spell_key not in actor.spells and not from_feat):
         raise RuleError(f"{actor.name} does not know that summoning spell")

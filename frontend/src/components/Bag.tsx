@@ -26,11 +26,13 @@ interface Props {
   /** Asks first, then throws it away. */
   onDrop?: (itemId: string, name: string, quantity: number) => void;
   onWear?: (itemId: string, worn: boolean) => void;
+  /** Asks first, then copies a scroll into the spellbook. */
+  onCopy?: (item: Item) => void;
   onShortcut?: (shortcut: Omit<Shortcut, "n">) => void;
 }
 
 /** What is worn, and below it what is only carried. */
-export function Bag({ character: c, rules, fighting, onDrop, onWear, onShortcut }: Props) {
+export function Bag({ character: c, rules, fighting, onDrop, onWear, onCopy, onShortcut }: Props) {
   const worn = PLACES.flatMap(([place, name]) =>
     c.items.filter((i) => i.worn && i.place === place).map((item) => ({ item, name })));
   const ready = new Set(usable(c.items).map((i) => i.name));
@@ -69,6 +71,7 @@ export function Bag({ character: c, rules, fighting, onDrop, onWear, onShortcut 
             <small> {item.charges.left} of {item.charges.max} charges</small>
           )}
           {item.works && <small className="works">{item.works}</small>}
+          {item.curse && <small className="works cursed">Cursed: {item.curse}.</small>}
           {!item.worn && item.attunes && !item.cannot_wear && (
             <small className="works">Works only once you attune to it.</small>
           )}
@@ -83,6 +86,12 @@ export function Bag({ character: c, rules, fighting, onDrop, onWear, onShortcut 
               ? { kind: "use_item", choice: { potion: item.name } }
               : { kind: "free", text: `I use my ${item.name}.` })}>
             Use
+          </button>
+        )}
+        {onCopy && item.copy && !fighting && (
+          <button className="quiet drop" aria-label={`Copy into spellbook: ${item.name}`}
+            onClick={() => onCopy(item)}>
+            Copy into spellbook
           </button>
         )}
         {onDrop && !(item.worn && fighting) && (

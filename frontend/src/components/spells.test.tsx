@@ -16,7 +16,7 @@ const mira = {
   death_successes: 0, death_failures: 0, items: [], language_labels: [], traits: [],
   masteries: [], gold_cp: 0, caster: "full", feat_spells: [], feat_cast_used: false, xp: 0,
   next_level_xp: 300, level_up: null, effects: { aided: "5" },
-  spells: ["bless", "shield_of_faith", "sleep", "light", "blur", "shield", "warding_bond", "beacon_of_hope"],
+  spells: ["bless", "shield_of_faith", "sleep", "light", "blur", "shield", "warding_bond", "beacon_of_hope", "enlarge_reduce"],
 } as unknown as Character;
 const tor = { ...mira, id: "c2", player_id: "p2", name: "Tor", effects: {} } as Character;
 const fallen = { ...mira, id: "c3", player_id: "p3", name: "Una", status: "dead" } as Character;
@@ -34,6 +34,10 @@ const rules = {
     warding_bond: spell("warding_bond", "Warding Bond", "boon", { aim: "other", effect: "half" }),
     beacon_of_hope: spell("beacon_of_hope", "Beacon of Hope", "boon", { aim: "ally", area: true, effect: "hope" }),
     light: spell("light", "Light", "utility", { level: 0 }),
+    enlarge_reduce: spell("enlarge_reduce", "Enlarge/Reduce", "boon", { aim: "ally", effect: "grows", choices: [
+      { key: "enlarge", label: "Enlarge an ally", aim: "ally", effect: "+1d4 weapon damage" },
+      { key: "reduce", label: "Reduce an enemy", aim: "enemy", effect: "1d4 less damage" },
+    ] }),
   },
 } as unknown as Rules;
 
@@ -266,4 +270,26 @@ test("a sleeping ally can be shaken awake", async () => {
   expect(calls[0][1]).toMatchObject({
     intent: { type: "wake", target_id: "c2" }, action_text: "I shake Bo awake.",
   });
+});
+
+test("a spell with several effects asks which, and the effect decides the target", async () => {
+  bar(true, "enlarge_reduce");
+  const targets = () => [...(screen.getByLabelText("Target") as HTMLSelectElement).options].map((o) => o.text);
+  expect(targets()).toEqual(["Mira", "Tor"]);
+  expect(screen.getByText("+1d4 weapon damage")).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText("Effect"), "Reduce an enemy");
+  expect(targets()).toEqual(["Goblin"]);
+  expect(screen.getByText("1d4 less damage")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({
+    intent: { type: "cast", spell: "enlarge_reduce", target_id: "g1", choice: "reduce" },
+    action_text: "I cast Enlarge reduce, Reduce an enemy, at Goblin.",
+  });
+});
+
+test("other spells send no choice", async () => {
+  bar(true, "bless");
+  expect(screen.queryByLabelText("Effect")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect((calls[0][1] as { intent: object }).intent).not.toHaveProperty("choice");
 });

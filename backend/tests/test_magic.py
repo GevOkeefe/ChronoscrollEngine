@@ -10,12 +10,13 @@ from app.llm.base import LLMError
 from app.rules import srd
 from app.rules.character import RuleError
 from app.rules.data import CLASSES, MONSTERS
-from app.rules.spell_effects import EFFECTS
+from app.rules.spell_effects import CHOICES, EFFECTS
 from app.rules.spells import SPELLS
 from tests.conftest import ScriptedRng, Step, auto_choices
 from tests.test_game import (  # noqa: F401 (fixtures)
     Seat, client, fake, host_game, spawn, turn_of,
 )
+from tests.test_gear import carry
 from tests.test_rules import context, hero, item
 
 
@@ -94,11 +95,15 @@ def test_every_spell_of_the_table_leaves_a_mark(key):
         turn.rng = ScriptedRng(fallback=8)
         turn.state.encounter.enemies[0].armor_class = 10
     target = {"enemy": "goblin-1", "other": "c2"}.get(effect.aim, "c1")
-    turn.cast(key, 0, target)
+    if key == "remove_curse":
+        carry(turn.actor, "Berserker Axe (Greataxe)")
+        turn.actor.put_on("Berserker Axe (Greataxe)")
+    turn.cast(key, 0, target, next(iter(CHOICES.get(key, {})), ""))
     assert "plays out in the story" not in log(turn)
     if effect.lasts != "instant":
         assert active(turn) == [key] and turn.spells_on(turn.state.spells[0].targets[0])
-        assert magic.view(turn.state)[0]["tag"] == effect.tag
+        assert magic.view(turn.state)[0]["tag"] == turn.spells_on(
+            turn.state.spells[0].targets[0])[0][1].tag
 
 
 # --- the party -------------------------------------------------------------------

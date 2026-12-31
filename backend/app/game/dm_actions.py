@@ -230,7 +230,7 @@ class DmActionsMixin:
         targets = [c for c in self.state.characters.values() if c.hp > 0]
         messages += self.blast(
             [*targets, *self.state.companions], breath.ability, breath.dc, rolled,
-            breath.damage[0][1], breath.half_on_save,
+            breath.damage[0][1], breath.half_on_save, foe=enemy,
         )
         return " ".join(messages)
 

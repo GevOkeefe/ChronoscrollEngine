@@ -50,7 +50,7 @@ POTIONS: dict[str, Potion] = {
         "hour"),
     "potion of growth": _own(
         "growth", "enlarged", "+1d4 weapon damage, advantage on STR checks and saves",
-        extra_damage="1d4", advantage_on=("str",), mighty=True),
+        extra_damage="1d4", advantage_on=("str",), adept="str"),
     "oil of sharpness": _own(
         "sharpness", "armed with a keen edge",
         "+3 to hit and damage with weapons, which count as magical; not during a fight",

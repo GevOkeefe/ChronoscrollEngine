@@ -237,12 +237,34 @@ A scroll such as "Spell Scroll (Fireball)" casts its spell without a slot and is
   spell's level. On a failure the scroll is used up for nothing.
 - The save DC is 13 and the attack bonus +5, or 15 and +7 for a level 3 spell. In a fight a bonus-action spell
   takes only the bonus action.
-- Scrolls of reactions and of companions cannot be read, scrolls above level 3 are left to the story, and copying a
-  scroll into a spellbook is not offered.
+- Scrolls of reactions and of companions cannot be read, and scrolls above level 3 are left to the story.
+
+**A wizard can copy a scroll** with **Copy into spellbook** in the Bag, outside a fight. It has to be a wizard spell
+(not a cantrip) of a level you have slots for and do not know yet. It costs 50 gp per spell level and takes an
+Arcana check against DC 10 + the spell's level. The scroll and the gold are gone either way. If it works, you know the
+spell for good, on top of the usual number. The two hours per level it takes in the rules are left to the story.
+
+### Cursed items
+
+Four items carry a curse. **Nothing on the sheet or in the loot pile says so** until it strikes, or until you try to
+take the item off. The Rulebook button always shows the full text.
+
+| Item | Good for | The curse |
+|---|---|---|
+| Berserker Axe | +1 to hit and damage, 1 more HP per level | Disadvantage with other weapons. When an enemy hurts you, a WIS save against DC 15, or you can only attack with the axe until the fight ends |
+| Demon Armor | +1 to Armor Class, unarmed strikes for 1d8 + 1 | Disadvantage on attacks against demons, and on saves against what they do |
+| Armor of Vulnerability | Half damage of one kind: bludgeoning, piercing or slashing | Double damage of the other two |
+| Shield of Missile Attraction | Half damage from ranged weapon attacks | Those aimed at others in the party turn toward you |
+
+- A cursed item **cannot be taken off, swapped, dropped or sold** while it is worn.
+- **Remove Curse**, from a slot or a scroll, takes it off. It stays in the pack, marked as cursed, and works as
+  before if you put it on again. The Dungeon Master can also take it away in the story.
+- *Simplified:* in the rules some of these can be taken off while the curse stays, and a berserk character attacks
+  whoever is nearest. Here all four stay on, and nobody turns on friends.
 
 ### What is left out
 
-- **Left to the story:** flying, teleporting, summoning, wishes, curses, changing shape, spells above level 3,
+- **Left to the story:** flying, teleporting, summoning, wishes, changing shape, spells above level 3,
   the Bags of Tricks and the Deck of Many Things, and side effects such as a Giant Slayer knocking giants down.
 
 Magic items make fights easier. In a simulation with one or two typical items each, four level 5
@@ -318,8 +340,17 @@ enemies in the combat strip show who is under what, and the dice log says what e
 | Faerie Fire | Attacks have advantage against every enemy that fails a DEX save |
 | Hypnotic Pattern | Every enemy that fails a WIS save loses its turns until it is harmed |
 | Sleep | 5d8 HP of enemies (2d8 more per higher slot), weakest first, sleep until harmed. No concentration; not for undead |
+| Enhance Ability | *You choose:* advantage on checks of one ability. Bear's Endurance also lends 2d6 temporary HP. One more member of the party per higher slot |
+| Enlarge/Reduce | *You choose:* enlarge a member of the party (+1d4 weapon damage, advantage on STR checks and saves), or reduce an enemy that fails a CON save (1d4 less damage with its attacks, but at least 1, and disadvantage on STR saves) |
+| Protection from Energy | *You choose:* half damage of acid, cold, fire, lightning or thunder |
+| Bestow Curse | *You choose,* for a creature that fails a WIS save: disadvantage on saves of one ability; disadvantage on its attacks against you; a WIS save as each of its turns starts, or it wastes the turn; or +1d8 necrotic damage from your hits and spells |
+| Protection from Poison | Ends being poisoned; advantage on saves against poison and half poison damage. No concentration |
+| Gaseous Form | Half damage from weapons without magic, advantage on STR, DEX and CON saves; no attacking, casting or using items. Ends at 0 HP |
+| Remove Curse | Frees someone from every [cursed item](#cursed-items). No concentration |
 | Color Spray | 6d10 HP of enemies (2d10 more per higher slot), weakest first, are blinded until your next turn. No concentration |
 
+- **You choose:** pick the **Effect** next to the spell. The targets offered follow it, and it works
+  the same for scrolls. Without a clear choice the server refuses, and nothing is spent.
 - **Concentration:** all others need it, and you can hold only one such spell. A new one ends the
   old. After each hit you make a CON save against 10 or half the damage, whichever is higher. It
   also ends at 0 HP or when you are incapacitated or stunned, or with **Stop** on the sheet.
@@ -336,14 +367,14 @@ enemies in the combat strip show who is under what, and the dice log says what e
 - **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
   they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
   hours (Mage Armor, Aid) with a long rest.
-- The same spell does not add up with itself. Different spells do.
+- The same spell does not add up with itself, nor Enlarge with a Potion of Growth. Different spells do.
 - These rules follow the [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting).
 
 Simplified compared with the rules: positions are not tracked, so an area spell reaches every enemy
 and no ally. Bless and Aid go to the ally you choose, then to the others in party order. Entangled
 and webbed creatures do not try to break free, a web lasts no longer than the fight, one save
 against Sanctuary covers all of a creature's attacks that turn, True Strike works against any
-target, no creature wakes another, Haste leaves no weariness behind, and Hex does not hinder ability
+target, Enlarge is only for the party and Reduce only for enemies, no creature wakes another, Haste leaves no weariness behind, and Hex does not hinder ability
 checks. Spells that deal damage (Moonbeam, Spirit Guardians and so on) strike once and need no
 concentration, and neither do summoned creatures. With no enemy present, a spell that hinders
 enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
@@ -883,7 +914,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
   opportunity attacks or reactions other than Shield and Counterspell. The push and slow masteries are narrated only.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](#spells-that-last) only.
-- Magic items that fly, teleport, summon, curse or grant wishes are left to the story. Untrained armor is
+- Magic items that fly, teleport, summon or grant wishes are left to the story. Untrained armor is
   refused instead of worn at a penalty, and attuning takes no rest.
 - Multiclassing and feats in place of ability score improvements are not offered.
 - A player has one active character per game; rejoining as a new player would give fresh dice rolls.

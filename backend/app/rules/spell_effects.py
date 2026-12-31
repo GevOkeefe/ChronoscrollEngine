@@ -5,7 +5,7 @@ with the data). Hex and Armor of Agathys are not in the SRD data, so their lines
 the published rules. Web lasts as long as a fight here, not an hour.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 OTHERWORLDLY = frozenset({"aberration", "celestial", "elemental", "fey", "fiend", "undead"})
@@ -36,12 +36,13 @@ class SpellEffect:
     save_only: str = ""  # the bonus counts for this ability alone
     aims: bool = False  # advantage on one attack, which ends the spell
     extra_strikes: int = 0
-    mighty: bool = False  # advantage on Strength checks
+    adept: str = ""  # advantage on checks with this ability
     strength: int = 0  # the score, unless the natural one is higher
     # Extra damage: on the target's weapon hits, or for a mark on the caster's hits.
     extra_damage: str = ""
     damage_type: str = ""  # "" is the weapon's own
     mark: bool = False
+    haunts: bool = False  # like a mark, on every hit and harmful spell, but it stays put
     weapon_only: bool = True
     # Armor class.
     ac: int = 0
@@ -52,6 +53,7 @@ class SpellEffect:
     veiled_from: frozenset[str] = frozenset()  # only from these kinds (empty: everyone)
     hidden: bool = False  # advantage on its own attacks; attacking or casting ends the spell
     images: int = 0  # attacks may strike one of these instead
+    misty: bool = False  # half damage from what is not magical; no attacks, spells or items
     turns_away: bool = False  # attackers must save or choose another target
     thorns: bool = False  # cold damage to melee attackers while its temporary HP last
     halves: bool = False  # resistance to all damage
@@ -59,6 +61,8 @@ class SpellEffect:
     shares_damage: bool = False  # the caster takes the same damage
     # Health.
     turn_temp_hp: bool = False  # as each of the target's turns begins
+    temp_dice: str = ""  # temporary hit points, once
+    antidote: bool = False  # advantage on saves against poison
     fearless: bool = False
     best_healing: bool = False  # healing dice count as their maximum
     # What a creature suffers.
@@ -72,6 +76,9 @@ class SpellEffect:
     exposed: bool = False  # attacks against it have advantage
     hampered: bool = False  # its attacks have disadvantage
     snared: bool = False  # disadvantage on Dexterity saves
+    weak_save: str = ""  # disadvantage on saves with this ability
+    averse: bool = False  # disadvantage on attacks against the caster
+    shrunk: bool = False  # 1d4 less damage with its attacks
     loses_turn: bool = False
     helpless: bool = False  # fails STR and DEX saves; melee hits are critical
     wakes: bool = False  # damage ends it
@@ -82,6 +89,15 @@ class SpellEffect:
     one_attack: bool = False
     enfeebled: bool = False  # its melee attacks deal half damage
 
+
+_ENHANCED = SpellEffect(
+    "ally", "enhanced", "advantage on checks with one ability", lasts="hour", more_per_slot=1)
+_ENLARGED = SpellEffect(
+    "ally", "enlarged", "+1d4 weapon damage, advantage on STR checks and saves",
+    save="con", extra_damage="1d4", advantage_on=("str",), adept="str")
+_INSULATED = SpellEffect(
+    "ally", "insulated", "half damage from one kind of energy", lasts="hour")
+_CURSED = SpellEffect("enemy", "cursed", "a curse of your choice", save="wis")
 
 EFFECTS: dict[str, SpellEffect] = {
     # The party's rolls
@@ -99,7 +115,19 @@ EFFECTS: dict[str, SpellEffect] = {
         "ally", "resistant", "+1d4 to the next saving throw", save_die="1d4"),
     "true_strike": SpellEffect(
         "self", "sure of aim", "advantage on your next attack", rounds=2, aims=True),
+    "enhance_ability": _ENHANCED,
+    "enlarge_reduce": _ENLARGED,
     # The party's defence
+    "protection_from_energy": _INSULATED,
+    "protection_from_poison": SpellEffect(
+        "ally", "safe from poison",
+        "ends poisoning; advantage on saves against poison, and half its damage",
+        lasts="hour", concentration=False, resists="poison", antidote=True),
+    "gaseous_form": SpellEffect(
+        "ally", "a cloud of mist",
+        "half damage from what is not magical, advantage on STR, DEX and CON saves; "
+        "cannot attack, cast or use things",
+        lasts="hour", advantage_on=("str", "dex", "con"), misty=True),
     "shield": SpellEffect(
         "self", "behind a shield", "+5 to armor class until your next turn",
         rounds=1, concentration=False, reaction=True, ac=5),
@@ -152,7 +180,11 @@ EFFECTS: dict[str, SpellEffect] = {
     "lesser_restoration": SpellEffect(
         "ally", "restored", "ends blindness, deafness, paralysis or poisoning",
         lasts="instant", concentration=False),
+    "remove_curse": SpellEffect(
+        "ally", "free of curses", "ends every curse; a cursed item comes off",
+        lasts="instant", concentration=False),
     # One enemy
+    "bestow_curse": _CURSED,
     "hunters_mark": SpellEffect(
         "enemy", "marked", "+1d6 damage on your weapon hits against it",
         lasts="hour", bonus_action=True, mark=True, extra_damage="1d6"),
@@ -217,4 +249,52 @@ EFFECTS: dict[str, SpellEffect] = {
         "enemy", "asleep", "sleep until harmed; takes 5d8 hit points of creatures, weakest first",
         concentration=False, count=0, pool=(5, 8), condition="charmed", exposed=True,
         loses_turn=True, helpless=True, wakes=True),
+}
+
+
+def _beast(ability: str, tag: str, more: str = "", **effect) -> SpellEffect:
+    about = f"advantage on {ability.upper()} checks{more}"
+    return replace(_ENHANCED, tag=tag, about=about, adept=ability, **effect)
+
+
+_ABILITIES = {
+    "str": "Strength", "dex": "Dexterity", "con": "Constitution", "int": "Intelligence",
+    "wis": "Wisdom", "cha": "Charisma",
+}
+# Spells whose caster chooses the effect: {spell: {choice: (label, effect)}}. The choice
+# decides everything, also whom the spell is cast on.
+CHOICES: dict[str, dict[str, tuple[str, SpellEffect]]] = {
+    "enhance_ability": {
+        "bear": ("Bear's Endurance (Constitution)", _beast(
+            "con", "as hardy as a bear", ", and 2d6 temporary hit points", temp_dice="2d6")),
+        "bull": ("Bull's Strength", _beast("str", "as strong as a bull")),
+        "cat": ("Cat's Grace (Dexterity)", _beast("dex", "as nimble as a cat")),
+        "eagle": ("Eagle's Splendor (Charisma)", _beast("cha", "as splendid as an eagle")),
+        "fox": ("Fox's Cunning (Intelligence)", _beast("int", "as cunning as a fox")),
+        "owl": ("Owl's Wisdom", _beast("wis", "as wise as an owl")),
+    },
+    "enlarge_reduce": {
+        "enlarge": ("Enlarge an ally", _ENLARGED),
+        "reduce": ("Reduce an enemy", SpellEffect(
+            "enemy", "reduced", "1d4 less damage with its attacks, disadvantage on STR saves",
+            save="con", weak_save="str", shrunk=True)),
+    },
+    "protection_from_energy": {
+        kind: (kind.capitalize(), replace(
+            _INSULATED, tag=f"insulated against {kind}", about=f"half {kind} damage",
+            resists=kind))
+        for kind in ("acid", "cold", "fire", "lightning", "thunder")
+    },
+    "bestow_curse": {
+        **{key: (f"Weak {name} saves", replace(
+            _CURSED, about=f"disadvantage on {key.upper()} saves", weak_save=key))
+           for key, name in _ABILITIES.items()},
+        "attacks": ("Clumsy attacks on you", replace(
+            _CURSED, about="disadvantage on attacks against the caster", averse=True)),
+        "turns": ("Wasted turns", replace(
+            _CURSED, about="it saves as each turn starts, or wastes it", start_save=True)),
+        "harm": ("More harm from you", replace(
+            _CURSED, about="+1d8 necrotic damage from the caster's hits and spells",
+            haunts=True, weapon_only=False, extra_damage="1d8", damage_type="necrotic")),
+    },
 }

@@ -198,6 +198,7 @@ class ActiveSpell(BaseModel):
     `rules/potions.py`."""
 
     spell: str
+    choice: str = ""  # the effect its caster chose, see `spell_effects.CHOICES`
     caster_id: str
     targets: list[str] = Field(default_factory=list)  # characters or enemies
     dc: int = 0  # for repeated saving throws
@@ -232,6 +233,7 @@ class Intent(BaseModel):
     target_id: str | None = Field(default=None, max_length=60, pattern=_PRINTABLE)
     item: str | None = Field(default=None, max_length=80, pattern=_PRINTABLE)
     spell: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
+    choice: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)  # its effect
     slot_level: int = Field(default=0, ge=0, le=9)
     smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
     charges: int = Field(default=0, ge=0, le=50)  # of a magic item; 0 is as few as it takes

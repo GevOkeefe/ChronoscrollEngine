@@ -7,9 +7,10 @@ TurnContext, so the same rules and limits apply to each. All dice come from here
 from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
+from app.game.curses import CursesMixin
 from app.game.dm_actions import DmActionsMixin
 from app.game.enemy_magic import EnemyMagicMixin
-from app.game.magic import MagicMixin
+from app.game.magic import MagicMixin, choose
 from app.game.state import (  # noqa: F401 (re-exported: callers import these from here)
     CLAIM_MEMORY, FAILED, GROUP_DC, HINDERS_ATTACKS, HINDERS_CHECKS, INCAPACITATING, LOOTING,
     MAX_EFFECT_ROLL, MAX_LISTED_ENEMIES, PASSED, SHOPPING, UNARMED,
@@ -28,7 +29,8 @@ from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 
 class TurnContext(
-    DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin
+    DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
+    CursesMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -199,7 +201,8 @@ class TurnContext(
             return
         for active, effect in self.spells_on(enemy.id):
             if effect.start_save and not self._resists(enemy, effect, active.dc):
-                self.record(f"{enemy.name} retches and does nothing")
+                why = "retches" if effect.condition == "poisoned" else "falters under the curse"
+                self.record(f"{enemy.name} {why} and does nothing")
                 return
         self.enemy_attack(enemy_id, self.prey_of(enemy) or character_id)
 
@@ -242,6 +245,10 @@ class TurnContext(
             and intent.type not in ("pass", "death_save")
         ):
             raise RuleError(f"{actor.name} is {min(stuck)} and can only hold back")
+        if actor.status == "ok" and self.berserk_with(actor) and intent.type in (
+            "check", "escape", "wake"
+        ):
+            self.act_freely()
         if intent.type == "death_save":
             self.record_death_save(actor)
             self.action_used = True
@@ -273,14 +280,18 @@ class TurnContext(
                 charges=intent.charges,
             )
         elif intent.type == "cast":
-            self.cast(_required(intent.spell, "spell"), intent.slot_level, intent.target_id)
+            self.cast(
+                _required(intent.spell, "spell"), intent.slot_level, intent.target_id,
+                intent.choice or "",
+            )
         elif intent.type == "escape":
             self.break_free()
         elif intent.type == "wake":
             self.wake_ally(_required(intent.target_id, "target"))
         elif intent.type == "use_item":
             self.use_item(
-                _required(intent.item, "item"), intent.target_id, intent.spell, intent.charges
+                _required(intent.item, "item"), intent.target_id, intent.spell, intent.charges,
+                choice=intent.choice or "",
             )
 
     def flurry(self, target_id: str) -> None:
@@ -308,7 +319,9 @@ class TurnContext(
             if weapon.item_type != "weapon":
                 raise RuleError(f"{weapon.name} is not a weapon")
         elif not item_ref:
-            weapon = next((i for i in actor.items if i.item_type == "weapon"), None)
+            weapon = self.berserk_with(actor) or next(
+                (i for i in actor.items if i.item_type == "weapon"), None)
+        self.act_freely(weapon)
         self.check_strike(weapon, charges)
         power = self.weapon_power(weapon)
 
@@ -317,25 +330,29 @@ class TurnContext(
         harm = power.blade or items.damage_type(
             str(props.get("weapon", weapon.name)).replace("_", " ")
         ) if weapon else "bludgeoning"
+        claws = weapon is None and actor.worn.claws  # of a Demon Armor
+        if claws:
+            harm = "slashing"
         monk = actor.class_name == "monk"
         name = weapon.name if weapon else "Unarmed strike"
         ability = "finesse" if power.finesse else props.get("ability", "str")
         agile = ability in ("finesse", "dex")
         if ability == "finesse" or (monk and weapon is None):
             ability = "dex" if actor.modifier("dex") >= actor.modifier("str") else "str"
-        dice = props.get("damage", "1d6") if weapon else ("1d6" if monk else "1")
+        dice = props.get("damage", "1d6") if weapon else (
+            "1d8" if claws else "1d6" if monk else "1")
         modifier = actor.modifier(ability)
         proficient = weapon is None or actor.is_proficient(weapon, power)
-        to_hit = modifier + power.bonus + (actor.proficiency_bonus if proficient else 0)
+        to_hit = modifier + power.bonus + claws + (actor.proficiency_bonus if proficient else 0)
         mastery = props.get("mastery") if props.get("weapon") in actor.masteries else None
         subclass = actor.subclass_rules
         crit_range = subclass.crit_range if subclass else 20
-        bonus = (subclass.damage_bonus if subclass else 0) + power.bonus + 2 * power.archer
+        bonus = (subclass.damage_bonus if subclass else 0) + power.bonus + 2 * power.archer + claws
         # Finesse weapons and fists are melee whichever ability is used.
         ranged = props.get("ability") == "dex"
         if weapon:
             bonus += self.weapon_bonus(actor)
-        magical = bool(weapon and (weapon.gear.magic or self.weapon_bonus(actor)))
+        magical = claws or bool(weapon and (weapon.gear.magic or self.weapon_bonus(actor)))
         if "raging" in actor.effects and ability == "str" and not ranged:
             bonus += 2
 
@@ -363,7 +380,7 @@ class TurnContext(
             mode = _combine(
                 advantage, "advantage" if vexed or target.prone else "none",
                 "disadvantage" if HINDERS_ATTACKS & set(actor.conditions) else "none",
-                self.attack_mode(target.id, actor),
+                self.attack_mode(target.id, actor), self.cursed_aim(target, weapon),
             )
             if vexed:
                 target.vexed_by = [i for i in target.vexed_by if i != actor.id]
@@ -481,8 +498,11 @@ class TurnContext(
             return f"{target.name} is slowed"
         return ""
 
-    def cast(self, spell_key: str, slot_level: int, target_id: str | None) -> str:
+    def cast(
+        self, spell_key: str, slot_level: int, target_id: str | None, choice: str = ""
+    ) -> str:
         self._use_action()
+        self.act_freely()
         actor = self.actor
         spell = SPELLS.get(spell_key)
         from_feat = spell_key in actor.feat_spells
@@ -522,18 +542,21 @@ class TurnContext(
                 actor.spend_slot(slot_level)
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
-            self._show_hand(spell)
+            self._show_hand(spell, choice)
 
         ability = actor.feat_ability if from_feat else actor.rules.caster_ability
         return self._work(spell, Source(
             level=slot_level, text=slot_text, modifier=actor.modifier(ability),
             dc=actor.spell_dc(ability), to_hit=actor.spell_attack(ability), pay=pay,
+            choice=choice,
         ), target_id)
 
-    def _show_hand(self, spell: Spell) -> None:
+    def _show_hand(self, spell: Spell, choice: str = "") -> None:
         """Casting ends invisibility, and harmful spells end Sanctuary."""
         self.reveal(self.actor)
-        if spell.kind in ("attack", "save", "auto", "hinder") and self.living_enemies():
+        chosen = choose(spell.key, choice)[1]
+        harmful = chosen.aim == "enemy" if chosen else spell.kind in ("attack", "save", "auto")
+        if harmful and self.living_enemies():
             self.spend(self.actor, "turns_away")
 
     def _work(self, spell: Spell, source: Source, target_id: str | None) -> str:
@@ -609,9 +632,11 @@ class TurnContext(
                 messages.append(self.record(
                     self._hurt_enemy(target, total, spell.damage_type, magical=True)
                 ))
+                messages += self.extra_damage(target, False, weapon=False, struck=False)
             elif spell.kind == "attack":
                 mode = _combine(
-                    "advantage" if target.prone else "none", hidden, self.attack_mode(target.id)
+                    "advantage" if target.prone else "none", hidden, self.attack_mode(target.id),
+                    self.cursed_aim(target),
                 )
                 hit, critical, roll_text = self.aim_at(
                     target, source.to_hit, mode, roller=actor.id
@@ -640,6 +665,8 @@ class TurnContext(
                     f"{'success' if saved else 'failure'}{note}. {harmed}",
                     FAILED if saved else PASSED,
                 ))
+                if damage:
+                    messages += self.extra_damage(target, False, weapon=False, struck=False)
         self.action_used = True
         return ". ".join(messages)
 

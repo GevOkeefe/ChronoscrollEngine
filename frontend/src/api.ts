@@ -16,6 +16,10 @@ export interface Item {
   /** Where it is worn; "" cannot be. */
   place?: string;
   attunes?: boolean;
+  /** What a cursed item does to its wearer, once that has come to light. */
+  curse?: string;
+  /** What it takes to copy this scroll into a spellbook, for those who can. */
+  copy?: { price_gp: number; dc: number } | null;
   /** The spell on a scroll, and why this character cannot read it. */
   scroll?: string;
   cannot_read?: string;
@@ -231,7 +235,7 @@ export interface Snapshot {
   };
   rest: RestProposal | null;
   loot: {
-    items: { id: string; name: string; quantity: number; description?: string; works?: string }[];
+    items: { id: string; name: string; quantity: number; description?: string; works?: string; curse?: string }[];
     gold_cp: number;
     bodies: string[];
     search_blocked: string | null;
@@ -363,6 +367,8 @@ export interface Rules {
     bonus_action?: boolean;
     /** Cast by the server when it helps, never as an action. */
     reaction?: boolean;
+    /** Effects the caster chooses from; the choice also decides who can be the target. */
+    choices?: { key: string; label: string; aim: "ally" | "enemy"; effect: string }[];
   }>;
   summons?: Record<string, {
     note: string; in_combat: boolean; forms: { key: string; name: string }[];
@@ -403,6 +409,8 @@ export interface Intent {
   target_id?: string;
   item?: string;
   spell?: string;
+  /** The effect chosen, for a spell that offers several. */
+  choice?: string;
   slot_level?: number;
   smite?: number;
   charges?: number;

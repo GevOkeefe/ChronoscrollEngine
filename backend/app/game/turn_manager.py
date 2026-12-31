@@ -310,25 +310,6 @@ class GameTurnManager(
             session.join_code = _new_join_code()
         return await self._publish_snapshot(player.session_id)
 
-    async def drop_item(self, player: AuthPlayer, item_id: str, quantity: int) -> dict:
-        """Throw away something the player's character carries. It is gone for good."""
-
-        async def change(db, session, state: GameState) -> None:
-            character = self._own_character(player, state)
-            if character.status != "ok":
-                raise GameError(f"{character.name} is in no state to do that", 409)
-            item = character.find_item(item_id)
-            fighting = any(e.hp > 0 for e in state.encounter.enemies)
-            if item.worn and fighting:
-                raise GameError(f"In a fight there is no time to take off {item.name}", 409)
-            character.remove_item(item_id, quantity)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def wear_item(self, player: AuthPlayer, item_id: str, worn: bool) -> dict:
-        """Put on or take off something carried. In a fight only a shield, as the action."""
-        return await self._act_at_once(player, lambda turn: turn.wear(item_id, worn), told=False)
-
     async def use_ability(
         self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int
     ) -> dict:
@@ -360,7 +341,7 @@ class GameTurnManager(
                     combat.end_turn(turn)
             turn.end_if_won()
             turn.state.rest = None
-            if not told and not fighting:
+            if not told and not fighting and not turn.curse_shown:
                 turn.log.clear()
             await self._keep(db, session, state, turn, None)
 

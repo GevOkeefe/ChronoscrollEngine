@@ -484,6 +484,15 @@ caster; it needs no concentration, and one that borrows a spell's effect replace
 whose name holds a spell; its `Source` carries the fixed DC, and its payment is the scroll and, for a hard one, the
 check to read it.
 
+A spell may offer several effects (`CHOICES` in `rules/spell_effects.py`). The choice travels in the action
+(`Intent.choice`) or the model's tool call, and `ActiveSpell.choice` keeps it. Without a valid one the server refuses
+and lists the options. The effect also decides who can be the target, on the page and on the server.
+
+Curses are data on the item's `Gear`, and `game/curses.py` applies them. Whether the table knows of a curse is
+`properties["curse_known"]` on the item itself, so it moves with the item. Until then neither the snapshot nor the
+prompt mentions it. `clings` is the one check behind taking off, swapping, dropping and selling. Copying a scroll is
+`POST /api/character/items/copy`.
+
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
@@ -591,7 +600,7 @@ There are no optimistic updates: the screen shows only what the server has commi
 | One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
 | Trusted-network security model | Hashed bearer tokens, accounts, local-only game creation, input validation, optional HTTPS with a self-made certificate | A public certificate and a security review before any public exposure |
 | Snapshot size grows with party and history | Capped at 50 turns and 6 players: about 66 KB of turns (1.3 KB each, measured) plus the sheets | Not worth deltas on a home network; compress first if it ever matters |
-| Rules coverage | 12 classes, levels 1-5, simplified features, 40 lasting spells with concentration, the other utility spells narrated | Movement, other reactions, higher levels, fuller class features |
+| Rules coverage | 12 classes, levels 1-5, simplified features, 47 lasting spells with concentration, the other utility spells narrated | Movement, other reactions, higher levels, fuller class features |
 | Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
 
 ## Verification

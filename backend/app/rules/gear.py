@@ -59,6 +59,8 @@ class Power:
     no_crits: bool = False
     displaced: bool = False  # attackers have disadvantage until one hurts the wearer
     missile_proof: bool = False
+    missile_guard: bool = False  # half damage from ranged weapon attacks
+    claws: bool = False  # unarmed strikes are magic weapons: +1, 1d8 slashing
     unslowed: bool = False
     quiet: bool = False  # the armor does not hinder Stealth
     archer: bool = False  # longbow and shortbow: training, and 2 more damage
@@ -107,6 +109,18 @@ class Charges:
 
 
 @dataclass(frozen=True)
+class Curse:
+    """What a cursed item does to whoever wears it. It also stays on."""
+
+    about: str
+    jealous: bool = False  # disadvantage with other weapons
+    berserk_dc: int = 0  # a WIS save when an enemy hurts the wearer
+    hated: str = ""  # creatures: disadvantage on attacks on them and saves against them
+    exposes: bool = False  # double damage of the physical kinds it does not halve
+    draws: bool = False  # ranged weapon attacks on others turn to the wearer
+
+
+@dataclass(frozen=True)
 class Gear:
     """Everything the engine knows about an item from its name."""
 
@@ -120,6 +134,7 @@ class Gear:
     strength: int = 0
     any_training: bool = False
     scroll: str = ""  # the spell written on it
+    curse: Curse | None = None  # kept from the players until it shows
 
 
 def _scores(ability: str, value: int) -> Power:
@@ -148,7 +163,9 @@ POWERS: dict[str, Power] = {
     # Armor and shields
     "adamantine armor": Power(no_crits=True),
     "armor of invulnerability": _resists(*PHYSICAL),
-    "demon armor": Power(ac=1),
+    "armor of vulnerability": _resists("slashing"),  # or another kind, see `exposed_armor`
+    "demon armor": Power(ac=1, claws=True),
+    "shield of missile attraction": Power(missile_guard=True),
     "dwarven plate": Power(ac=2),
     "elven chain": Power(ac=1),
     "glamoured studded leather armor": Power(ac=1),
@@ -232,6 +249,24 @@ POWERS: dict[str, Power] = {
     "vicious weapon": Power(on_critical="2d6"),
     "vorpal sword": Power(bonus=3),
 }
+
+CURSES: dict[str, Curse] = {
+    "armor of vulnerability": Curse(
+        "you take double damage of the two physical kinds it does not halve", exposes=True),
+    "berserker axe": Curse(
+        "you have disadvantage with other weapons, and may go berserk when an enemy hurts you",
+        jealous=True, berserk_dc=15),
+    "demon armor": Curse(
+        "you have disadvantage on attacks against demons and on saves against what they do",
+        hated="demon"),
+    "shield of missile attraction": Curse(
+        "ranged attacks on your companions turn toward you", draws=True),
+}
+
+
+def exposed_armor(resists: str) -> Power:
+    """Armor of Vulnerability halves the one kind that was settled when it was found."""
+    return _resists(resists) if resists in PHYSICAL else POWERS["armor of vulnerability"]
 
 
 def _wand(*casts: Cast, dc: int = 0) -> Charges:
@@ -358,6 +393,7 @@ def look_up(name: str, item_type: str = "gear") -> Gear:
         power=power, charges=None if unnamed else CHARGED.get(magic) or _counted(text),
         hinders_stealth=stealth, strength=strength,
         any_training=magic == "elven chain",
+        curse=CURSES.get(magic),
     )
 
 
@@ -388,7 +424,10 @@ def concrete(
             name = f"{base.name}, {name.split(', ')[1]}"
         elif len(kinds) > 1:
             name = f"{name} ({base.name})"
-    charges = look_up(name, item_type).charges
+    known = look_up(name, item_type)
+    if known.curse and known.curse.exposes:
+        properties["resists"] = sorted(PHYSICAL)[pick(len(PHYSICAL)) - 1]
+    charges = known.charges
     if charges and charges.dice:
         properties["charges"] = roll(charges.dice)
     return ShopItem(key_for(name), name, item_type, 0, properties)
@@ -475,14 +514,17 @@ def _told(power: Power) -> list[str]:
         "attacks against you have disadvantage until one hurts you, then again from your next turn"
         if power.displaced else "",
         "Magic Missile cannot hurt you" if power.missile_proof else "",
+        "half damage from ranged weapon attacks" if power.missile_guard else "",
+        "your unarmed strikes are magical, +1 to hit, 1d8+1 slashing" if power.claws else "",
         "heavy armor does not slow you" if power.unslowed else "",
         "it does not hinder Stealth" if power.quiet else "",
         "+2 damage with longbows and shortbows, which you can use" if power.archer else "",
     ) if line]
 
 
-def works(name: str, item_type: str = "gear") -> str:
-    """One line on what a magic item does in this game; "" for ordinary things."""
+def works(name: str, item_type: str = "gear", resists: str = "") -> str:
+    """One line on what a magic item does in this game; "" for ordinary things. A curse is
+    not mentioned. `resists` is what an Armor of Vulnerability turned out to halve."""
     gear = look_up(name, item_type)
     if not gear.magic or name in HEALING_POTIONS:
         return ""
@@ -493,7 +535,12 @@ def works(name: str, item_type: str = "gear") -> str:
                 "It is used up.")
     if known := potion(name):
         return f"{known.works[0].upper()}{known.works[1:]}."
-    told = _told(gear.power) if gear.power else []
+    power = gear.power
+    if gear.curse and gear.curse.exposes:
+        power = exposed_armor(resists)
+    told = _told(power) if power else []
+    if gear.curse and gear.curse.exposes and not resists:
+        told = ["half damage of one physical kind"]
     if gear.charges:
         strike = gear.charges.strike
         if strike:
