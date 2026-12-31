@@ -132,6 +132,8 @@ class HumanDmMixin:
             scratch.human_dm = True
             if tool == "heal_enemy":  # a person's tool only: the AI is never offered it
                 _heal_enemy(scratch, args)
+            elif tool == "cure":  # a temple or a healer in the story
+                _cure(scratch, args)
             else:
                 result = execute_tool(scratch, ToolCall("dm", tool, args))
                 if result.is_error:
@@ -219,6 +221,19 @@ class _HealEnemyArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enemy_id: str = Field(max_length=60)
     amount: int = Field(ge=1, le=1000)
+
+
+def _cure(turn: TurnContext, args: dict) -> None:
+    """End all the harm that lasts on one character."""
+    character_id = args.get("character_id")
+    if not isinstance(character_id, str) or set(args) != {"character_id"}:
+        raise GameError("Choose a character to cure", 422)
+    try:
+        target = turn.character(character_id)
+        if not turn.cure(target, "drain", "weaken", "stone", "wound", "disease", "curse"):
+            raise RuleError(f"{target.name} suffers from nothing that lasts")
+    except RuleError as exc:
+        raise GameError(str(exc)) from exc
 
 
 def _heal_enemy(turn: TurnContext, args: dict) -> None:

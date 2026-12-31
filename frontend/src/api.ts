@@ -59,6 +59,8 @@ export interface AbilityUse {
   target_id: string;
   slot: number;
   amount: number;
+  /** Lay on Hands: end a disease or poison instead of healing. */
+  cure?: boolean;
 }
 
 export interface Character {
@@ -158,13 +160,45 @@ export interface Affliction {
   ability: string;
   dc: number;
   escape_dc: number;
-  lasts: "fight" | "hour" | "day";
+  lasts: "fight" | "hour" | "day" | "cured";
   /** The spell a creature cast to cause it, or "". */
   spell?: string;
+  /** Harm that lasts, or "". */
+  harm?: "" | "drain" | "weaken" | "stone" | "wound" | "disease" | "curse" | "poison";
+  /** What it is called: "mummy rot". */
+  name?: string;
+  /** What a wound or poison costs each turn. */
+  dice?: string;
+  drained?: number;
+  weakened?: number;
+  unhealing?: "" | "all" | "natural";
+  hinders?: boolean;
+}
+
+/** What lasting harm does, in short sentences. */
+export function harmNotes(a: Affliction): string[] {
+  const bleeding = a.dice && (a.harm === "wound" || a.harm === "poison");
+  return [
+    a.drained ? `Maximum HP lowered by ${a.drained}` : "",
+    a.weakened ? `Strength lowered by ${a.weakened}` : "",
+    bleeding ? `Costs ${a.dice} HP each turn` : "",
+    a.unhealing === "all" ? "No healing" : a.unhealing === "natural" ? "Only magic heals" : "",
+    a.hinders ? "Disadvantage on checks and Wisdom saves" : "",
+  ].filter(Boolean);
 }
 
 /** The words that say how an affliction ends. */
 export function wayOut(affliction: Affliction): string {
+  if (affliction.harm === "stone" && affliction.ability) {
+    return "A CON save after your next turn decides";
+  }
+  if (affliction.harm === "wound") {
+    return `Stanch it with a Medicine check (DC ${affliction.dc}), or by healing magic`;
+  }
+  if (affliction.lasts === "cured") {
+    const cure = affliction.harm === "curse" ? "Remove Curse" : "Lesser Restoration";
+    return `${cure}, or a CON save (DC ${affliction.dc}) each long rest`;
+  }
   if (affliction.spell === "sleep") return "Until harmed or shaken awake";
   if (affliction.escape_dc) return `Break free: DC ${affliction.escape_dc}`;
   if (affliction.ability) return `${affliction.ability.toUpperCase()} save after each turn`;
@@ -402,7 +436,7 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch";
   skill?: string;
   save?: boolean;
   group?: boolean;

@@ -84,7 +84,7 @@ languages), **Combat** (attacks and class abilities), **Spells**, **Features** a
 | Druid | Wild Shape from 2 (short) | Temporary HP of four times your level (no change of statistics) |
 | Fighter | Second Wind (short), Action Surge from 2 (short) | Heal 1d10 + level; take one more action |
 | Monk | Ki from 2 (short) | Flurry of Blows (two strikes) or Patient Defense |
-| Paladin | Lay on Hands, 5 × level (long); spell slots from 2 | Heal any amount from the pool; Divine Smite spends a slot with an attack |
+| Paladin | Lay on Hands, 5 × level (long); spell slots from 2 | Heal any amount from the pool, or spend 5 to end one disease or poison; no disease takes hold from level 3; Divine Smite spends a slot with an attack |
 | Sorcerer | Sorcery points from 2 (long) | Recover a used slot, or turn a slot into points |
 | Wizard | Arcane Recovery (long) | Recover used slots totalling half your level |
 
@@ -223,7 +223,7 @@ Drinking a potion, or giving it to someone, takes the action (**Use an item**). 
 | Resistance (ten kinds) | Half damage of that kind |
 | Growth | +1d4 weapon damage, advantage on Strength checks and saves |
 | Oil of Sharpness | +3 to hit and damage, with every weapon you use; not during a fight |
-| Poison | 3d6 damage, and poisoned until a DC 13 CON save. The damage does not repeat. You can only drink it yourself |
+| Poison | 3d6 damage, and poisoned until a DC 13 CON save. In a fight the damage repeats as each of your turns begins, 1d6 less for every successful save; outside a fight it does not. You can only drink it yourself |
 
 What lasts an hour ends with any rest. A potion does not add to the same spell, so Heroism and Bless count once.
 All other potions (Flying, Climbing, Gaseous Form and so on) are used up, and the story tells their effect.
@@ -325,7 +325,7 @@ enemies in the combat strip show who is under what, and the dice log says what e
 | False Life | 1d4 + 4 temporary HP (5 more per higher slot); no concentration |
 | Heroism | As each of the target's turns begins, temporary HP equal to the caster's modifier; it cannot be frightened |
 | Beacon of Hope | The whole party has advantage on WIS and death saves, and healing dice count as their maximum |
-| Lesser Restoration | Ends being blinded, deafened, paralyzed or poisoned |
+| Lesser Restoration | Ends a [disease](#harm-that-lasts), or else being blinded, deafened, paralyzed or poisoned |
 | Hunter's Mark, Hex *(bonus action)* | +1d6 damage on your hits against the target. When it falls, the mark moves to the next enemy you attack, for a bonus action |
 | Hold Person | A humanoid that fails a WIS save loses its turns; attacks have advantage and melee hits are critical. It saves again after each of its turns |
 | Blindness/Deafness | On a failed CON save it attacks with disadvantage and is attacked with advantage; it saves again after each turn. No concentration |
@@ -344,9 +344,9 @@ enemies in the combat strip show who is under what, and the dice log says what e
 | Enlarge/Reduce | *You choose:* enlarge a member of the party (+1d4 weapon damage, advantage on STR checks and saves), or reduce an enemy that fails a CON save (1d4 less damage with its attacks, but at least 1, and disadvantage on STR saves) |
 | Protection from Energy | *You choose:* half damage of acid, cold, fire, lightning or thunder |
 | Bestow Curse | *You choose,* for a creature that fails a WIS save: disadvantage on saves of one ability; disadvantage on its attacks against you; a WIS save as each of its turns starts, or it wastes the turn; or +1d8 necrotic damage from your hits and spells |
-| Protection from Poison | Ends being poisoned; advantage on saves against poison and half poison damage. No concentration |
+| Protection from Poison | Ends being poisoned, but not by a disease; advantage on saves against poison and half poison damage. No concentration |
 | Gaseous Form | Half damage from weapons without magic, advantage on STR, DEX and CON saves; no attacking, casting or using items. Ends at 0 HP |
-| Remove Curse | Frees someone from every [cursed item](#cursed-items). No concentration |
+| Remove Curse | Frees someone from every [cursed item](#cursed-items) and from the [curses of creatures](#harm-that-lasts). No concentration |
 | Color Spray | 6d10 HP of enemies (2d10 more per higher slot), weakest first, are blinded until your next turn. No concentration |
 
 - **You choose:** pick the **Effect** next to the spell. The targets offered follow it, and it works
@@ -412,9 +412,32 @@ you to 0 HP has no further effect. A troll at 0 HP is dead. Spider poison does n
 paralyzed. Companions take the extra damage but have no conditions, and do not use traits. If the AI
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
-Left to the story: lycanthropy, diseases, mummy rot, a lowered maximum HP, turning to stone, wounds
-that keep bleeding, falling unconscious from poison, and traits about distance or surprise such as
-Charge and Pounce.
+Left to the story: falling unconscious from poison, a vampire's bite, a succubus's kiss, a night hag's
+dreams, a mummy's glare, and traits about distance or surprise such as Charge and Pounce.
+
+### Harm that lasts
+
+Some creatures leave more than a wound. The sheet names each harm, what it does and what ends it.
+
+| Harm | From | What happens | How it ends |
+|---|---|---|---|
+| Drained life | Specter, wight, wraith, clay golem | CON save, or your maximum HP falls by the damage taken. At 0 you die | Long rest |
+| Drained strength | Shadow | Strength falls by 1d4, without a save. At 0 you die | Any rest |
+| Turning to stone | Cockatrice (bite), basilisk and medusa (gaze), gorgon (breath) | CON save, or restrained. A second save at the end of your next turn, or petrified. A medusa petrifies at once if you miss by 5 or more | Long rest |
+| Infernal wound | Bearded devil, horned devil | CON save, or you lose HP as each of your turns begins, and more with every further wound | Healing magic, **Stanch the wound** (anyone's action, a Medicine check), or the end of the fight |
+| Disease | Death dog and otyugh (poisoned), diseased giant rat (only magic heals you) | CON save, or ill | Lesser Restoration, Lay on Hands, or a save after each long rest; failing it lowers your maximum HP |
+| Mummy rot | Mummy, mummy lord | CON save, or nothing heals you | Remove Curse, or a save after each long rest; failing it lowers your maximum HP |
+| Intoxicating curse | Lamia | Disadvantage on checks and WIS saves | Any rest, Remove Curse |
+| Lycanthropy | Wererats, werewolves and their kind | CON save, or cursed. The change of shape is left to the story | Remove Curse, or a save after each long rest |
+
+- **Petrified** also means half damage from everything and no poison. Creatures attack someone else. Once
+  everyone standing is stone and nobody is dying, they wander off, and the party can rest.
+- A human DM can **Cure lasting harm**, for a temple or a healer in the story.
+- *Simplified:* in the rules stone, and what a golem takes, need Greater Restoration, and most diseases and
+  curses never pass without magic; at these levels that would be the end of a character. A gaze strikes only the one the
+  creature is about to attack, once a round, and the others look away without a penalty. A disease takes effect with
+  each long rest rather than each day. Those killed by a shadow or a wight do not rise.
+- Companions suffer none of this.
 
 ## Monsters that cast spells
 
@@ -797,7 +820,8 @@ The other six backgrounds are not in those rules, so their feats are this game's
 Any player proposes a short or long rest. Everyone chooses to sleep (elves meditate) or
 take a watch, then confirms; the host can start without waiting. Each watch may bring
 attackers. A guard who hears them wakes the party; otherwise sleepers are ambushed. An
-interrupted rest restores nothing. Surprised sleepers roll initiative with disadvantage.
+interrupted rest restores nothing. After a long rest whoever carries a [disease or a curse](#harm-that-lasts)
+makes a saving throw against it, and mummy rot lets nobody regain hit points. Surprised sleepers roll initiative with disadvantage.
 
 ## Choosing the Dungeon Master model
 

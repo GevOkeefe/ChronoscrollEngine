@@ -37,8 +37,8 @@ class WardsMixin:
                 break
             tried.append(target.id)
             self.record(f"{enemy.name} turns away from {target.name}")
-            others = [c for c in self.state.characters.values() if c.hp > 0]
-            others = [c for c in [*others, *self.state.companions] if c.id not in tried]
+            around = [*self.state.characters.values(), *self.state.companions]
+            others = [c for c in around if c.id in self.prey() and c.id not in tried]
             if not others:
                 self.record(f"{enemy.name} finds nobody else to attack")
                 return None
@@ -80,6 +80,9 @@ class WardsMixin:
         prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
         if not hit:
             return [self.record(f"{prefix}, miss", PASSED)]
+        if not attack.damage:  # a touch that only curses
+            return [self.record(f"{prefix}, hit", FAILED),
+                    *self.apply_rider(enemy, attack.rider, target)]
         weak = attack.melee and self.under(enemy.id, "enfeebled")
         parts = [(self._damage_roll([dice], critical), kind) for dice, kind in attack.damage]
         if traits.martial_advantage and backed:  # its owner has one attack a turn
@@ -109,7 +112,7 @@ class WardsMixin:
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
             lines.append(self.record(f"{name_of(active)} strikes back: {hurt}", PASSED))
-        return lines + self.apply_rider(enemy, attack.rider, target)
+        return lines + self.apply_rider(enemy, attack.rider, target, damage)
 
     def harm(
         self, target: Character, parts: list[tuple[int, str]], critical: bool = False,
@@ -120,7 +123,7 @@ class WardsMixin:
         a curse may double it.
         """
         worn = target.worn
-        all_of_it = halved or self.under(target.id, "halves") or (
+        all_of_it = halved or self.is_stone(target) or self.under(target.id, "halves") or (
             not magical and self.under(target.id, "misty"))
         resisted = set(worn.resists)
         if target.resists_poison:
@@ -231,8 +234,9 @@ class WardsMixin:
         )
 
     def start_turn(self, character: Character) -> None:
-        """Spells that do something as a character's turn begins."""
+        """Spells that do something as a character's turn begins, then wounds."""
         for active, effect in self.spells_on(character.id):
             if effect.turn_temp_hp and character.status == "ok":
                 if character.gain_temp_hp(active.power, active.spell):
                     self.record(f"{character.name} has {character.temp_hp} temporary HP")
+        self.bleed(character)

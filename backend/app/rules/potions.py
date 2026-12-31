@@ -56,7 +56,8 @@ POTIONS: dict[str, Potion] = {
         "+3 to hit and damage with weapons, which count as magical; not during a fight",
         slow=True, weapon_bonus=3),
     "potion of poison": Potion(
-        f"poison: {POISON_DICE} damage, and poisoned unless a DC {POISON_DC} CON save succeeds",
+        f"poison: {POISON_DICE} damage, and poisoned unless a DC {POISON_DC} CON save succeeds; "
+        "in a fight again each turn, 1d6 less for each successful save",
         poison=True),
     **{
         f"potion of {giant} giant strength": _own(

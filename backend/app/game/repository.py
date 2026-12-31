@@ -12,6 +12,7 @@ from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
 from app.game.journal import Journal
+from app.game.ailments import weigh
 from app.game.loot import search_blocker
 from app.game.wearing import COPY_GP
 from app.models import (
@@ -108,6 +109,7 @@ def tidy(state: GameState) -> None:
     state.encounter.afflictions = [
         a for a in state.encounter.afflictions if a.target_id in state.characters
     ]
+    weigh(state)  # someone from another game leaves its harm behind
     state.companions = [c for c in state.companions if c.owner_id in state.characters]
     if state.rest:
         if state.rest.proposed_by not in state.characters:

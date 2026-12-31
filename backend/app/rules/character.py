@@ -6,6 +6,7 @@ mutates copies of them and persists the result.
 
 import re
 from dataclasses import replace
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -87,6 +88,10 @@ class Item(BaseModel):
         return max(0, self.charges_max - self.charges_used)
 
 
+# The effects that only the afflictions behind them may change; see `Character.suffer`.
+HARM = ("drained", "weakened", "unhealing")
+
+
 class SlotPool(BaseModel):
     max: int
     used: int = 0
@@ -135,6 +140,8 @@ class Character(BaseModel):
     # Lasting effects: raging, guarded, inspired (the value is the die), aided (the hit
     # points the Aid spell lends), strength (the score a potion gives, see `magic.settle`);
     # spells and potions otherwise live on the game state.
+    # Harm that lasts leaves three numbers here, always worked out from the afflictions
+    # (`game/ailments.py`): drained (maximum hit points), weakened (Strength) and unhealing.
     effects: dict[str, str] = Field(default_factory=dict)
 
     def take_inspiration(self, rng: RandomSource | None = None) -> int:
@@ -184,7 +191,10 @@ class Character(BaseModel):
 
     def score(self, ability: str) -> int:
         """An ability score with what is worn."""
-        natural = score = self.abilities[ability]
+        natural = self.abilities[ability]
+        if ability == "str":
+            natural = max(1, natural - int(self.effects.get("weakened", 0)))
+        score = natural
         for name, amount in self.worn.raises:
             if name == ability and natural < 20:
                 score = min(20, score + amount)
@@ -243,8 +253,13 @@ class Character(BaseModel):
 
     # --- hit points -----------------------------------------------------
 
-    def heal_character(self, hp_amount: int) -> int:
+    def heal_character(
+        self, hp_amount: int, by: Literal["magic", "natural", "luck"] = "magic"
+    ) -> int:
         """Restore hit points and return how many were actually regained.
+
+        Some harm shuts out natural healing, or all of it, but never the "luck" that
+        brings someone at 0 HP round.
 
         Healing never exceeds max HP, cannot revive the dead, and wakes a
         character who was at 0 HP (clearing death saving throws).
@@ -253,6 +268,8 @@ class Character(BaseModel):
             raise RuleError("Healing amount cannot be negative")
         if self.status == "dead":
             raise RuleError(f"{self.name} is dead; ordinary healing has no effect")
+        if by != "luck" and self.unhealing in ("all", by):
+            return 0
         before = self.hp
         self.hp = min(self.max_hp, self.hp + hp_amount)
         if before == 0 and self.hp > 0:
@@ -298,15 +315,49 @@ class Character(BaseModel):
     def gain_aid(self, amount: int) -> int:
         """The Aid spell: a higher maximum, and as many hit points. Wakes the fallen."""
         self.end_aid()
-        self.max_hp += amount
+        self.shift_max_hp(amount)
         self.effects = {**self.effects, "aided": str(amount)}
         return self.heal_character(amount)
 
     def end_aid(self) -> None:
         if lent := int(self.effects.get("aided", 0)):
-            self.max_hp -= lent
-            self.hp = min(self.hp, self.max_hp)
+            self.shift_max_hp(-lent)
             self.effects = {k: v for k, v in self.effects.items() if k != "aided"}
+
+    # --- harm that lasts --------------------------------------------------
+
+    @property
+    def unhealing(self) -> str:
+        """What cannot heal this character: "all", "natural" or "" (nothing)."""
+        return self.effects.get("unhealing", "")
+
+    @property
+    def drained(self) -> int:
+        """How much harm has lowered the maximum hit points; `max_hp` has it taken off."""
+        return int(self.effects.get("drained", 0))
+
+    def _set_max_hp(self, full: int, drained: int) -> None:
+        """The maximum stays above 0, whatever is drained: at 0 the engine lets them die."""
+        lowered = max(0, min(drained, full - 1))
+        self.max_hp = full - lowered
+        self.hp = min(self.hp, self.max_hp)
+        self._set_harm("drained", str(lowered) if lowered else "")
+
+    def _set_harm(self, key: str, value: str) -> None:
+        self.effects = {k: v for k, v in {**self.effects, key: value}.items() if v}
+
+    def shift_max_hp(self, change: int) -> None:
+        self._set_max_hp(self.max_hp + self.drained + change, self.drained)
+
+    def suffer(self, drained: int, weakened: int, unhealing: str) -> None:
+        """What harm that lasts takes from this character now, all of it together."""
+        self._set_max_hp(self.max_hp + self.drained, drained)
+        self._set_harm("weakened", str(weakened) if weakened else "")
+        self._set_harm("unhealing", unhealing)
+
+    def die(self) -> None:
+        self.hp, self.death_successes, self.death_failures = 0, 0, 3
+        self.set_condition("unconscious", True)
 
     def death_save(
         self, rng: RandomSource | None = None, bonus: int = 0, advantage: Advantage = "none",
@@ -315,7 +366,7 @@ class Character(BaseModel):
             raise RuleError("Death saving throws are only made while dying")
         roll = roll_d20(0, advantage, rng)
         if roll.natural == 20:
-            self.heal_character(1)
+            self.heal_character(1, "luck")
             return f"Death save {roll.natural}: {self.name} regains 1 HP"
         if roll.natural + bonus >= 10 and roll.natural > 1:
             self.death_successes += 1
@@ -377,8 +428,7 @@ class Character(BaseModel):
         `lent_before` is `lent_hp` from before the change. Current hit points never rise,
         or taking an amulet off and on would heal.
         """
-        self.max_hp += self.lent_hp - lent_before
-        self.hp = min(self.hp, self.max_hp)
+        self.shift_max_hp(self.lent_hp - lent_before)
         self.armor_class = self.unarmored_class()
 
     def spell_dc(self, ability: str | None) -> int:
@@ -551,7 +601,7 @@ class Character(BaseModel):
             raise RuleError("No hit dice remaining")
         roll = roll_dice(f"1d{self.rules.hit_die}", rng)
         self.hit_dice_remaining -= 1
-        healed = self.heal_character(max(0, roll.total + self.modifier("con")))
+        healed = self.heal_character(max(0, roll.total + self.modifier("con")), "natural")
         return f"Hit die {roll.total}: {self.name} regains {healed} HP"
 
     def short_rest(self, hit_dice: int = 0, rng: RandomSource | None = None) -> list[str]:
@@ -567,7 +617,7 @@ class Character(BaseModel):
                 pool.used = 0
             log.append(f"{self.name}'s pact magic returns")
         for _ in range(hit_dice):
-            if self.hp == self.max_hp:
+            if self.hp == self.max_hp or self.unhealing:
                 break
             log.append(self.spend_hit_die(rng))
         if hit_dice == 0 and self.hp < self.max_hp:
@@ -580,22 +630,26 @@ class Character(BaseModel):
         if self.hp == 0:
             raise RuleError("A character needs at least 1 HP to rest")
         self.end_aid()
-        self.hp = self.max_hp
+        if not self.unhealing:
+            self.hp = self.max_hp
         self.temp_hp, self.temp_from = 0, ""
         for pool in self.spell_slots.values():
             pool.used = 0
         self.feat_cast_used = False
         self.resources_used = {}
-        self.effects = {}
+        self.effects = {k: v for k, v in self.effects.items() if k in HARM}
         self.hit_dice_remaining = self.level  # all spent hit dice return
         self.death_successes = self.death_failures = 0
+        if self.unhealing:
+            return [f"{self.name} completes a long rest: hit dice and spell slots restored, "
+                    f"but the wounds do not close ({self.hp}/{self.max_hp} HP)"]
         return [f"{self.name} completes a long rest: HP, hit dice and spell slots restored"]
 
     def _recover(self, keys: tuple[str, ...]) -> None:
         self.resources_used = {
             k: v for k, v in self.resources_used.items() if k not in keys
         }
-        self.effects = {k: v for k, v in self.effects.items() if k == "aided"}
+        self.effects = {k: v for k, v in self.effects.items() if k in ("aided", *HARM)}
 
     def change_gold(self, copper: int) -> None:
         if self.gold_cp + copper < 0:

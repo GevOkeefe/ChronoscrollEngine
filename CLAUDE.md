@@ -37,7 +37,8 @@ backend/app/
                         party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions and magic, the spells that last, and wards, which
-                        settle attacks on the party, afflictions: what hits leave behind,
+                        settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
+                        lasts (drained life, stone, wounds, diseases, curses),
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, and curses: cursed items) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,

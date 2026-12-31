@@ -150,7 +150,7 @@ class DmAction(_Body):
     tool: Literal[
         "ability_check", "party_check", "spawn_enemy", "damage_character",
         "heal_character", "damage_enemy", "heal_enemy", "grant_item", "remove_item", "change_gold",
-        "set_condition", "add_companion",
+        "set_condition", "add_companion", "cure",
     ]
     args: dict[str, str | int | bool] = Field(max_length=8)
 
@@ -166,6 +166,7 @@ class UseAbility(_Body):
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
     slot: int = Field(default=0, ge=0, le=3)
     amount: int = Field(default=0, ge=0, le=100)
+    cure: bool = False  # Lay on Hands: end a disease or poison instead of healing
 
 
 class Reactions(_Body):

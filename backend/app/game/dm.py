@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.game import companions, magic, prose, referee
+from app.game.ailments import told
 from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
@@ -377,7 +378,7 @@ class DMOutcome:
     cached_tokens: int = 0
 
 
-def _character_state(c: Character, acting: bool, armor_class: int) -> dict:
+def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
     """Full detail for the acting character; just enough about everyone else."""
     entry = {
         "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
@@ -386,7 +387,7 @@ def _character_state(c: Character, acting: bool, armor_class: int) -> dict:
         **({"gender": c.gender} if c.gender else {}),
         "languages": [LANGUAGES[key] for key in c.languages],
         "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
-        "conditions": c.conditions,
+        "conditions": c.conditions, **({"suffers": harm} if harm else {}),
     }
     if acting:
         entry |= {
@@ -412,7 +413,7 @@ def _state_json(turn: TurnContext) -> str:
     state = {
         "acting_character_id": turn.actor_id,
         "characters": [
-            _character_state(c, c.id == turn.actor_id, turn.armor_class(c))
+            _character_state(c, c.id == turn.actor_id, turn.armor_class(c), told(turn.state, c.id))
             for c in turn.state.characters.values()
         ],
         "enemies": [

@@ -73,8 +73,9 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
     def activity(character: Character) -> str:
         plan = proposal.plans.get(character.id)
         chosen = plan.activity if plan else "sleep"
-        # Someone at 0 HP is unconscious and cannot stand guard.
-        return chosen if character.hp > 0 and chosen in activities(kind) else "sleep"
+        # The unconscious cannot stand guard, and neither can a statue.
+        awake = character.hp > 0 and not turn.is_stone(character)
+        return chosen if awake and chosen in activities(kind) else "sleep"
 
     turn.record(f"The party begins a {kind} rest")
     turn.dismiss_companions("conjured")  # they do not last through a rest
@@ -115,9 +116,11 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
 
     turn.end_lasting("hour", *(["day"] if kind == "long" else []))
     turn.end_afflictions("fight", "hour", *(["day"] if kind == "long" else []))
-    for character in resting:
+    if kind == "long":
+        turn.endure_night(resting)
+    for character in participants(turn):  # a disease may have taken someone
         if character.hp == 0:
-            character.heal_character(1)
+            character.heal_character(1, "luck")
             turn.record(f"{character.name} comes round with 1 HP")
         if kind == "long":
             lines = character.long_rest()

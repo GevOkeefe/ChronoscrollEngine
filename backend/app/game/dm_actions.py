@@ -208,11 +208,18 @@ class DmActionsMixin:
         if target is None:
             return self.log[-1]
         attacks = monster.attacks[:1] if self.under(enemy.id, "one_attack") else monster.attacks
-        messages = []
+        messages = self.gaze(enemy, monster.gaze, target)
         for index, attack in enumerate(attacks):
             # A creature turns away once its target is down, and may itself fall.
             if index and target.hp == 0 or enemy.hp == 0:
                 break
+            stone = not isinstance(target, Companion) and self.is_stone(target)
+            if messages and stone:
+                break
+            if attack.instead and (
+                isinstance(target, Companion) or stone or self.suffering(target, "curse")
+            ):
+                attack = attack.instead
             using = f" ({attack.name})" if len(attacks) > 1 else ""
             messages += self.strike(enemy, attack, target, advantage, using)
         return " ".join(messages)
@@ -228,6 +235,10 @@ class DmActionsMixin:
         rolled = sum(self._roll(dice).total for dice, _ in breath.damage)
         messages = [self.record(f"{enemy.name} uses {breath.name}")]
         targets = [c for c in self.state.characters.values() if c.hp > 0]
+        if breath.rider:
+            for target in targets:
+                messages += self.sicken(enemy, breath.rider, target)
+            return " ".join(messages)
         messages += self.blast(
             [*targets, *self.state.companions], breath.ability, breath.dc, rolled,
             breath.damage[0][1], breath.half_on_save, foe=enemy,
@@ -252,7 +263,8 @@ class DmActionsMixin:
             max(0, self.healing(target, self._bounded_roll(notation)))
         )
         self._healed_by_dm.add(target.id)
-        return self.record(f"{target.name} regains {healed} HP ({target.hp}/{target.max_hp})")
+        line = self.record(f"{target.name} regains {healed} HP ({target.hp}/{target.max_hp})")
+        return line + self.close_wounds(target)
 
     def damage_enemy(self, enemy_id: str, notation: str) -> str:
         enemy = self.enemy(enemy_id)

@@ -7,6 +7,7 @@ TurnContext, so the same rules and limits apply to each. All dice come from here
 from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
+from app.game.ailments import AilmentsMixin
 from app.game.curses import CursesMixin
 from app.game.dm_actions import DmActionsMixin
 from app.game.enemy_magic import EnemyMagicMixin
@@ -20,7 +21,7 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
 from app.game.wards import WardsMixin
 from app.game.wearing import Source, WearingMixin
 from app.rules import items
-from app.rules.character import Character, RuleError
+from app.rules.character import HARM, Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice
 from app.rules.monsters import ALL_MONSTERS
@@ -30,7 +31,7 @@ from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
-    CursesMixin,
+    CursesMixin, AilmentsMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -131,11 +132,12 @@ class TurnContext(
         self.record(message)
         self.end_lasting("minutes")
         self.loosen()
+        self.turn_or_shake_off()
         self.end_afflictions("fight")
         for character in self.state.characters.values():  # rage ends with the fight
             self.stand_up(character)
             character.effects = {
-                k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength")
+                k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength", *HARM)
             }
         self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
         for companion in self.state.companions:
@@ -246,7 +248,7 @@ class TurnContext(
         ):
             raise RuleError(f"{actor.name} is {min(stuck)} and can only hold back")
         if actor.status == "ok" and self.berserk_with(actor) and intent.type in (
-            "check", "escape", "wake"
+            "check", "escape", "wake", "stanch"
         ):
             self.act_freely()
         if intent.type == "death_save":
@@ -286,6 +288,8 @@ class TurnContext(
             )
         elif intent.type == "escape":
             self.break_free()
+        elif intent.type == "stanch":
+            self.stanch(self.character(intent.target_id or actor.id))
         elif intent.type == "wake":
             self.wake_ally(_required(intent.target_id, "target"))
         elif intent.type == "use_item":
@@ -621,6 +625,7 @@ class TurnContext(
                 amount = max(0, self.healing(target, self._roll(notation)) + extra)
                 healed = target.heal_character(amount)
                 messages.append(self.record(f"{target.name} regains {healed} HP"))
+                self.close_wounds(target)
             elif spell.key == "magic_missile" and (
                 self.under(target.id, "reaction") or self.enemy_shields(target)
             ):

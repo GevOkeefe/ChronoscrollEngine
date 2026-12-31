@@ -143,7 +143,8 @@ class WearingMixin:
         )
         actor.remove_item(item.id)
         self.action_used = True
-        return self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
+        line = self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
+        return line + self.close_wounds(target)
 
     def _drink(self, item: Item, known: Potion, target: Character) -> str:
         """A potion that does more than heal. What would be wasted is refused."""

@@ -66,7 +66,8 @@ ABILITIES = {a.key: a for a in (
             "Spend 1 ki: attacks against you have disadvantage until your next turn.",
             fight_only=True),
     Ability("lay_on_hands", "Lay on Hands", "lay_on_hands", "action",
-            "Heal someone by any amount left in your pool.", target="ally",
+            "Heal someone by any amount left in your pool, or spend 5 to end a "
+            "disease or poison.", target="ally",
             needs_amount=True),
     Ability("create_slot", "Recover a spell slot", "sorcery", "bonus",
             "Spend sorcery points to recover a used slot (level 1: 2, 2: 3, 3: 5).",

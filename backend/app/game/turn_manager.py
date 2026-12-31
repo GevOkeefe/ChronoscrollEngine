@@ -311,11 +311,12 @@ class GameTurnManager(
         return await self._publish_snapshot(player.session_id)
 
     async def use_ability(
-        self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int
+        self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int,
+        cure: bool = False,
     ) -> dict:
         """Spend a class resource. The engine resolves it at once, without the DM."""
         return await self._act_at_once(
-            player, lambda turn: abilities.use(turn, ability, target_id, slot, amount)
+            player, lambda turn: abilities.use(turn, ability, target_id, slot, amount, cure)
         )
 
     async def _act_at_once(

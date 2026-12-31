@@ -1,7 +1,7 @@
 """What a creature's hit does beyond its damage, and the traits that sway a fight.
 
 Both are read from the wording of the SRD data, once, when it is loaded. Wording that is
-not fully understood (curses, diseases, wounds that bleed) gives nothing, never a guess.
+not fully understood gives nothing, never a guess.
 """
 
 import re
@@ -12,7 +12,10 @@ DAMAGE_TYPES = (
     "acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic",
     "piercing", "poison", "psychic", "radiant", "slashing", "thunder",
 )
-Lasts = Literal["fight", "hour", "day"]  # until the fight, any rest or a long rest is over
+# Until the fight, any rest or a long rest is over, or until it is cured.
+Lasts = Literal["fight", "hour", "day", "cured"]
+# Harm that a hit leaves behind (see `game/ailments.py`); "" is anything else.
+Harm = Literal["", "drain", "weaken", "stone", "wound", "disease", "curse"]
 
 _SAVE = re.compile(r"DC (\d+) (\w+) saving throw(?! against)")
 _DAMAGE = re.compile(r"(?:taking|or take) \d+ \(([^)]+)\) (\w+) damage")
@@ -20,6 +23,14 @@ _AILMENT = re.compile(r"(?:or be|and become) (poisoned|paralyzed) for (\d+) (min
 _GRAPPLE = re.compile(r"is grappled \(escape DC (\d+)\)")
 _RESTRAINED = re.compile(r"(?:target|creature) is restrained|\) and restrained")
 _SPARES = re.compile(r"other than an? ([a-z ]+?), it must")
+# The wording of harm that lasts. Its saving throws may be "against" something.
+_ANY_SAVE = re.compile(r"DC (\d+) (\w+) saving throw")
+_DRAIN = re.compile(r"(?:or|have) its hit point maximum (?:is )?reduced by an amount equal to")
+_WEAKEN = re.compile(r"Strength score is reduced by (\d*d\d+)")
+_WOUND = re.compile(r"lose \d+ \((\d+d\d+)\) hit points at the start of each of its turns")
+_STANCH = re.compile(r"DC (\d+) Wisdom \(Medicine\)")
+_CURSED_WITH = re.compile(r"cursed with ([a-z ]+)")
+_WORSENS = re.compile(r"hit point maximum (?:decreases )?by \d+ \((\d+d\d+)\)")
 
 
 @dataclass(frozen=True)
@@ -36,6 +47,13 @@ class Rider:
     escape_dc: int = 0
     lasts: Lasts = "fight"
     spares: tuple[str, ...] = ()  # races and kinds of creature it does nothing to
+    harm: Harm = ""
+    name: str = ""  # what the players see: "mummy rot"
+    dice: str = ""  # Strength lost, HP a wound costs each turn, or maximum HP lost overnight
+    unhealing: Literal["", "all", "natural"] = ""  # what cannot heal its victim
+    hinders: bool = False  # disadvantage on checks and Wisdom saves
+    at_once: bool = False  # missing the save by 5 or more petrifies without a second one
+    stanch: int = 0  # the Medicine check that closes a wound
 
 
 @dataclass(frozen=True)
@@ -49,11 +67,47 @@ class Traits:
     magic_resistance: bool = False
 
 
+def read_harm(text: str) -> Rider | None:
+    """Harm that lasts, in the words of a hit, a gaze or a breath."""
+    if weaken := _WEAKEN.search(text):
+        return Rider(harm="weaken", name="drained strength", dice=weaken[1], lasts="hour")
+    if "magically cursed for 1 hour" in text and "all ability checks" in text:
+        return Rider(harm="curse", name="intoxicating curse", hinders=True, lasts="hour")
+    save = _ANY_SAVE.search(text)
+    if save is None:
+        return None
+    ability, dc, rest = save[2][:3].lower(), int(save[1]), text[save.end():]
+    if "begins to turn to stone" in rest:
+        return Rider(ability, dc, harm="stone", name="turning to stone", lasts="day",
+                     conditions=("restrained",), at_once="fails by 5 or more" in rest)
+    if _DRAIN.search(rest):
+        return Rider(ability, dc, harm="drain", name="drained life", lasts="day")
+    if wound := _WOUND.search(rest):
+        stanch = _STANCH.search(rest)
+        return Rider(ability, dc, harm="wound", name="infernal wound", dice=wound[1],
+                     stanch=int(stanch[1]) if stanch else dc)
+    worsens = _WORSENS.search(rest)
+    dice = worsens[1] if worsens else ""
+    if cursed := _CURSED_WITH.search(rest):
+        return Rider(ability, dc, harm="curse", name=cursed[1].strip(), dice=dice, lasts="cured",
+                     unhealing="all" if "can't regain hit points" in rest else "")
+    if "disease" in rest:
+        ill = "become poisoned until the disease" in rest
+        if not ill and not dice:  # an aboleth's: more than the game can play
+            return None
+        return Rider(ability, dc, harm="disease", name="disease", dice=dice, lasts="cured",
+                     conditions=("poisoned",) if ill else (),
+                     unhealing="natural" if "except by magical means" in rest else "")
+    return None
+
+
 def read_rider(text: str) -> Rider | None:
     """The extra effect in an attack's description, if it is one the game plays."""
     _, found, hit = text.partition("Hit:")
     if not found:
         return None
+    if harm := read_harm(hit):
+        return harm
     if grapple := _GRAPPLE.search(hit):
         held = ("grappled", "restrained") if _RESTRAINED.search(hit) else ("grappled",)
         return Rider(escape_dc=int(grapple[1]), conditions=held)

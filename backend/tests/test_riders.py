@@ -50,21 +50,50 @@ def test_what_is_left_to_the_story_is_known():
             hit = texts[attack.name].partition("Hit:")[2]
             if attack.rider is None and ("saving throw" in hit or "escape DC" in hit):
                 left.add(record["index"])
-    assert left == {
-        "bearded-devil", "cockatrice", "death-dog", "giant-rat-diseased", "mummy", "otyugh",
-        "specter", "vampire-spawn", "wereboar-boar", "wererat-rat", "weretiger-tiger",
-        "werewolf-hybrid", "werewolf-wolf", "wraith",
+    assert left == {"vampire-spawn"}
+
+
+def test_the_creatures_whose_harm_lasts():
+    """Kept as a list, so that a change in the wording or the reading shows."""
+    found = {}
+    for key, monster in MONSTERS.items():
+        breath = monster.breath.rider if monster.breath else None
+        for harm in [*(a.rider for a in monster.attacks), monster.gaze, breath]:
+            if harm and harm.harm:
+                found.setdefault(harm.harm, set()).add(key)
+    lycanthropes = {
+        "wereboar-boar", "wereboar-hybrid", "wererat-hybrid", "wererat-rat", "weretiger-tiger",
+        "werewolf-hybrid", "werewolf-wolf",
     }
+    assert found == {
+        "drain": {"specter", "wight", "wraith", "clay-golem"},
+        "weaken": {"shadow"},
+        "stone": {"basilisk", "cockatrice", "medusa", "gorgon"},
+        "wound": {"bearded-devil", "horned-devil"},
+        "disease": {"death-dog", "giant-rat-diseased", "otyugh"},
+        "curse": {"mummy", "mummy-lord", "lamia"} | lycanthropes,
+    }
+
+
+def test_harm_that_lasts_is_read_whole():
+    assert rider("mummy") == Rider(
+        "con", 12, harm="curse", name="mummy rot", dice="3d6", unhealing="all", lasts="cured")
+    wound = rider("bearded-devil", "Glaive")
+    assert (wound.dc, wound.dice, wound.stanch) == (12, "1d10", 12)
+    assert MONSTERS["medusa"].gaze.at_once and not MONSTERS["basilisk"].gaze.at_once
+    assert rider("giant-rat-diseased").unhealing == "natural"
+    assert MONSTERS["lamia"].attacks[1].instead.name == "Dagger"
+    assert [a.name for a in MONSTERS["wight"].attacks] == ["Life Drain", "Longsword"]
 
 
 def test_every_effect_that_was_read_can_be_played():
     for monster in ALL_MONSTERS.values():
         for attack in monster.attacks:
             found = attack.rider
-            if found is None:
+            if found is None or found.harm in ("weaken", "curse"):
                 continue
             assert found.escape_dc or found.dc and found.ability in monster.save_modifiers
-            assert found.damage or found.conditions
+            assert found.damage or found.conditions or found.harm
             assert set(found.conditions) <= {
                 "grappled", "restrained", "prone", "poisoned", "paralyzed"}
 

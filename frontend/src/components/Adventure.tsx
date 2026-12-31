@@ -210,12 +210,19 @@ export function ActionBar(
   const conditions = character.conditions ?? [];
   // In a fight someone paralyzed can do nothing but wait for a better saving throw.
   const stuck = turnOf && !dying ? conditions.find((c) => INCAPACITATING.includes(c)) : undefined;
-  const held = conditions.some((c) => c === "grappled" || c === "restrained");
+  const afflictions = snapshot.encounter.afflictions ?? [];
+  // There is no grip to break in turning to stone.
+  const onlyStone = afflictions.some((a) => a.target_id === character.id && a.harm === "stone")
+    && !afflictions.some((a) => a.target_id === character.id && !a.harm
+      && a.conditions.includes("restrained"));
+  const held = conditions.includes("grappled") || (conditions.includes("restrained") && !onlyStone);
+  const bleeding = snapshot.characters.filter((c) => c.status !== "dead"
+    && afflictions.some((a) => a.harm === "wound" && a.target_id === c.id));
   const sleepers = snapshot.characters.filter((c) => c.id !== character.id
-    && snapshot.encounter.afflictions?.some((a) => a.spell === "sleep" && a.target_id === c.id));
+    && afflictions.some((a) => a.spell === "sleep" && a.target_id === c.id));
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
-    && !(kind === "wake" && !sleepers.length);
+    && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
   const active: Intent["type"] = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
@@ -311,6 +318,8 @@ export function ActionBar(
         };
       case "wake":
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
+      case "stanch":
+        return { type: "stanch", target_id: pick("bleeding", bleeding.map((c) => c.id)) };
       default:
         return { type: active };
     }
@@ -330,7 +339,7 @@ export function ActionBar(
       return;
     }
     const actionText = text.trim() || (active === "free" ? "" : defaultText(
-      intent, active === "wake" ? sleepers : targetOptions, effect?.label,
+      intent, active === "wake" ? sleepers : active === "stanch" ? bleeding : targetOptions, effect?.label,
     ));
     if (!actionText) return;
     const payload = JSON.stringify([actionText, intent]);
@@ -412,10 +421,12 @@ export function ActionBar(
             ))}
             {held && <option value="escape">Break free</option>}
             {sleepers.length > 0 && <option value="wake">Wake an ally</option>}
+            {bleeding.length > 0 && <option value="stanch">Stanch the wound</option>}
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
         {active === "wake" && select("sleeper", "Who to wake", sleepers.map((c) => [c.id, c.name]))}
+        {active === "stanch" && select("bleeding", "Whose wound", bleeding.map((c) => [c.id, c.name]))}
         {active === "check" && (
           <>
             {select("save", "Roll type", [["no", "Check"], ["yes", "Saving throw"]])}
@@ -514,6 +525,8 @@ function defaultText(
       return "I hold back and watch.";
     case "wake":
       return `I shake ${target} awake.`;
+    case "stanch":
+      return `I press down on the wound of ${target}.`;
     case "escape":
       return "I struggle to break free.";
     default:

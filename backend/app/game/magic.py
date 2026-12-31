@@ -227,6 +227,10 @@ class MagicMixin:
             advantage = _combine(advantage, "advantage")
         if not save and self.adept(character, SKILLS.get(name, name)):
             advantage = _combine(advantage, "advantage")
+        if (not save or name == "wis") and any(
+            a.hinders for a in self.suffering(character, "curse")
+        ):
+            advantage = _combine(advantage, "disadvantage")
         if save and self._hates(character, foe):
             advantage = _combine(advantage, "disadvantage")
         if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
@@ -347,7 +351,9 @@ class MagicMixin:
             targets = self._party_targets(spell, effect, extra, target_id)
             if spell.key == "lesser_restoration" and not self._ailment(targets[0]):
                 return None
-            if spell.key == "remove_curse" and not targets[0].cursed_by():
+            if spell.key == "remove_curse" and not (
+                targets[0].cursed_by() or self.suffering(targets[0], "curse")
+            ):
                 return None
         power = self._power(effect, extra, source.modifier)
         if effect.thorns and actor.temp_hp >= power:
@@ -373,11 +379,13 @@ class MagicMixin:
             actor.gain_temp_hp(gained)
             messages.append(self.record(f"{actor.name} has {actor.temp_hp} temporary HP"))
         elif spell.key == "lesser_restoration":
-            ailment = self._ailment(targets[0])
-            self.clear_condition(targets[0], ailment)
-            messages.append(self.record(f"{targets[0].name} is no longer {ailment}"))
+            if (ailment := self._ailment(targets[0])) == "disease":
+                messages += self.cure(targets[0], "disease", one=True)
+            else:
+                self.clear_condition(targets[0], ailment)
+                messages.append(self.record(f"{targets[0].name} is no longer {ailment}"))
         elif spell.key == "remove_curse":
-            messages += self.lift_curses(targets[0])
+            messages += [*self.lift_curses(targets[0]), *self.cure(targets[0], "curse")]
         elif not caught:
             messages.append(self.record("Nobody is affected", FAILED))
         else:
@@ -415,7 +423,7 @@ class MagicMixin:
                 target.gain_temp_hp(self._roll(effect.temp_dice).total, "enhance_ability")
                 messages.append(self.record(f"{target.name} has {target.temp_hp} temporary HP"))
             if effect.antidote:
-                self.clear_condition(target, "poisoned")
+                self.neutralize_poison(target)
             if effect.fearless:
                 target.set_condition("frightened", False)
             if effect.topples and "prone" not in MONSTERS[target.monster].condition_immunities:
@@ -540,8 +548,10 @@ class MagicMixin:
             overcome.append(enemy)
         return overcome
 
-    @staticmethod
-    def _ailment(character: Character) -> str:
+    def _ailment(self, character: Character) -> str:
+        """What Lesser Restoration would end: a disease, or else a condition."""
+        if self.suffering(character, "disease"):
+            return "disease"
         return next((c for c in CURABLE if c in character.conditions), "")
 
     def carry_marks(self, target: Enemy) -> None:

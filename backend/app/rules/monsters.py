@@ -7,11 +7,11 @@ actions, reactions and other traits are not played out by the engine; the rulebo
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.rules import srd
 from app.rules.casting import Casting, read_casting
-from app.rules.riders import DAMAGE_TYPES, Rider, Traits, read_rider, read_traits
+from app.rules.riders import DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits
 
 _ABILITY_FIELDS = {
     "str": "strength", "dex": "dexterity", "con": "constitution",
@@ -38,6 +38,7 @@ class Attack:
     melee: bool = False
     ranged: bool = False  # only that, and with a weapon
     rider: Rider | None = None
+    instead: "Attack | None" = None  # for whoever already suffers what this one brings
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class Breath:
     damage: tuple[tuple[str, str], ...]
     half_on_save: bool
     recharge: int | None  # a d6 of at least this restores it; None: once per fight
+    rider: Rider | None = None  # a gorgon's breath turns to stone and does no damage
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class Monster:
     # The armor it wears and the names of its attacks; loot picks the real objects.
     gear: tuple[str, ...] = ()
     breath: Breath | None = None
+    gaze: Rider | None = None  # it turns whom the creature attacks to stone
     traits: Traits = Traits()
     casting: Casting | None = None
     subtype: str = ""  # demon, goblinoid, ...
@@ -114,21 +117,34 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
             rider=read_rider(a.get("desc", "")),
         )
         for a in actions
-        if "attack_bonus" in a and _damage(a)
+        if "attack_bonus" in a and (_damage(a) or read_harm(a.get("desc", "")))
     }
     if not usable:
         return ()
     multi = next((a for a in actions if "multiattack_type" in a), None)
     planned: list[dict] = []
+    usual: list[dict] = []
+
+    def named(step: dict) -> Attack | None:
+        return usable.get(str(step.get("action_name", "")).lower())
+
     if multi and multi["multiattack_type"] == "actions":
         planned = multi.get("actions", [])
     elif multi:
-        first = multi["action_options"]["from"]["options"][0]
-        planned = first.get("items", [first])
+        plans = [o.get("items", [o]) for o in multi["action_options"]["from"]["options"]]
+        usual = plans[0]
+        # Rather the one with harm that lasts: a wight drains life in place of one blow.
+        planned = next((
+            plan for plan in plans
+            if any((a := named(step)) and a.rider and a.rider.harm for step in plan)
+        ), usual)
     attacks: list[Attack] = []
     for step in planned:
-        attack = usable.get(str(step.get("action_name", "")).lower())
+        attack = named(step)
         if attack:
+            if not attack.damage:  # a lamia's touch, or else her dagger
+                attack = replace(attack, instead=next(
+                    (a for s in usual if s not in planned and (a := named(s))), None))
             count = str(step.get("count", 1))
             attacks += [attack] * (int(count) if count.isdigit() else 1)
     if attacks:
@@ -158,6 +174,24 @@ def _breath(record: dict) -> Breath | None:
                     recharge=usage.get("min_value"),
                 )
     return None
+
+
+def _petrifying_breath(record: dict) -> Breath | None:
+    for action in record.get("actions", []):
+        rider = read_harm(action["desc"]) if action.get("usage") else None
+        if rider and rider.harm == "stone":
+            return Breath(
+                name=action["name"], dc=rider.dc, ability=rider.ability, damage=(),
+                half_on_save=False, recharge=action["usage"].get("min_value"), rider=rider,
+            )
+    return None
+
+
+def _gaze(record: dict) -> Rider | None:
+    return next((
+        read_harm(a["desc"]) for a in record.get("special_abilities", [])
+        if a["name"] == "Petrifying Gaze"
+    ), None)
 
 
 def _temperament(record: dict) -> str:
@@ -211,7 +245,8 @@ def _monster(record: dict) -> Monster:
         weapon_immunities=weapon_immunities,
         condition_immunities=frozenset(c["index"] for c in record["condition_immunities"]),
         about=f"{record['size'].lower()} {record['type']}, {record['alignment']}",
-        breath=_breath(record),
+        breath=_breath(record) or _petrifying_breath(record),
+        gaze=_gaze(record),
         traits=read_traits(record),
         casting=read_casting(record),
         subtype=record.get("subtype", ""),

@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ABILITIES, label, signed, spellHint, wayOut,
+  ABILITIES, harmNotes, label, signed, spellHint, wayOut,
   type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Item, type Note,
   type Rules,
 } from "../api";
@@ -87,6 +87,9 @@ export interface Play {
 }
 
 /** One class ability, with whatever must be chosen before using it. */
+/** Effects that other lines of the sheet tell: Aid's by its spell, the last three by their harm. */
+const TOLD_ELSEWHERE = ["aided", "located", "drained", "weakened", "unhealing"];
+
 function AbilityCard({ ability: a, character: c, play }: {
   ability: ClassAbility;
   character: Character;
@@ -95,6 +98,8 @@ function AbilityCard({ ability: a, character: c, play }: {
   const [target, setTarget] = useState("");
   const [slot, setSlot] = useState("1");
   const [amount, setAmount] = useState("1");
+  const [cure, setCure] = useState(false);
+  const cures = a.key === "lay_on_hands";
   const pool = (c.resources ?? []).find((r) => r.key === a.resource);
   const targets: { id: string; name: string }[] = !play ? []
     : a.target === "enemy" ? play.enemies
@@ -103,7 +108,7 @@ function AbilityCard({ ability: a, character: c, play }: {
   const empty = a.key !== "convert_slot" && !pool?.left;
   const blocked = !play || play.disabled || empty
     || (a.fight_only && play.enemies.length === 0)
-    || (Boolean(a.target) && !chosen);
+    || (Boolean(a.target) && !chosen) || (cures && cure && (pool?.left ?? 0) < 5);
 
   return (
     <li className="ability-card">
@@ -130,7 +135,14 @@ function AbilityCard({ ability: a, character: c, play }: {
               ))}
             </select>
           )}
-          {a.needs_amount && (
+          {cures && (
+            <select aria-label={`Use of ${a.name}`} value={cure ? "cure" : "heal"}
+              onChange={(e) => setCure(e.target.value === "cure")}>
+              <option value="heal">Heal</option>
+              <option value="cure">Cure a disease or poison (5)</option>
+            </select>
+          )}
+          {a.needs_amount && !(cures && cure) && (
             <input type="number" aria-label={`Amount for ${a.name}`} min={1}
               max={pool?.left ?? 1} value={amount} onChange={(e) => setAmount(e.target.value)} />
           )}
@@ -139,7 +151,8 @@ function AbilityCard({ ability: a, character: c, play }: {
               ability: a.key,
               target_id: a.target ? chosen : "",
               slot: a.needs_slot ? Number(slot) : 0,
-              amount: a.needs_amount ? Number(amount) : 0,
+              amount: a.needs_amount && !(cures && cure) ? Number(amount) : 0,
+              ...(cures && cure && { cure }),
             })}>
             Use
           </button>
@@ -198,9 +211,8 @@ export function CharacterSheet({
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0));
   const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
   const casting = c.spellcasting;
-  // What Aid lends is told by its spell, below.
   const effects = Object.entries(c.effects ?? {})
-    .filter(([key]) => key !== "aided" && key !== "located");
+    .filter(([key]) => !TOLD_ELSEWHERE.includes(key));
   const enchantments = activeSpells.filter((s) => s.targets.includes(c.id));
   const held = activeSpells.find((s) => s.caster_id === c.id && s.concentration);
   const casterOf = (s: ActiveSpell) =>
@@ -248,7 +260,9 @@ export function CharacterSheet({
           <span style={{ width: `${(100 * c.hp) / c.max_hp}%` }} />
         </div>
         <p className="hp" data-testid="hp">
-          {c.hp} / {c.max_hp} HP{c.temp_hp > 0 && ` (+${c.temp_hp} temporary)`} &middot; AC{" "}
+          {c.hp} / {c.max_hp} HP
+          {c.effects?.drained && ` (maximum lowered by ${c.effects.drained})`}
+          {c.temp_hp > 0 && ` (+${c.temp_hp} temporary)`} &middot; AC{" "}
           {c.armor_class}
         </p>
       </div>
@@ -273,10 +287,12 @@ export function CharacterSheet({
           {suffered.map((a, i) => (
             <p key={i} className="subtitle">
               {[
-                a.conditions.map(label).join(", "),
+                a.name && !a.conditions.includes("petrified")
+                  ? a.name.charAt(0).toUpperCase() + a.name.slice(1)
+                  : a.conditions.map(label).join(", "),
                 a.spell && (a.conditions.length ? `by ${spellName(a.spell)}` : spellName(a.spell)),
                 a.source && `from ${a.source}`,
-              ].filter(Boolean).join(" ")}. {wayOut(a)}.
+              ].filter(Boolean).join(" ")}. {[...harmNotes(a), wayOut(a)].join(". ")}.
             </p>
           ))}
           {c.conditions.map((key) => (

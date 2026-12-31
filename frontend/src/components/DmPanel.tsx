@@ -18,6 +18,7 @@ const ACTIONS: Record<string, { title: string; fields: Field[] }> = {
   party_check: { title: "Ask the whole party to roll", fields: ["save", "skill", "dc", "advantage"] },
   damage_character: { title: "Harm a character", fields: ["character", "dice", "reason"] },
   heal_character: { title: "Heal a character", fields: ["character", "dice"] },
+  cure: { title: "Cure lasting harm", fields: ["character"] },
   damage_enemy: { title: "Harm a monster", fields: ["enemy", "dice"] },
   grant_item: { title: "Give an item", fields: ["character", "item", "quantity", "type"] },
   remove_item: { title: "Take an item", fields: ["character", "owned", "quantity"] },
@@ -137,6 +138,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
         return { character_id, dice: written("dice", "1d6"), reason: written("reason") || "Hazard" };
       case "heal_character":
         return { character_id, dice: written("dice", "1d6") };
+      case "cure":
+        return { character_id };
       case "damage_enemy":
         return { enemy_id: pick("enemy", living.map((e) => e.id)), dice: written("dice", "1d6") };
       case "grant_item":

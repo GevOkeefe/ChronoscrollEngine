@@ -5,9 +5,12 @@ from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.resources import ABILITIES, SLOT_COST, maximum, remaining
 
+CURE_COST = 5  # points of Lay on Hands to end a disease or a poison
+
 
 def use(
-    turn: TurnContext, key: str, target_id: str = "", slot: int = 0, amount: int = 0
+    turn: TurnContext, key: str, target_id: str = "", slot: int = 0, amount: int = 0,
+    cure: bool = False,
 ) -> bool:
     """Use the acting character's ability. Returns True if it takes their action."""
     actor, ability = turn.actor, ABILITIES.get(key)
@@ -25,7 +28,7 @@ def use(
         raise RuleError("You have already used your bonus action this turn")
 
     if key == "lay_on_hands":
-        cost = amount
+        cost = CURE_COST if cure else amount
     elif key == "create_slot":
         cost = SLOT_COST.get(slot, 0)
     elif key == "convert_slot":
@@ -60,7 +63,7 @@ def use(
         turn.record(f"{actor.name} takes a beast's shape and its resilience")
     elif key == "second_wind":
         healed = actor.heal_character(
-            turn.healing(actor, turn.roll("1d10")) + actor.level
+            turn.healing(actor, turn.roll("1d10")) + actor.level, "natural"
         )
         turn.record(f"{actor.name} catches a second wind and regains {healed} HP")
     elif key == "action_surge":
@@ -75,8 +78,13 @@ def use(
     elif key == "lay_on_hands":
         if ally.status == "dead":
             raise RuleError(f"{ally.name} is beyond this")
-        healed = ally.heal_character(cost)
-        turn.record(f"{actor.name} lays hands on {ally.name}, who regains {healed} HP")
+        if cure:
+            turn.record(f"{actor.name} lays hands on {ally.name}")
+            turn.lay_hands(ally)
+        else:
+            healed = ally.heal_character(cost)
+            turn.record(f"{actor.name} lays hands on {ally.name}, who regains {healed} HP")
+            turn.close_wounds(ally)
     elif key == "create_slot":
         pool = actor.spell_slots.get(str(slot))
         if pool is None or pool.used < 1:

@@ -464,6 +464,13 @@ does not understand gives nothing) and applied by `game/afflictions.py`. `charac
 stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
 caused some of them and what ends them: a repeated save, an escape DC, the fight or a rest.
 
+Harm that lasts (drained life or Strength, stone, wounds, diseases, curses) is an affliction with its `harm` set, read by
+`riders.read_harm` and applied by `game/ailments.py`. The afflictions are the only record of what was taken: `weigh` adds
+them up after every change and writes three keys into `Character.effects` (`drained`, `weakened`, `unhealing`), and
+`max_hp` always has `drained` taken off. So ending one harm gives back exactly its share, whatever Aid, an item or a new level
+did meanwhile, and a character taken to another game is whole again. `Character.heal_character` is the one place that
+blocks healing. `rest.resolve_night` asks for the saves after a long rest.
+
 Creatures cast their own spells. `rules/casting.py` reads the SRD spellcasting block once and keeps
 the spells the engine can resolve. `game/enemy_magic.py` chooses one, spends the slot (kept on the
 `Enemy` in the session's JSON), lets the party answer with Counterspell

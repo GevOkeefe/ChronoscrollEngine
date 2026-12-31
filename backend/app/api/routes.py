@@ -299,7 +299,7 @@ async def new_join_code(session_id: UUID, player: Player, manager: Manager) -> d
 @router.post("/character/abilities")
 async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager) -> dict:
     return await manager.use_ability(
-        player, body.ability, body.target_id, body.slot, body.amount
+        player, body.ability, body.target_id, body.slot, body.amount, body.cure
     )
 
 

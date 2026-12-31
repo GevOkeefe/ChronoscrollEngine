@@ -24,6 +24,13 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
      r"The swing misses \1"),
     (r"^(The swing cleaves into [^:]+): [^.]*? vs AC \d+", r"\1"),
     (r"^(?:\d*d\d+ )?[^.]*? vs AC \d+, (hits|misses)", r"The spell \1"),
+    # Harm that lasts, without its numbers.
+    (r"'s maximum HP falls by \d+$", " feels life itself drain away"),
+    (r"'s Strength falls by \d+$", " feels strength drain away"),
+    (r"^The (.+) lowers (.+)'s maximum HP by \d+$", r"The \1 eats deeper into \2"),
+    (r" medicine check to stanch the wound vs DC \d+: .*?, success", " binds the wound"),
+    (r" medicine check to stanch the wound vs DC \d+: .*?, failure", " cannot stop the blood"),
+    (r"^Infernal wound: ", "The wound bleeds: "),
     # Saving throws and checks.
     (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
     (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),

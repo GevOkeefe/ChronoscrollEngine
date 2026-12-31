@@ -5,6 +5,7 @@ says who caused some of them and what ends them. A condition without one came fr
 story and stays until the story ends it.
 """
 
+from app.game.ailments import more_dice, weigh
 from app.game.state import (
     GROUP_DC, HINDERS_CHECKS, FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy,
     GameState, _combine,
@@ -35,6 +36,7 @@ def release(state: GameState, affliction: Affliction) -> None:
     for condition in affliction.conditions:
         if condition not in others:
             target.set_condition(condition, False)
+    weigh(state)
 
 
 def release_lifted(state: GameState) -> None:
@@ -71,7 +73,7 @@ class AfflictionsMixin:
     # --- how they begin ---------------------------------------------------
 
     def apply_rider(
-        self, enemy: Enemy, rider: Rider | None, target: Character | Companion
+        self, enemy: Enemy, rider: Rider | None, target: Character | Companion, damage: int = 0
     ) -> list[str]:
         """The extra effect of a hit that left its target standing."""
         if rider is None or target.hp <= 0 or enemy.hp <= 0:
@@ -80,6 +82,8 @@ class AfflictionsMixin:
             return self._rider_on_companion(rider, target)
         if {target.race, "humanoid"} & set(rider.spares):
             return []
+        if rider.harm:
+            return self.sicken(enemy, rider, target, damage)
         if rider.escape_dc:
             return self._afflict(enemy, rider, target)
         # Nothing to win or lose: it is on the ground, or ill, already.
@@ -89,7 +93,7 @@ class AfflictionsMixin:
             rider.damage and rider.damage[1] == "poison"
         )
         hardy = poison and self.hardy(target)
-        if poison and target.worn.unpoisoned:
+        if poison and (target.worn.unpoisoned or self.is_stone(target)):
             return [self.record(f"The poison does nothing to {target.name}", PASSED)]
         roll = self.check(
             target, rider.ability, "advantage" if hardy else "none", save=True, foe=enemy,
@@ -170,7 +174,9 @@ class AfflictionsMixin:
             target.set_condition("poisoned", True)
             self._keep(Affliction(
                 target_id=target.id, source="Potion of Poison", conditions=["poisoned"],
-                ability="con", dc=POISON_DC, lasts="hour",
+                ability="con", dc=POISON_DC, lasts="hour", harm="poison", name="poison",
+                # It goes on turn by turn, but there are no turns outside a fight.
+                dice=POISON_DICE if self.living_enemies() else "",
             ))
             lines.append(self.record(f"{target.name} is poisoned", FAILED))
         return lines
@@ -178,6 +184,7 @@ class AfflictionsMixin:
     def _keep(self, affliction: Affliction) -> None:
         encounter = self.state.encounter
         encounter.afflictions = [*encounter.afflictions, affliction]
+        weigh(self.state)
 
     def disable(self, target: Character, condition: str) -> None:
         """The AI took away a character's turns: they get a saving throw to win them back,
@@ -228,7 +235,7 @@ class AfflictionsMixin:
         """Whom it is holding: it keeps attacking them."""
         return next((
             a.target_id for a in self.state.encounter.afflictions
-            if a.source_id == enemy.id and a.escape_dc and not a.spell
+            if a.source_id == enemy.id and a.escape_dc and not a.spell and a.target_id in self.prey()
         ), None)
 
     def break_free(self) -> str:
@@ -236,11 +243,13 @@ class AfflictionsMixin:
         actor = self.actor
         if not HOLDS & set(actor.conditions):
             raise RuleError(f"Nothing is holding {actor.name}")
-        self._use_action()
         grips = [
             a for a in self.state.encounter.afflictions
-            if a.target_id == actor.id and HOLDS & set(a.conditions)
+            if a.target_id == actor.id and HOLDS & set(a.conditions) and not a.harm
         ]
+        if not grips and self.suffering(actor, "stone"):
+            raise RuleError(f"{actor.name} is turning to stone; there is no grip to break")
+        self._use_action()
         grip = max(grips, key=lambda a: a.escape_dc, default=None)
         dc = grip.escape_dc if grip and grip.escape_dc else GROUP_DC
         skill = "str"  # which is what tears the plants of Entangle
@@ -282,6 +291,9 @@ class AfflictionsMixin:
                 or character.status == "dead"
             ):
                 continue
+            if affliction.harm == "stone":
+                self.resist_stone(character, affliction)
+                continue
             hardy = "poisoned" in affliction.conditions and self.hardy(character)
             source = next((
                 e for e in self.state.encounter.enemies if e.id == affliction.source_id
@@ -296,6 +308,11 @@ class AfflictionsMixin:
                 f"{roll.breakdown}, {'success' if saved else 'failure'}",
                 PASSED if saved else FAILED,
             )
+            if saved and affliction.harm == "poison" and affliction.dice:
+                affliction.dice = more_dice(affliction.dice, -1)
+                if affliction.dice:
+                    self.record(f"The poison in {character.name} weakens", PASSED)
+                    continue
             if saved:
                 self._free(affliction)
                 over = " or ".join(affliction.conditions)

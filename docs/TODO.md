@@ -198,9 +198,13 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       veteran against one of level 5 (88%) or two of level 3 (83%), an ogre or priest against one of level 3 (85%).
 - [ ] *(later)* Spells above level 3 for creatures (Ice Storm, Cone of Cold, Greater Invisibility), and
       creatures that counter the party's spells.
-- [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
-      curses; they need state that outlasts a fight. Charge and Pounce need positions.
-      Decided: being turned to stone ends on a long rest.
+- [x] **Harm that lasts** (`game/ailments.py`): lowered maximum HP and Strength, stone, bleeding wounds, diseases,
+      mummy rot and other curses, with their cures and a **Stanch the wound** action. Stone ends on a long rest;
+      diseases and rot by a cure, or a save after each long rest (both the user's choice).
+- [ ] *(watch)* Stone in the simulation: a medusa petrifies someone in 85% of fights with four level 5 characters, a gorgon in
+      76%, six cockatrices in 71% (four of level 3). The fights themselves are seldom lost (0-3%).
+- [ ] *(later)* Vampire spawn and succubus (they need a held or charmed victim), a night hag's dreams, a mummy's glare,
+      lycanthropes changing shape, risen shadows and zombies. Charge and Pounce need positions.
 
 ## Step 12: Wearing things, and magic items that work
 
@@ -217,7 +221,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Copying a scroll into a spellbook** (wizards; gold and an Arcana check).
 - [x] **Cursed items** (`game/curses.py`): Berserker Axe, Demon Armor, Armor of Vulnerability, Shield of Missile
       Attraction. Hidden until they strike; Remove Curse frees the wearer.
-- [ ] *(later)* The damage of a Potion of Poison on later turns.
+- [x] The damage of a Potion of Poison on later turns (in a fight).
 - [ ] *(later)* Flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
 
 ## Code health (do alongside any step that touches the file)

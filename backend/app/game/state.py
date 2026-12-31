@@ -85,11 +85,19 @@ class Affliction(BaseModel):
     source_id: str = ""  # the creature, if one caused it
     source: str = ""  # its name
     spell: str = ""  # the spell it cast, with which this ends
-    conditions: list[str]
+    conditions: list[str] = Field(default_factory=list)
     ability: str = ""  # a new saving throw at the end of each turn
     dc: int = 0
     escape_dc: int = 0  # to break free of a grip
-    lasts: Literal["fight", "hour", "day"] = "fight"
+    lasts: Literal["fight", "hour", "day", "cured"] = "fight"
+    # Harm that lasts, see `game/ailments.py`.
+    harm: Literal["", "drain", "weaken", "stone", "wound", "disease", "curse", "poison"] = ""
+    name: str = ""
+    dice: str = ""  # hit points lost each turn, or maximum hit points each long rest
+    drained: int = 0  # maximum hit points it has taken
+    weakened: int = 0  # Strength it has taken
+    unhealing: Literal["", "all", "natural"] = ""  # what cannot heal its victim
+    hinders: bool = False  # disadvantage on checks and Wisdom saves
 
 
 class Encounter(BaseModel):
@@ -224,7 +232,7 @@ class Intent(BaseModel):
 
     type: Literal[
         "free", "check", "attack", "cast", "use_item", "death_save", "pass",
-        "escape", "wake",
+        "escape", "wake", "stanch",
     ] = "free"
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False

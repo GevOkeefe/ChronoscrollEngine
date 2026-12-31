@@ -53,6 +53,7 @@ def _newcomers(turn: TurnContext, surprised: set[str]) -> list[Combatant]:
 def sync(turn: TurnContext, surprised: set[str] | None = None) -> None:
     """Start, extend or end the turn order to match who is in the fight."""
     encounter = turn.state.encounter
+    turn.leave_statues()
     if not turn.living_enemies():
         encounter.order, encounter.current, encounter.round = [], 0, 0
         return
@@ -83,6 +84,7 @@ def end_turn(turn: TurnContext) -> None:
             companions.take_turn(turn, owner)
         if turn.living_enemies():  # their companions may have finished the fight
             _advance(turn)
+        turn.leave_statues()
     else:
         sync(turn)
 
@@ -105,8 +107,7 @@ def resume(turn: TurnContext) -> None:
     active = encounter.active_id
     if encounter.manual or not active or active in turn.state.characters:
         return
-    targets = [c.id for c in turn.state.characters.values() if c.hp > 0]
-    targets += [c.id for c in turn.state.companions]
+    targets = turn.prey()
     if targets and any(e.id == active for e in turn.living_enemies()):
         turn.enemy_turn(active, targets[turn.die(len(targets)) - 1])
     if turn.living_enemies():
@@ -122,7 +123,12 @@ def _can_act(state: GameState, combatant_id: str) -> bool:
         return encounter.manual and bool(targets) and any(
             e.id == combatant_id and e.hp > 0 for e in encounter.enemies
         )
-    return character.status in TAKES_TURNS
+    return _takes_turns(character)
+
+
+def _takes_turns(character: Character) -> bool:
+    """A statue has no saving throw to make and nothing to decide: its turn passes."""
+    return character.status in TAKES_TURNS and "petrified" not in character.conditions
 
 
 def repair(state: GameState) -> None:
@@ -163,7 +169,7 @@ def _advance(turn: TurnContext) -> None:
         if entry.side == "party":
             character = turn.state.characters.get(entry.id)
             turn.count_round(entry.id)
-            if character and character.status in TAKES_TURNS:
+            if character and _takes_turns(character):
                 encounter.bonus_used, encounter.extra_actions = False, 0
                 encounter.bonus_spell = False
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
@@ -181,8 +187,7 @@ def _advance(turn: TurnContext) -> None:
                     return  # they finished the fight
             continue
         enemy = next((e for e in turn.living_enemies() if e.id == entry.id), None)
-        targets = [c for c in turn.state.characters.values() if c.hp > 0]
-        targets += turn.state.companions
+        targets = turn.prey()
         if enemy:
             turn.count_round(enemy.id)
             turn.start_enemy_turn(enemy)
@@ -190,7 +195,7 @@ def _advance(turn: TurnContext) -> None:
             if encounter.manual:  # the human DM decides what it does
                 turn.record(f"It is {enemy.name}'s turn")
                 return
-            turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1].id)
+            turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1])
             turn.end_enemy_turn(enemy.id)
             if not turn.living_enemies():
                 return  # it fell by attacking
