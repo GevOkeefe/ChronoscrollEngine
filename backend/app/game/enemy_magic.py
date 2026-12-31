@@ -8,7 +8,7 @@ gives a character are an `Affliction` that names the spell; the two end together
 
 import re
 
-from app.game.magic import concentration_of, effect_of, tidy
+from app.game.magic import concentration_of, effect_of, name_of, tidy
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, ActiveSpell, Affliction, Companion, Enemy,
 )
@@ -430,7 +430,7 @@ class EnemyMagicMixin:
             return ""
         dc = max(10, damage // 2)
         saved, total, note = self.enemy_save(enemy, "con", dc, magical=False)
-        name = SPELLS[active.spell].name
+        name = name_of(active)
         if saved:
             return f". {enemy.name} keeps up {name} ({total} vs DC {dc}){note}"
         self.state.spells = [s for s in self.state.spells if s is not active]
@@ -443,7 +443,7 @@ class EnemyMagicMixin:
         before = [s for s in self.state.spells if s.caster_id in foes]
         tidy(self.state)
         ended = [
-            SPELLS[s.spell].name for s in before if not any(s is k for k in self.state.spells)
+            name_of(s) for s in before if not any(s is k for k in self.state.spells)
         ]
         return f". {' and '.join(ended)} ends" if ended else ""
 

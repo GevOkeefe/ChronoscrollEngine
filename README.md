@@ -208,6 +208,40 @@ Each magic item says in one line what it does here. The numbers come from the it
   the effect.
 - **The AI cannot give away strong magic early:** common and uncommon items from level 1, rare from 3, very rare
   from 5, legendary never. Loot keeps its [own chances](#what-can-turn-up). A human DM has no limit.
+
+### Potions
+
+Drinking a potion, or giving it to someone, takes the action (**Use an item**). None needs concentration.
+
+| Potion | What it does here |
+|---|---|
+| Healing, Greater, Superior, Supreme | 2d4+2, 4d4+4, 8d4+8 or 10d4+20 HP |
+| Giant Strength (hill to storm) | Strength 21 to 29; refused if yours is as high |
+| Heroism | 10 temporary HP, and +1d4 to attacks and saves |
+| Speed | Haste, for one fight |
+| Invisibility | Until you attack or cast, or rest |
+| Resistance (ten kinds) | Half damage of that kind |
+| Growth | +1d4 weapon damage, advantage on Strength checks and saves |
+| Oil of Sharpness | +3 to hit and damage, with every weapon you use; not during a fight |
+| Poison | 3d6 damage, and poisoned until a DC 13 CON save. The damage does not repeat. You can only drink it yourself |
+
+What lasts an hour ends with any rest. A potion does not add to the same spell, so Heroism and Bless count once.
+All other potions (Flying, Climbing, Gaseous Form and so on) are used up, and the story tells their effect.
+
+### Spell scrolls
+
+A scroll such as "Spell Scroll (Fireball)" casts its spell without a slot and is then gone.
+
+- The spell must be on **your class's list**; the Bag says so if it is not.
+- A spell of a **higher level than your slots** needs a check with your spellcasting ability against DC 10 + the
+  spell's level. On a failure the scroll is used up for nothing.
+- The save DC is 13 and the attack bonus +5, or 15 and +7 for a level 3 spell. In a fight a bonus-action spell
+  takes only the bonus action.
+- Scrolls of reactions and of companions cannot be read, scrolls above level 3 are left to the story, and copying a
+  scroll into a spellbook is not offered.
+
+### What is left out
+
 - **Left to the story:** flying, teleporting, summoning, wishes, curses, changing shape, spells above level 3,
   the Bags of Tricks and the Deck of Many Things, and side effects such as a Giant Slayer knocking giants down.
 
@@ -439,12 +473,15 @@ and licence).
 
 - **Monsters:** the DM can bring in any of 329 creatures, up to challenge rating 2 or the
   highest character level plus 1, whichever is more. The limit is this game's own.
-- **Size of a fight:** one creature within that limit may always come. For a group, the AI may
+- **Size of a fight:** for a group, the AI may
   spend 100, 200, 300, 400 or 550 XP per character of level 1 to 5, and numbers count as in the
   [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/building-combat-encounters):
   two creatures count one and a half times, three to six double, seven or more two and a half
   times. A party of one or two is treated more gently, one of six less so. The XP amounts were
   chosen by simulation, so that four characters seldom lose. A human DM has no limit.
+- **One creature alone** may be worth one and a half times that sum: 150 XP for a single level 1
+  character (an orc, not an ogre), 3300 XP for four of level 5. Some of these are meant to be hard:
+  a mage still beats four level 5 characters in about half the simulated fights.
 - **How they fight:** their Armor Class, hit points, saves, XP and attacks are used,
   including Multiattack (at most four attacks). A damaging breath weapon is used first;
   every conscious character saves against it, since positions are not tracked, and it
@@ -458,7 +495,7 @@ and licence).
 - **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
   roll or saving throw are resolved by the engine, and so are the
   [spells that last](#spells-that-last); the rest are story effects.
-- **Items:** equipment granted or found has its real statistics. Healing potions and many
+- **Items:** equipment granted or found has its real statistics. Most potions, spell scrolls and many
   [magic items](#wearing-things-and-magic-items) work; the rest play out in the story.
 - **Descriptions:** open "About" under an item, spell or condition; hover over a skill,
   ability score or your languages.

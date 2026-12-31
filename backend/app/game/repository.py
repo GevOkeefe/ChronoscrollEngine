@@ -183,6 +183,8 @@ def _carried(character: Character, item: Item) -> dict:
         "place": item.place,
         "attunes": known.attunes,
         "cannot_wear": character.wear_blocker(item) if item.place and not item.worn else "",
+        "scroll": known.scroll,
+        "cannot_read": character.scroll_blocker(item) if known.scroll else "",
         "charges": {
             "max": item.charges_max, "left": item.charges_left,
             "casts": [

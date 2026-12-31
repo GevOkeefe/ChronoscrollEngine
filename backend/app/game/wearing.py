@@ -1,4 +1,4 @@
-"""Putting things on and off, spending the charges of magic items, and what magic weapons
+"""Putting things on and off, potions, scrolls, the charges of magic items, and what magic weapons
 add to a hit. What each item does is data in `rules/gear.py`.
 """
 
@@ -6,12 +6,13 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.game.magic import tidy
-from app.game.state import FAILED, PASSED, Enemy
+from app.game.magic import name_of, settle, tidy
+from app.game.state import FAILED, PASSED, ActiveSpell, Enemy
 from app.rules import items
 from app.rules.character import Character, Item, RuleError
 from app.rules.data import MONSTERS
-from app.rules.gear import NOTHING, Cast, Power
+from app.rules.gear import NOTHING, Cast, Power, scroll_power
+from app.rules.potions import Potion, potion
 from app.rules.spells import SPELLS
 
 SLOT_RETURNED = 3  # the highest slot a Pearl of Power gives back
@@ -35,6 +36,10 @@ class Source:
     to_hit: int
     pay: Callable[[], None]
     own: bool = True
+
+
+class _Fizzled(Exception):
+    """A scroll was too hard to read. Raised before the spell has done anything."""
 
 
 class WearingMixin:
@@ -64,10 +69,10 @@ class WearingMixin:
             item = actor.take_off(item.id)
             verb = "puts away" if item.place in ("shield", "held") else "takes off"
             self.record(f"{actor.name} {verb} {item.name}")
-        before = {s.spell for s in self.state.spells}
+        before = {s.spell: name_of(s) for s in self.state.spells}
         tidy(self.state)  # Mage Armor ends under real armor
-        for key in before - {s.spell for s in self.state.spells}:
-            self.record(f"{SPELLS[key].name} ends")
+        for key in before.keys() - {s.spell for s in self.state.spells}:
+            self.record(f"{before[key]} ends")
         self.action_used = self.action_used or fighting
         return fighting
 
@@ -95,8 +100,9 @@ class WearingMixin:
 
     def use_item(
         self, item_ref: str, target_id: str | None, spell_key: str | None = None,
-        charges: int = 0,
+        charges: int = 0, quick: bool = False,
     ) -> str:
+        """Drink, read or use something. `quick`: a scroll read as a bonus action."""
         self._use_action()
         actor = self.actor
         item = actor.find_item(item_ref)
@@ -104,8 +110,12 @@ class WearingMixin:
             item = next((
                 i for i in actor.items if i.name == item.name and i.charges_left
             ), item)
+        if item.gear.scroll:
+            return self._read_scroll(item, target_id, quick)
         if item.item_type != "potion":
             return self._use_charges(item, target_id, spell_key, charges)
+        if known := potion(item.name):
+            return self._drink(item, known, self.character(target_id) if target_id else actor)
         healing = item.properties.get("healing")
         if not healing:
             # No tracked effect: the potion is used up and the story says what it does.
@@ -119,6 +129,73 @@ class WearingMixin:
         actor.remove_item(item.id)
         self.action_used = True
         return self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
+
+    def _drink(self, item: Item, known: Potion, target: Character) -> str:
+        """A potion that does more than heal. What would be wasted is refused."""
+        actor, effect = self.actor, known.effect
+        if target.status == "dead":
+            raise RuleError(f"{target.name} is beyond the help of a potion")
+        if known.poison and target is not actor:
+            raise RuleError(f"{actor.name} will not poison a companion")
+        if known.slow and self.living_enemies():
+            raise RuleError(f"{item.name} takes a minute to apply: there is no time in a fight")
+        if effect and effect.strength and effect.strength <= target.score("str"):
+            raise RuleError(f"{target.name} is already as strong as {item.name} would make them")
+        actor.remove_item(item.id)
+        self.action_used = True
+        if known.poison:
+            lines = [self.record(f"{actor.name} drinks {item.name}"), *self.swallow_poison(target)]
+            return ". ".join(lines)
+        # It is the drinker's own, whoever held the bottle: it ends on their turns.
+        self.replace_effect(known.key, [target.id])
+        self.state.spells = [*self.state.spells, ActiveSpell(
+            spell=known.key, potion=item.name, caster_id=target.id, targets=[target.id],
+            rounds=effect.rounds,
+        )]
+        if known.temp_hp:
+            target.gain_temp_hp(known.temp_hp, known.key)
+        settle(self.state)
+        return self.record(f"{actor.name} uses {item.name}: {target.name} is {effect.tag}")
+
+    def _read_scroll(self, item: Item, target_id: str | None, quick: bool) -> str:
+        """Cast the spell on a scroll: no slot, and the scroll is gone."""
+        actor, encounter = self.actor, self.state.encounter
+        if reason := actor.scroll_blocker(item):
+            raise RuleError(reason)
+        spell = SPELLS[item.gear.scroll]
+        if quick and encounter.bonus_used:
+            raise RuleError("You have already used your bonus action this turn")
+        if encounter.bonus_spell and spell.level:
+            raise RuleError("After a bonus-action spell only a cantrip can be cast this turn")
+        ability = actor.rules.caster_ability
+        highest = max((int(k) for k, pool in actor.spell_slots.items() if pool.max), default=0)
+
+        def pay() -> None:
+            actor.remove_item(item.id)
+            if quick:
+                encounter.bonus_used = encounter.bonus_spell = True
+            if spell.level > highest:
+                needed = 10 + spell.level
+                roll = self.check(actor, ability)
+                read = roll.total >= needed
+                self.record(
+                    f"{actor.name} {ability} check to read the scroll vs DC {needed}: "
+                    f"{roll.breakdown}, {'success' if read else 'failure'}",
+                    PASSED if read else FAILED,
+                )
+                if not read:
+                    raise _Fizzled
+            self._show_hand(spell)
+
+        dc, to_hit = scroll_power(spell.level)
+        try:
+            return self._work(spell, Source(
+                level=spell.level, text=f" ({item.name})", modifier=actor.modifier(ability),
+                dc=dc, to_hit=to_hit, pay=pay, own=False,
+            ), target_id)
+        except _Fizzled:
+            self.action_used = True
+            return self.record(f"The writing fades from {item.name}, and nothing happens", FAILED)
 
     def _ready(self, item: Item, charges: int = 1) -> None:
         """Refuse an item that is not worn, or has too few charges."""

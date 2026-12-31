@@ -12,6 +12,8 @@ from app.rules import srd
 from app.rules.spell_effects import EFFECTS
 from app.rules.srd import key_for
 
+# These bring a creature into play, so they are cast from the Companions panel.
+SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
 _CLASS_CODES = {
     "B": "bard", "C": "cleric", "D": "druid", "P": "paladin", "R": "ranger",
     "S": "sorcerer", "K": "warlock", "W": "wizard",

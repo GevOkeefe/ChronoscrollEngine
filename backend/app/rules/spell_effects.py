@@ -36,6 +36,8 @@ class SpellEffect:
     save_only: str = ""  # the bonus counts for this ability alone
     aims: bool = False  # advantage on one attack, which ends the spell
     extra_strikes: int = 0
+    mighty: bool = False  # advantage on Strength checks
+    strength: int = 0  # the score, unless the natural one is higher
     # Extra damage: on the target's weapon hits, or for a mark on the caster's hits.
     extra_damage: str = ""
     damage_type: str = ""  # "" is the weapon's own
@@ -53,6 +55,7 @@ class SpellEffect:
     turns_away: bool = False  # attackers must save or choose another target
     thorns: bool = False  # cold damage to melee attackers while its temporary HP last
     halves: bool = False  # resistance to all damage
+    resists: str = ""  # half damage of this kind
     shares_damage: bool = False  # the caster takes the same damage
     # Health.
     turn_temp_hp: bool = False  # as each of the target's turns begins

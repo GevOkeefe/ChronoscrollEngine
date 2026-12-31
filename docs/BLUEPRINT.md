@@ -479,6 +479,11 @@ casts through the same code as a spell slot, which differ only in their `Source`
 bonus, payment). Maximum hit points lent by an item (`Character.lent_hp`) are always worked out from the
 natural scores, so they cannot drift.
 
+A potion's effect (`rules/potions.py`) is an active spell with its `potion` name set and the drinker as its
+caster; it needs no concentration, and one that borrows a spell's effect replaces that spell. A scroll is an item
+whose name holds a spell; its `Source` carries the fixed DC, and its payment is the scroll and, for a hard one, the
+check to read it.
+
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session

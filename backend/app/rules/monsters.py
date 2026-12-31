@@ -243,6 +243,8 @@ def max_challenge(party_level: int) -> int:
     return max(2, party_level + 1)
 
 
-def examples(party_level: int) -> list[str]:
+def examples(party_level: int, most_xp: float = float("inf")) -> list[str]:
+    """Well-known creatures within the challenge limit, and worth no more than this."""
     limit = max_challenge(party_level)
-    return [k for k in _WELL_KNOWN if k in MONSTERS and MONSTERS[k].challenge <= limit]
+    return [k for k in _WELL_KNOWN if k in MONSTERS and MONSTERS[k].challenge <= limit
+            and MONSTERS[k].xp <= most_xp]

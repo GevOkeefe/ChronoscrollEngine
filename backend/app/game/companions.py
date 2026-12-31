@@ -9,11 +9,11 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from app.game.engine import (
-    INCAPACITATING, SUMMONING_SPELLS, Command, Companion, GameState, TurnContext,
+    INCAPACITATING, Command, Companion, GameState, TurnContext,
 )
 from app.rules.character import Character, RuleError
 from app.rules.monsters import ALL_MONSTERS, MONSTERS, find_monster
-from app.rules.spells import SPELLS
+from app.rules.spells import SPELLS, SUMMONING_SPELLS
 
 MAX_ALLIES = 2  # story companions per character
 MAX_UNDEAD = 4

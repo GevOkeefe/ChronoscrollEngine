@@ -34,8 +34,8 @@ ENEMY_XP_PER_LEVEL = {1: 100, 2: 200, 3: 300, 4: 400, 5: 550}
 # A row is (at least so many, factor). A party of one or two uses the row above its own, a
 # party of six the row below.
 CROWD_FACTORS = ((15, 4.0), (11, 3.0), (7, 2.5), (3, 2.0), (2, 1.5), (1, 1.0), (0, 0.5))
-# These bring a creature into play, so they are cast from the Companions panel.
-SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
+# One creature alone may be worth this many times what the party can face as a group.
+LONE_FACTOR = 1.5
 GROUP_DC = 12  # for a group check a player declares; the DM sets its own
 CLAIM_MEMORY = 4  # counts down as each action starts: covers the next three
 ONLY_FROM_SEARCH = "Loot is found only with Search for loot"
@@ -194,7 +194,8 @@ class Companion(BaseModel):
 
 
 class ActiveSpell(BaseModel):
-    """A spell that lasts. What it does is in `rules/spell_effects.py`."""
+    """A spell or potion that lasts. What it does is in `rules/spell_effects.py` and
+    `rules/potions.py`."""
 
     spell: str
     caster_id: str
@@ -202,6 +203,7 @@ class ActiveSpell(BaseModel):
     dc: int = 0  # for repeated saving throws
     rounds: int = 10  # left in a fight, for spells of minutes
     actions: int = 3  # its caster's actions left outside one
+    potion: str = ""  # its name, if it was drunk; `spell` is then the effect it stands for
     power: int = 0  # temporary hit points it lends, or images left (see `MagicMixin._power`)
 
 

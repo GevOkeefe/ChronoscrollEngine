@@ -305,7 +305,9 @@ async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager
 
 @router.post("/character/spells/quick")
 async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager) -> dict:
-    return await manager.cast_quickly(player, body.spell, body.slot_level, body.target_id)
+    return await manager.cast_quickly(
+        player, body.spell, body.slot_level, body.target_id, body.item
+    )
 
 
 @router.patch("/character/reactions")

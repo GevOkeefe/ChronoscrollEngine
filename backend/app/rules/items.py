@@ -10,6 +10,7 @@ from functools import cache
 
 from app.rules import srd
 from app.rules.equipment import SHOP, ShopItem
+from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 from app.rules.srd import key_for
 
 MAX_DESCRIPTION = 1800
@@ -39,6 +40,10 @@ _SLASHING = ("greatsword", "longsword", "scimitar")
 _KIND = re.compile(r"^(weapon|armor) \((.+?)\)")
 _PLUS = re.compile(r"^(?:\+([1-3]) (.+?)|(.+?),? \+([1-3]))$")
 _FAMILY = re.compile(r"^(.+) \((.+)\)$")
+_SCROLL = re.compile(r"^(?:spell )?scroll (?:of |\()(.+?)\)?$")
+# The scrolls of each spell level the engine knows, as the data names them.
+SCROLLS = ("spell scroll (cantrip)", "spell scroll (1st)", "spell scroll (2nd)",
+           "spell scroll (3rd)")
 _RESISTANT = re.compile(r"^armor of \w+ resistance$")
 
 
@@ -208,6 +213,28 @@ def bases(magic_name: str) -> tuple[ShopItem, ...]:
     return (one,) if one else ()
 
 
+_BY_NAME = {s.name.lower(): s for s in SPELLS.values() if s.classes}
+
+
+def scroll_spell(name: str) -> Spell | None:
+    """The spell on a scroll: "Spell Scroll (Fireball)" or "Scroll of Fireball"."""
+    found = _SCROLL.match(" ".join(name.lower().split()))
+    return _BY_NAME.get(found[1]) if found else None
+
+
+@cache
+def scroll_pool(level: int) -> tuple[Spell, ...]:
+    """The spells a scroll of this level may hold when the server picks one."""
+    return tuple(
+        s for s in _BY_NAME.values()
+        if s.level == level and not s.reaction and s.key not in SUMMONING_SPELLS
+    )
+
+
+def scroll_name(spell: Spell) -> str:
+    return f"Spell Scroll ({spell.name})"
+
+
 @cache
 def magic_parts(name: str) -> tuple[str, ShopItem | None]:
     """The magic of a name (a key of MAGIC_ITEMS, or "") and the real thing that carries it."""
@@ -215,6 +242,8 @@ def magic_parts(name: str) -> tuple[str, ShopItem | None]:
     if wanted in MAGIC_ITEMS:
         kinds = bases(wanted)
         return wanted, kinds[0] if len(kinds) == 1 else None
+    if spell := scroll_spell(wanted):
+        return SCROLLS[spell.level], None
     if found := _PLUS.match(wanted):
         base = _shop(found[2] or found[3])
         if base:
@@ -234,6 +263,9 @@ def stock(name: str) -> ShopItem | None:
     if magic and base:
         name = name.strip()
         return ShopItem(key_for(name), name, base.item_type, 0, dict(base.properties))
+    if spell := scroll_spell(name):
+        name = scroll_name(spell)
+        return ShopItem(key_for(name), name, "gear", 0)
     if wanted == "staff":
         wanted = STAFF.lower()
     for item in SHOP.values():
@@ -263,6 +295,8 @@ def description(name: str) -> str:
     magic, base = magic_parts(name)
     if magic:
         words = srd.text(MAGIC_ITEMS[magic])
+        if spell := scroll_spell(name):
+            words = f"{spell.name}: {spell.description}\n{words}"
         if base:
             facts = "\n".join(f.replace("**", "") for f in item_facts(_record(base.name)))
             words = f"{words}\n{facts}"

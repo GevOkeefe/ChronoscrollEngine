@@ -11,7 +11,7 @@ export const PLACES: [string, string][] = [
 
 /** Things the action "Use an item" can do something with right now. */
 export function usable(items: Item[]): Item[] {
-  const found = items.filter((i) => i.item_type === "potion" || (
+  const found = items.filter((i) => i.item_type === "potion" || (i.scroll && !i.cannot_read) || (
     i.charges && i.charges.left > 0 && (i.charges.casts.length > 0 || !i.charges.on_hit)
     && (!i.place || i.worn)
   ));
@@ -53,7 +53,7 @@ export function Bag({ character: c, rules, fighting, onDrop, onWear, onShortcut 
     const mastery = c.masteries.includes(String(item.properties.weapon))
       ? String(item.properties.mastery)
       : "";
-    const ordinary = !item.charges && item.item_type === "gear";
+    const ordinary = !item.charges && !item.scroll && item.item_type === "gear";
     return (
       <li key={item.id}>
         <span>
@@ -72,6 +72,7 @@ export function Bag({ character: c, rules, fighting, onDrop, onWear, onShortcut 
           {!item.worn && item.attunes && !item.cannot_wear && (
             <small className="works">Works only once you attune to it.</small>
           )}
+          {item.cannot_read && <small className="works">{item.cannot_read}.</small>}
           {item.cannot_wear && <small className="works">{item.cannot_wear}.</small>}
         </span>
         <About name={item.name} text={item.description} />

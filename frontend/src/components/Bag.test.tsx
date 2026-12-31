@@ -25,7 +25,10 @@ const wand = thing({ name: "Wand of Fireballs", place: "held", attunes: true, wo
 
 const rules = {
   masteries: {}, skills: {},
-  spells: { fireball: { key: "fireball", name: "Fireball", level: 3, kind: "save", area: true } },
+  spells: {
+    shield_of_faith: { key: "shield_of_faith", name: "Shield of Faith", level: 1, kind: "boon",
+      aim: "ally", bonus_action: true },
+    fireball: { key: "fireball", name: "Fireball", level: 3, kind: "save", area: true } },
 } as unknown as Rules;
 const hero = (items: Item[]) => ({
   id: "c1", name: "Ada", status: "ok", class_name: "fighter", level: 5, items, gold_cp: 0,
@@ -68,16 +71,28 @@ test("only what can be used now is offered", () => {
     .toEqual(["Wand of Fireballs", "Potion of Healing"]);
 });
 
-function bar(items: Item[]) {
+test("a scroll the class cannot read says why and is not offered", () => {
+  const foreign = thing({ name: "Spell Scroll (Fireball)", scroll: "fireball",
+    cannot_read: "Fireball is not on the fighter spell list" });
+  const mine = thing({ name: "Spell Scroll (Bless)", scroll: "bless", cannot_read: "" });
+  expect(usable([foreign, mine]).map((i) => i.name)).toEqual(["Spell Scroll (Bless)"]);
+  render(<Bag character={hero([foreign])} rules={rules} onShortcut={vi.fn()} />);
+  expect(screen.getByText(/not on the fighter spell list/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Use/ })).toBeNull();
+});
+
+function bar(items: Item[], fighting = false) {
   const sent: unknown[] = [];
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-    sent.push(JSON.parse(String(init.body)).intent);
+    const body = JSON.parse(String(init.body));
+    sent.push(body.intent ?? body);
     return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
   });
   const character = hero(items);
   const snapshot = {
     characters: [character], companions: [],
-    encounter: { enemies: [{ id: "ogre-1", name: "Ogre", hp: 9 }], order: [], current: 0 },
+    encounter: { enemies: [{ id: "ogre-1", name: "Ogre", hp: 9 }], current: 0,
+      order: fighting ? [{ side: "party", id: "c1", initiative: 9 }] : [] },
   } as unknown as Snapshot;
   render(<ActionBar seat={{ token: "t", sessionId: "s1" } as Seat} rules={rules}
     snapshot={snapshot} character={character} dmBusy={false} offline={false} />);
@@ -106,4 +121,28 @@ test("a magic weapon can spend charges on its hit", async () => {
   expect(sent).toEqual([
     { type: "attack", target_id: "ogre-1", item: "Staff of Striking", charges: 2 },
   ]);
+});
+
+test("a scroll is read without charges or a slot", async () => {
+  const sent = bar([thing({ name: "Spell Scroll (Fireball)", scroll: "fireball" })]);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
+  expect(screen.queryByLabelText("Charges")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(sent).toEqual([{ type: "use_item", item: "Spell Scroll (Fireball)" }]);
+});
+
+test("in a fight a bonus-action scroll is read at once", async () => {
+  const name = "Spell Scroll (Shield of Faith)";
+  const sent = bar([thing({ name, scroll: "shield_of_faith" })], true);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
+  await userEvent.click(screen.getByRole("button", { name: "Cast (bonus action)" }));
+  expect(sent).toEqual([
+    { spell: "shield_of_faith", slot_level: 0, target_id: "c1", item: name },
+  ]);
+});
+
+test("a potion says what it does", async () => {
+  bar([thing({ name: "Potion of Growth", item_type: "potion", works: "+1d4 weapon damage." })]);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
+  expect(screen.getByText("+1d4 weapon damage.")).toBeTruthy();
 });

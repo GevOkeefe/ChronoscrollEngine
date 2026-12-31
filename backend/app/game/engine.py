@@ -12,7 +12,7 @@ from app.game.enemy_magic import EnemyMagicMixin
 from app.game.magic import MagicMixin
 from app.game.state import (  # noqa: F401 (re-exported: callers import these from here)
     CLAIM_MEMORY, FAILED, GROUP_DC, HINDERS_ATTACKS, HINDERS_CHECKS, INCAPACITATING, LOOTING,
-    MAX_EFFECT_ROLL, MAX_LISTED_ENEMIES, PASSED, SHOPPING, SUMMONING_SPELLS, UNARMED,
+    MAX_EFFECT_ROLL, MAX_LISTED_ENEMIES, PASSED, SHOPPING, UNARMED,
     ActiveSpell, Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
@@ -24,7 +24,7 @@ from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.spell_effects import EFFECTS
-from app.rules.spells import SPELLS, Spell
+from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 
 class TurnContext(
@@ -133,7 +133,7 @@ class TurnContext(
         for character in self.state.characters.values():  # rage ends with the fight
             self.stand_up(character)
             character.effects = {
-                k: v for k, v in character.effects.items() if k in ("inspired", "aided")
+                k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength")
             }
         self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
         for companion in self.state.companions:

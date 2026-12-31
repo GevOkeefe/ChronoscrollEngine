@@ -6,6 +6,7 @@ the damage, halving, concentration, the share of a Warding Bond, what strikes ba
 what the hit does besides (`afflictions.py`).
 """
 
+from app.game.magic import name_of
 from app.game.state import (
     FAILED, PASSED, ActiveSpell, Companion, Enemy, _combine,
 )
@@ -98,7 +99,7 @@ class WardsMixin:
         lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
-            lines.append(self.record(f"{SPELLS[active.spell].name} strikes back: {hurt}", PASSED))
+            lines.append(self.record(f"{name_of(active)} strikes back: {hurt}", PASSED))
         return lines + self.apply_rider(enemy, attack.rider, target)
 
     def harm(
@@ -113,6 +114,7 @@ class WardsMixin:
             resisted.add("poison")
         if "raging" in target.effects:
             resisted |= PHYSICAL
+        resisted |= {e.resists for _, e in self.spells_on(target.id) if e.resists}
         parts = [(amount, kind) for amount, kind in parts if kind not in worn.immune]
         halved = sum(amount for amount, kind in parts if all_of_it or kind in resisted)
         amount = sum(amount for amount, _ in parts) - halved + halved // 2

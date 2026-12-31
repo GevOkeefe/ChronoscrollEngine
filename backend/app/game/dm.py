@@ -273,8 +273,8 @@ _TOOLS = {t.name: t for t in (
           "Healing and protecting spells take a character id as target, others an enemy id.", CastSpellArgs,
           lambda c, a: c.cast(a.spell, a.slot_level, a.target_id or None)),
     _Tool("use_item", (
-        "The acting character drinks or administers a potion, or uses a magic item that has "
-        "charges."),
+        "The acting character drinks or administers a potion, reads a spell scroll, or "
+        "uses a magic item that has charges."),
           UseItemArgs, lambda c, a: c.use_item(a.item_name, a.target_id or None)),
     _Tool("spawn_enemy", "Add monsters to the encounter. monster is a creature such as "
           "goblin or brown bear; count is how many of that kind; name may be empty.",
@@ -450,8 +450,9 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
         else:
             sections.append(
                 "Monsters for spawn_enemy: any fifth-edition SRD creature up to challenge "
-                f"rating {max_challenge(level)}, for example {', '.join(examples(level))}. "
-                f"One creature alone is fine; a group: up to {turn.encounter_budget()} XP "
+                f"rating {max_challenge(level)}, for example {', '.join(examples(level, turn.lone_limit()))}. "
+                f"One creature alone: up to {turn.lone_limit()} XP; a group: up to "
+                f"{turn.encounter_budget()} XP "
                 "(goblin 50, orc 100, ogre 450), and a crowd counts double."
             )
     loot = turn.state.loot
@@ -511,7 +512,7 @@ def tools_for(context: DMContext) -> list[ToolSpec]:
         unusable |= {"player_attack", "cast_spell", "use_item"}
     if not (actor.spells or actor.feat_spells):
         unusable.add("cast_spell")
-    if not any(i.item_type == "potion" or i.charges_left for i in actor.items):
+    if not any(i.item_type == "potion" or i.charges_left or i.gear.scroll for i in actor.items):
         unusable.add("use_item")
     return [t for t in TOOL_SPECS if t.name not in unusable]
 

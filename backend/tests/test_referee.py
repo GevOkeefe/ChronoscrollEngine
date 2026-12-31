@@ -108,13 +108,31 @@ def test_a_group_is_cut_to_what_the_party_can_face():
         turn.spawn_group("goblin", None, 1)
 
 
-def test_one_creature_within_the_limit_is_always_allowed():
-    turn = context(hero())
-    turn.spawn_group("ogre")
+@pytest.mark.parametrize("size, level, fits, too_strong", [
+    (1, 1, "orc", "brown bear"), (2, 1, "brown bear", "ogre"), (4, 1, "ogre", None),
+    (1, 5, "veteran", "troll"), (4, 5, "mage", None),
+])
+def test_one_creature_alone_may_be_worth_half_as_much_again(size, level, fits, too_strong):
+    turn = party(size, level)
+    turn.spawn_group(fits)
     assert len(turn.living_enemies()) == 1
-    other = context(hero())
-    other.spawn_group("ogre", None, 3)
-    assert len(other.living_enemies()) == 1
+    for count in (1, 3):
+        if too_strong:
+            with pytest.raises(RuleError, match="XP, limit .* Choose for example: goblin"):
+                party(size, level).spawn_group(too_strong, None, count)
+            human = party(size, level)
+            human.human_dm = True
+            human.spawn_group(too_strong, None, count)
+            assert len(human.living_enemies()) == count
+
+
+def test_the_examples_fit_the_party():
+    turn = context(hero())
+    with pytest.raises(RuleError) as refused:
+        turn.spawn_group("ogre")
+    assert "orc" in str(refused.value) and "ghoul" not in str(refused.value)
+    with pytest.raises(RuleError, match="challenge"):  # far too strong: the older reason
+        turn.spawn_group("adult red dragon")
 
 
 @pytest.mark.parametrize("count", [0, 9])
@@ -145,7 +163,7 @@ def test_an_imagined_creature_cannot_be_brought_in():
 
 
 @pytest.mark.parametrize("size, level, monster, fits", [
-    (1, 1, "goblin", 1), (1, 1, "orc", 1), (1, 1, "ogre", 1),  # one alone always comes
+    (1, 1, "goblin", 1), (1, 1, "orc", 1), (4, 1, "ogre", 1),  # one alone may be worth more
     (1, 2, "goblin", 2), (1, 5, "ghoul", 1), (2, 1, "goblin", 2), (3, 1, "goblin", 3),
     (4, 1, "hobgoblin", 2), (4, 1, "wolf", 4), (4, 5, "ghoul", 5), (6, 1, "wolf", 6),
     (6, 5, "goblin", 8),

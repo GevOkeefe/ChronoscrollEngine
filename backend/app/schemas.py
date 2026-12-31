@@ -175,6 +175,7 @@ class QuickCast(_Body):
     spell: _text(40)
     slot_level: int = Field(default=0, ge=0, le=9)
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
+    item: Annotated[str, StringConstraints(max_length=60)] = ""  # a scroll to read it from
 
 
 Username = Annotated[str, StringConstraints(

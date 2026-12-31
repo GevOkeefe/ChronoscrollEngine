@@ -13,7 +13,12 @@ from functools import cache
 from app.rules import srd
 from app.rules.data import CLASSES
 from app.rules.equipment import ShopItem
-from app.rules.items import HEALING_POTIONS, MAGIC_ITEMS, armor_drawbacks, bases, magic_parts
+from app.rules.items import (
+    HEALING_POTIONS, MAGIC_ITEMS, SCROLLS, armor_drawbacks, bases, magic_parts, scroll_name,
+    scroll_pool, scroll_spell, stock,
+)
+from app.rules.potions import ENERGIES, potion
+from app.rules.spells import SPELLS
 from app.rules.srd import key_for
 
 MAX_RINGS = 5
@@ -26,10 +31,6 @@ PLACES = {
     "feet": "Feet", "ring": "Ring", HELD: "Held",
 }
 PHYSICAL = frozenset({"bludgeoning", "piercing", "slashing"})
-ENERGIES = (
-    "acid", "cold", "fire", "force", "lightning", "necrotic", "poison", "psychic", "radiant",
-    "thunder",
-)
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ class Gear:
     hinders_stealth: bool = False
     strength: int = 0
     any_training: bool = False
+    scroll: str = ""  # the spell written on it
 
 
 def _scores(ability: str, value: int) -> Power:
@@ -333,6 +335,8 @@ def look_up(name: str, item_type: str = "gear") -> Gear:
             return Gear(place="armor", hinders_stealth=stealth, strength=strength)
         return Gear(place=_place_by_name(name) if item_type == "gear" else "")
     record = MAGIC_ITEMS[magic]
+    if spell := scroll_spell(name):
+        return Gear(magic=magic, scroll=spell.key)
     if record["equipment_category"]["index"] in ("potion", "scroll", "ammunition"):
         return Gear(magic=magic)
     text = srd.text(record)
@@ -365,6 +369,10 @@ def concrete(
     if item.name.lower() not in MAGIC_ITEMS or item.name in HEALING_POTIONS:
         return item
     name, magic = item.name, item.name.lower()
+    if magic == "spell scroll" or magic in SCROLLS:
+        level = SCROLLS.index(magic) if magic in SCROLLS else pick(len(SCROLLS)) - 1
+        pool = scroll_pool(level)
+        return stock(scroll_name(pool[pick(len(pool)) - 1]))
     variants = MAGIC_ITEMS[magic].get("variants") or []
     if variants:
         name = variants[pick(len(variants)) - 1]["name"]
@@ -392,6 +400,11 @@ def charges_of(name: str, item_type: str, properties: dict) -> int:
     if charges is None:
         return 0
     return charges.most or int(properties.get("charges", 4))
+
+
+def scroll_power(level: int) -> tuple[int, int]:
+    """Save DC and attack bonus of a spell scroll (2014 rules, spell levels 0 to 3)."""
+    return (15, 7) if level >= 3 else (13, 5)
 
 
 NOTHING = Power()
@@ -473,6 +486,13 @@ def works(name: str, item_type: str = "gear") -> str:
     gear = look_up(name, item_type)
     if not gear.magic or name in HEALING_POTIONS:
         return ""
+    if gear.scroll:
+        spell = SPELLS[gear.scroll]
+        dc, to_hit = scroll_power(spell.level)
+        return (f"Read it to cast {spell.name} without a slot (save DC {dc}, {to_hit:+d} to hit). "
+                "It is used up.")
+    if known := potion(name):
+        return f"{known.works[0].upper()}{known.works[1:]}."
     told = _told(gear.power) if gear.power else []
     if gear.charges:
         strike = gear.charges.strike

@@ -14,8 +14,9 @@ from app.game.state import (
     FAILED, HELPLESS, INCAPACITATING, PASSED, ActiveSpell, Enemy, GameState, _combine, _required,
 )
 from app.rules.character import Character, RuleError
-from app.rules.data import MONSTERS
+from app.rules.data import MONSTERS, SKILLS
 from app.rules.dice import Advantage, D20Result, roll_d20
+from app.rules.potions import potion
 from app.rules.spell_effects import CURABLE, EFFECTS, SpellEffect
 from app.rules.spells import SPELLS, Spell
 
@@ -24,7 +25,11 @@ if TYPE_CHECKING:
 
 
 def effect_of(active: ActiveSpell) -> SpellEffect:
-    return EFFECTS[active.spell]
+    return potion(active.potion).effect if active.potion else EFFECTS[active.spell]
+
+
+def name_of(active: ActiveSpell) -> str:
+    return active.potion or SPELLS[active.spell].name
 
 
 def spells_on(state: GameState, target_id: str) -> list[tuple[ActiveSpell, SpellEffect]]:
@@ -65,6 +70,10 @@ def settle(state: GameState) -> None:
             s.spell == character.temp_from and character.id in s.targets for s in state.spells
         ):
             character.temp_hp, character.temp_from = 0, ""
+        strength = max((e.strength for _, e in spells_on(state, character.id)), default=0)
+        if strength != int(character.effects.get("strength", 0)):
+            others = {k: v for k, v in character.effects.items() if k != "strength"}
+            character.effects = others | ({"strength": str(strength)} if strength else {})
 
 
 def _distracted(state: GameState, caster_id: str) -> bool:
@@ -106,7 +115,7 @@ def view(state: GameState) -> list[dict]:
     casters = {e.id: e.name for e in state.encounter.enemies}
     return [
         {
-            "spell": s.spell, "name": SPELLS[s.spell].name, "tag": effect_of(s).tag,
+            "spell": s.spell, "name": name_of(s), "tag": effect_of(s).tag,
             "about": effect_of(s).about, "caster_id": s.caster_id, "caster": casters.get(s.caster_id, ""),
             "targets": s.targets, "concentration": effect_of(s).concentration,
             "helps": effect_of(s).aim != "enemy",
@@ -121,7 +130,7 @@ def told(state: GameState) -> list[str]:
     names = {c.id: c.name for c in state.characters.values()}
     names |= {e.id: e.name for e in state.encounter.enemies}
     return [
-        f"{SPELLS[s.spell].name} by {names.get(s.caster_id, 'someone')} on "
+        f"{name_of(s)}{'' if s.potion else ' by ' + names.get(s.caster_id, 'someone')} on "
         f"{', '.join(names[t] for t in s.targets if t in names) or 'nobody yet'}: "
         f"{effect_of(s).about}"
         for s in state.spells
@@ -150,7 +159,7 @@ class MagicMixin:
         """What spells add to a roll: an attack, a weapon attack, a save or a check."""
         extras = []
         for active, effect in self.spells_on(roller_id):
-            name = SPELLS[active.spell].name.lower()
+            name = name_of(active).lower()
             if effect.roll_die and kind != "check":
                 extras.append((effect.roll_sign * self._roll(effect.roll_die).total, name))
             if effect.save_bonus and kind == "save" and effect.save_only in ("", ability):
@@ -188,6 +197,8 @@ class MagicMixin:
         if save and spell and character.worn.spell_saves:
             advantage = _combine(advantage, "advantage")
         if save and any(name in e.advantage_on for _, e in self.spells_on(character.id)):
+            advantage = _combine(advantage, "advantage")
+        if not save and SKILLS.get(name, name) == "str" and self.under(character.id, "mighty"):
             advantage = _combine(advantage, "advantage")
         if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
             return D20Result(0, 0, [], 0, "none", f"no roll ({min(held)})")
@@ -253,18 +264,19 @@ class MagicMixin:
     ) -> list[str]:
         """Damage that the acting character's spells add to a hit."""
         actor, messages = self.actor, []
-        found = {s.spell: effect_of(s) for s in self.state.spells if (
+        found = {s.spell: s for s in self.state.spells if (
             s.caster_id == actor.id and target.id in s.targets
             if effect_of(s).mark else actor.id in s.targets
         )}
-        for key, effect in found.items():
+        for active in found.values():
+            effect = effect_of(active)
             if not effect.extra_damage or target.hp <= 0 or effect.weapon_only and not weapon:
                 continue
             harm = self._hurt_enemy(
                 target, self._damage_roll([effect.extra_damage], critical),
                 effect.damage_type or weapon_type, magical=True, critical=critical,
             )
-            messages.append(self.record(f"{SPELLS[key].name}: {harm}"))
+            messages.append(self.record(f"{name_of(active)}: {harm}"))
         return messages
 
     # --- casting ----------------------------------------------------------
@@ -382,14 +394,17 @@ class MagicMixin:
                 if s.spell != spell.key or not joined & {s.caster_id, *s.targets}
             ]
         if not effect.concentration:  # cast again, it replaces itself
-            for active in self.state.spells:
-                if active.spell == spell.key:
-                    active.targets = [t for t in active.targets if t not in reached]
-            tidy(self.state)
+            self.replace_effect(spell.key, reached)
         self.state.spells = [*self.state.spells, ActiveSpell(
             spell=spell.key, caster_id=self.actor_id, targets=reached, dc=dc, power=power,
             rounds=effect.rounds, actions=3 if effect.rounds >= 10 else 1,
         )]
+
+    def replace_effect(self, key: str, reached: list[str]) -> None:
+        for active in self.state.spells:
+            if active.spell == key:
+                active.targets = [t for t in active.targets if t not in reached]
+        tidy(self.state)
 
     def _party_targets(
         self, spell: Spell, effect: SpellEffect, extra: int, target_id: str | None
@@ -476,7 +491,7 @@ class MagicMixin:
             if (active.caster_id == self.actor_id and effect_of(active).mark
                     and not active.targets and not encounter.bonus_used):
                 active.targets, encounter.bonus_used = [target.id], True
-                self.record(f"{SPELLS[active.spell].name} moves to {target.name}")
+                self.record(f"{name_of(active)} moves to {target.name}")
 
     # --- how spells end ---------------------------------------------------
 
@@ -484,7 +499,7 @@ class MagicMixin:
         ending = list(ending)
         self.state.spells = [s for s in self.state.spells if s not in ending]
         tidy(self.state)
-        return [self.record(f"{SPELLS[s.spell].name} ends") for s in ending]
+        return [self.record(f"{name_of(s)} ends") for s in ending]
 
     def end_lasting(self, *lasts: str) -> None:
         """End every spell of these durations, as a fight or a rest is over."""
@@ -535,7 +550,7 @@ class MagicMixin:
         for active, effect in self.spells_on(character.id):
             if any(getattr(effect, trait) for trait in traits):
                 self._release(active, character.id)
-                self.record(f"{SPELLS[active.spell].name} ends")
+                self.record(f"{name_of(active)} ends")
 
     def test_concentration(self, character: Character, damage: int = 0) -> list[str]:
         """After harm or a condition: does the caster keep hold of the spell?"""
@@ -594,5 +609,5 @@ class MagicMixin:
             if effect.saves_again and enemy.id in active.targets:
                 if self._resists(enemy, effect, active.dc):
                     self._release(active, enemy.id)
-                    name = SPELLS[active.spell].name
+                    name = name_of(active)
                     self.record(f"{enemy.name} breaks free of {name} and is itself again")

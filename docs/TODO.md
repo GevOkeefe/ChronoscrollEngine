@@ -191,9 +191,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       simulation; packs of wolves and dire wolves stay the hardest (up to 49%).
 - [x] **Monsters that cast spells** (`rules/casting.py`, `game/enemy_magic.py`): 17 creatures up to
       challenge 6, and **Counterspell** as a reaction with its own switch.
-- [ ] **A lone strong creature:** the challenge limit ignores the number of characters. In the
-      simulation a mage beats four level 5 characters 51% of the time, and an ogre a lone level 1
-      character 97%. Decide whether such a creature must fit the XP limit too.
+- [x] **A lone strong creature:** the AI may bring one worth up to 1.5 times the party's XP limit (the
+      user's choice). An ogre no longer meets a lone level 1 character (97% lost).
+- [ ] *(watch)* What stays hard alone, from the simulation: a mage against four level 5 characters (56% lost), a
+      veteran against one of level 5 (88%) or two of level 3 (83%), an ogre or priest against one of level 3 (85%).
 - [ ] *(later)* Spells above level 3 for creatures (Ice Storm, Cone of Cold, Greater Invisibility), and
       creatures that counter the party's spells.
 - [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
@@ -207,10 +208,12 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Constant effects** of about 100 magic items, checked against the item texts by a test.
 - [x] **Charges:** wands, staffs and others cast their spells; charges return on a long rest.
 - [x] **Limits for the AI:** magic it gives away must suit the character's level.
-- [ ] **Fight size and magic:** in a simulation four level 5 characters with typical items lost none of the
-      largest fights (6% without). Decide whether the XP limit should grow with the party's magic.
-- [ ] *(later)* Curses (Berserker Axe, Armor of Vulnerability), flying, teleporting and summoning items, spell
-      scrolls, potions other than healing, and a hit's side effects (Giant Slayer, Staff of Withering).
+- [x] **Potions and spell scrolls** (`rules/potions.py`, `game/wearing.py`): 22 potions and oils change the dice, and
+      scrolls cast their spell, with a check for the hard ones.
+- [ ] *(later)* **Fight size and magic:** in a simulation four level 5 characters with typical items lost none of
+      the largest fights (6% without). Left as it is; decide again after some real sessions.
+- [ ] *(later)* Copying a scroll into a spellbook; the damage of a Potion of Poison on later turns.
+- [ ] *(later)* Curses (Berserker Axe, Armor of Vulnerability), flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
 
 ## Code health (do alongside any step that touches the file)
 

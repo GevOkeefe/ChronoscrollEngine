@@ -16,6 +16,9 @@ export interface Item {
   /** Where it is worn; "" cannot be. */
   place?: string;
   attunes?: boolean;
+  /** The spell on a scroll, and why this character cannot read it. */
+  scroll?: string;
+  cannot_read?: string;
   /** Why this character can never wear it. */
   cannot_wear?: string;
   charges?: {

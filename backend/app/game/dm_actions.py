@@ -1,8 +1,8 @@
 """What the Dungeon Master (AI or person) can do: checks, monsters, harm, items, gold."""
 
 from app.game.state import (
-    CROWD_FACTORS, ENEMY_XP_PER_LEVEL, FAILED, HINDERS_CHECKS, INCAPACITATING, LOOTING, MAX_CONDITION_CHANGES,
-    MAX_DM_GOLD_CHANGE, MAX_GOLD_CHANGE, MAX_GRANT_QUANTITY, MAX_GRANTS_PER_TURN,
+    CROWD_FACTORS, ENEMY_XP_PER_LEVEL, FAILED, HINDERS_CHECKS, INCAPACITATING, LONE_FACTOR,
+    LOOTING, MAX_CONDITION_CHANGES, MAX_DM_GOLD_CHANGE, MAX_GOLD_CHANGE, MAX_GRANT_QUANTITY, MAX_GRANTS_PER_TURN,
     MAX_ITEM_REMOVALS, MAX_LISTED_ENEMIES, MAX_LIVING_ENEMIES, NOT_THERE, ONLY_FROM_SEARCH,
     PASSED, Companion, Enemy, _combine,
 )
@@ -10,7 +10,7 @@ from app.rules import gear, items
 from app.rules.character import MAX_ITEM_QUANTITY, Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
-from app.rules.monsters import ALL_MONSTERS, Breath, examples, find_monster, max_challenge
+from app.rules.monsters import ALL_MONSTERS, Breath, Monster, examples, find_monster, max_challenge
 
 # What small models write when they have no name to give.
 NO_NAME = {"n/a", "na", "none", "null", "unknown", "unnamed", "-", ""}
@@ -81,13 +81,13 @@ class DmActionsMixin:
         if monster is None:
             raise RuleError(
                 f"Unknown monster. Use a fifth-edition SRD creature such as: "
-                f"{', '.join(examples(level))}"
+                f"{', '.join(examples(level, self.lone_limit()))}"
             )
         if monster.challenge > max_challenge(level) and not self.human_dm:
             raise RuleError(
                 f"{monster.name} is too strong for this party (challenge "
                 f"{monster.challenge:g}, limit {max_challenge(level)}). "
-                f"Choose for example: {', '.join(examples(level))}"
+                f"Choose for example: {', '.join(examples(level, self.lone_limit()))}"
             )
         if len(self.living_enemies()) >= MAX_LIVING_ENEMIES:
             raise RuleError("The encounter is already full")
@@ -115,9 +115,9 @@ class DmActionsMixin:
     def spawn_group(self, monster_key: str, name: str | None = None, count: int = 1) -> str:
         """Bring in several creatures of one kind, as many as the party can face.
 
-        A single creature within the challenge limit is always allowed. Beyond that,
-        the experience value of everything standing is capped by the party's size and
-        levels (this game's own limit, so that a story cannot bury the players).
+        The experience value of everything standing is capped by the party's size and
+        levels (this game's own limit, so that a story cannot bury the players). One
+        creature alone may be worth half as much again.
         """
         if not 1 <= count <= MAX_LIVING_ENEMIES:
             raise RuleError(f"Choose between 1 and {MAX_LIVING_ENEMIES} creatures")
@@ -129,6 +129,8 @@ class DmActionsMixin:
             )
         if monster and name and name.strip().lower().rstrip("s") == monster.name.lower():
             name = None  # "goblins" is the kind, not a name
+        if monster and not self.living_enemies():
+            self._allow_alone(monster)
         if monster is None or count == 1 and not self.living_enemies():
             return self.spawn_enemy(monster_key, name)  # which explains an unknown one
         affordable = self._room_for(monster.xp)
@@ -146,6 +148,22 @@ class DmActionsMixin:
         if count > affordable:
             joined.append(f"Only {affordable} came: more would overwhelm the party")
         return ". ".join(joined)
+
+    def lone_limit(self) -> int:
+        """The experience value one creature may have when it comes alone."""
+        return int(self.encounter_budget() * LONE_FACTOR)
+
+    def _allow_alone(self, monster: Monster) -> None:
+        level = max(c.level for c in self.state.characters.values())
+        if self.human_dm or monster.xp <= self.lone_limit() or (
+            monster.challenge > max_challenge(level)  # refused with its own reason
+        ):
+            return
+        raise RuleError(
+            f"{monster.name} is too strong for this party ({monster.xp} XP, limit "
+            f"{self.lone_limit()} for one creature). Choose for example: "
+            f"{', '.join(examples(level, self.lone_limit()))}"
+        )
 
     def _room_for(self, xp: int) -> int:
         """How many more creatures of this experience value the fight can hold."""

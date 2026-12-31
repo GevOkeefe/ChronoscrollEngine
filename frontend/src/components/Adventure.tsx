@@ -220,7 +220,9 @@ export function ActionBar(
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
   // A wand or staff casts a spell of its own; the rest is as for any other casting.
-  const casts = active === "use_item" ? item?.charges?.casts ?? [] : [];
+  const scroll = active === "use_item" ? item?.scroll : undefined;
+  const casts = scroll ? [{ spell: scroll, cost: 0, most: 0 }]
+    : active === "use_item" ? item?.charges?.casts ?? [] : [];
   const itemCast = casts.find((c) => c.spell === choice.itemSpell) ?? casts[0];
   const casting = active === "cast" || Boolean(itemCast);
   const spell = itemCast ? itemCast.spell : pick("spell", spells);
@@ -242,7 +244,7 @@ export function ActionBar(
   const untargeted = active === "use_item" && !itemCast ? Boolean(item?.charges)
     : spellInfo?.area || spellInfo?.aim === "self" || inStory;
   // In a fight these leave the action free, and are cast at once.
-  const quick = active === "cast" && Boolean(turnOf && spellInfo?.bonus_action);
+  const quick = (active === "cast" || Boolean(scroll)) && Boolean(turnOf && spellInfo?.bonus_action);
   // Spare the Dying needs someone dying, Revivify someone dead.
   const required = casting
     ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
@@ -296,7 +298,7 @@ export function ActionBar(
       case "use_item":
         return {
           type: "use_item", item: item?.name, target_id: untargeted ? undefined : target,
-          ...(itemCast && { spell, charges: Number(pick("charges", castCharges)) }),
+          ...(itemCast && !scroll && { spell, charges: Number(pick("charges", castCharges)) }),
         };
       case "wake":
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
@@ -312,7 +314,8 @@ export function ActionBar(
       await send(() => api("/character/spells/quick", {
         token: seat.token,
         body: {
-          spell, slot_level: intent.slot_level, target_id: intent.target_id ?? "",
+          spell, slot_level: intent.slot_level ?? 0, target_id: intent.target_id ?? "",
+          ...(scroll && { item: item?.name }),
         },
       }));
       return;
@@ -370,12 +373,12 @@ export function ActionBar(
       && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
-    || (itemCast && castCharges.length === 0 && "Too few charges are left for this spell.")
+    || (itemCast && !scroll && castCharges.length === 0 && "Too few charges are left for this spell.")
     || (casting && spellInfo?.area && !inStory
       && spellInfo.kind !== "heal" && spellInfo.kind !== "boon"
       && enemies.length === 0
       && "There are no enemies to hit.")
-    || (active === "use_item" && !item && "You have nothing to use: no potion, no charged magic.")
+    || (active === "use_item" && !item && "You have nothing to use: no potion, no scroll, no charged magic.")
     || "";
   const blockedReason = cannotAct
     ? `${character.name} cannot act (${character.status}).`
@@ -447,8 +450,10 @@ export function ActionBar(
             {itemCast && castCharges.length > 0 && select("charges", "Charges",
               castCharges.map((n) => [n, charges(n)]))}
             {!untargeted ? targetSelect : (
-              <span>{!itemCast || inStory ? "Story effect" : allyKind ? "On the party" : "Against all enemies"}</span>
+              <span>{!itemCast || inStory ? "Story effect" : spellInfo?.aim === "self" ? "On yourself"
+                : allyKind ? "On the party" : "Against all enemies"}</span>
             )}
+            {!itemCast && item?.works && <small>{item.works}</small>}
           </>
         )}
       </div>

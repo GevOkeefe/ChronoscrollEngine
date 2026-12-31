@@ -367,7 +367,7 @@ class GameTurnManager(
         return await self._mutate(player.session_id, change, owner=player.id)
 
     async def cast_quickly(
-        self, player: AuthPlayer, spell: str, slot_level: int, target_id: str
+        self, player: AuthPlayer, spell: str, slot_level: int, target_id: str, item: str = ""
     ) -> dict:
         """Cast a bonus-action spell in a fight. The action is still to come."""
 
@@ -381,7 +381,12 @@ class GameTurnManager(
                 raise GameError("Wait for the Dungeon Master to answer", 409)
             if spell not in SPELLS or not SPELLS[spell].bonus_action:
                 raise GameError("That spell takes your action")
-            turn.cast(spell, slot_level, target_id or None)
+            if item:
+                if character.find_item(item).gear.scroll != spell:
+                    raise GameError("That spell is not on the scroll")
+                turn.use_item(item, target_id or None, quick=True)
+            else:
+                turn.cast(spell, slot_level, target_id or None)
             turn.state.rest = None
             await self._keep(db, session, state, turn, None)
 

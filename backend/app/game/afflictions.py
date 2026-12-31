@@ -13,6 +13,7 @@ from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 from app.rules.monsters import ALL_MONSTERS
+from app.rules.potions import POISON_DC, POISON_DICE
 from app.rules.riders import Rider
 from app.rules.spells import SPELLS
 
@@ -149,6 +150,28 @@ class AfflictionsMixin:
         else:
             line = f"{target.name} is {' and '.join(fresh)}"
         return [self.record(line, FAILED), *self.test_concentration(target)]
+
+    def swallow_poison(self, target: Character) -> list[str]:
+        """A Potion of Poison: its damage, and a saving throw against being poisoned."""
+        outcome, amount = self.harm(target, [(self._roll(POISON_DICE).total, "poison")])
+        lines = [self.record(f"Poison: {outcome}", FAILED), *self.aftermath(target, amount)]
+        if not target.hp or target.worn.unpoisoned or "poisoned" in target.conditions:
+            return lines
+        mode = "advantage" if target.resists_poison else "none"
+        roll = self.check(target, "con", mode, save=True)
+        saved = roll.total >= POISON_DC
+        lines.append(self.record(
+            f"{target.name} con save vs DC {POISON_DC}: {roll.breakdown}, "
+            f"{'success' if saved else 'failure'}", PASSED if saved else FAILED,
+        ))
+        if not saved:
+            target.set_condition("poisoned", True)
+            self._keep(Affliction(
+                target_id=target.id, source="Potion of Poison", conditions=["poisoned"],
+                ability="con", dc=POISON_DC, lasts="hour",
+            ))
+            lines.append(self.record(f"{target.name} is poisoned", FAILED))
+        return lines
 
     def _keep(self, affliction: Affliction) -> None:
         encounter = self.state.encounter

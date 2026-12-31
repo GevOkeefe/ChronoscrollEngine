@@ -14,6 +14,7 @@ from app.rules import gear
 from app.rules.data import ABILITIES, CLASSES, CONDITIONS, SKILLS, SUBCLASSES
 from app.rules.dice import Advantage, D20Result, RandomSource, roll_d20, roll_dice
 from app.rules.origins import BACKGROUNDS
+from app.rules.spells import SPELLS, SUMMONING_SPELLS
 
 MIN_SCORE = 1
 MAX_SCORE = 30
@@ -119,7 +120,8 @@ class Character(BaseModel):
     feat_cast_used: bool = False  # Magic Initiate's free casting, back on a long rest
     resources_used: dict[str, int] = Field(default_factory=dict)  # rage, ki and so on
     # Lasting effects: raging, guarded, inspired (the value is the die), aided (the hit
-    # points the Aid spell lends; spells otherwise live on the game state).
+    # points the Aid spell lends), strength (the score a potion gives, see `magic.settle`);
+    # spells and potions otherwise live on the game state.
     effects: dict[str, str] = Field(default_factory=dict)
 
     def take_inspiration(self, rng: RandomSource | None = None) -> int:
@@ -173,6 +175,8 @@ class Character(BaseModel):
         for name, amount in self.worn.raises:
             if name == ability and natural < 20:
                 score = min(20, score + amount)
+        if ability == "str":  # a potion of giant strength
+            score = max(score, int(self.effects.get("strength", 0)))
         return max([score, *(value for name, value in self.worn.scores if name == ability)])
 
     def modifier(self, ability: str) -> int:
@@ -389,6 +393,17 @@ class Character(BaseModel):
         if self.worn.archer and weapon.properties.get("weapon") in ("longbow", "shortbow"):
             power = replace(power, archer=True)
         return power
+
+    def scroll_blocker(self, scroll: Item) -> str:
+        """Why this character cannot read a spell scroll, or "" if they can."""
+        spell = SPELLS[scroll.gear.scroll]
+        if spell.reaction:
+            return f"{spell.name} is a reaction, which cannot be read from a scroll here"
+        if spell.key in SUMMONING_SPELLS:
+            return f"{spell.name} calls a companion, which works only from the Companions panel"
+        if self.class_name not in spell.classes:
+            return f"{spell.name} is not on the {self.rules.label.lower()} spell list"
+        return ""
 
     def is_proficient(self, weapon: Item, power: gear.Power) -> bool:
         if weapon.gear.magic == "sun blade":  # as if it were a shortsword too
