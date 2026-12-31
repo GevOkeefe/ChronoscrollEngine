@@ -232,6 +232,7 @@ class Intent(BaseModel):
     spell: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     slot_level: int = Field(default=0, ge=0, le=9)
     smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
+    charges: int = Field(default=0, ge=0, le=50)  # of a magic item; 0 is as few as it takes
 
 
 def _required(value: str | None, label: str) -> str:

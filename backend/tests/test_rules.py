@@ -889,11 +889,14 @@ def test_armor_class_follows_the_rules_and_the_inventory():
     clumsy = hero(dex=6)
     plain = clumsy.armor_class
     clumsy.add_item("Ring Mail", 1, "armor", dict(SHOP["ring_mail"].properties))
+    assert clumsy.armor_class == plain  # carried is not worn
+    clumsy.put_on("Ring Mail")
     assert clumsy.armor_class == 14 + 1  # heavy armor ignores Dexterity; Bulwark +1
     clumsy.remove_item("Ring Mail")
     assert clumsy.armor_class == plain
     turn = context(hero())
     turn.grant_item("c1", "Shield", 1, "gear")
+    turn.wear("Shield", True)
     assert turn.actor.armor_class == 13 + 2
 
 

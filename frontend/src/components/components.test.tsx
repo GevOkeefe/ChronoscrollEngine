@@ -615,7 +615,7 @@ test("the action bar says why it cannot be used", async () => {
   render(<ActionBar seat={seatOf} rules={rules} snapshot={calm} character={hero}
     dmBusy={false} offline={false} />);
   await userEvent.selectOptions(screen.getByLabelText("Action type"), "use_item");
-  expect(screen.getByText("You have no potions to use.")).toBeTruthy();
+  expect(screen.getByText(/You have nothing to use/)).toBeTruthy();
   expect((screen.getByText("Take action") as HTMLButtonElement).disabled).toBe(true);
 });
 

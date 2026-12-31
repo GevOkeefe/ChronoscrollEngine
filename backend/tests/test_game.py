@@ -920,7 +920,24 @@ def test_upgrade_keeps_existing_saved_characters(database_url):
         f"INSERT INTO characters VALUES ('{character_id}','{session_id}','{player_id}',"
         "'Vet','wizard',1,'{}',5,6,0,12,1,'{}','[]',0,0)",
     ))
+    command.upgrade(config, "0021")
+    armor = [("Leather Armor", 1, '{"armor": "light", "base": 11, "dex_cap": null}'),
+             ("Chain Mail", 2, '{"armor": "heavy", "base": 16, "dex_cap": 0}'),
+             ("Shield", 1, '{"armor": "shield", "bonus": 2}'), ("Torch", 5, "{}")]
+    asyncio.run(sql(plain, "UPDATE characters SET class_name = 'fighter'", *(
+        "INSERT INTO inventory_items"
+        " (id, character_id, name, quantity, item_type, properties, position)"
+        f" VALUES ('{uuid4()}','{character_id}','{n}',{q},'armor','{p}',{at})"
+        for at, (n, q, p) in enumerate(armor)
+    )))
     command.upgrade(config, "head")
+    pack = asyncio.run(sql(
+        plain, "SELECT name, quantity, worn FROM inventory_items ORDER BY position, worn"))[0]
+    # What counted before is worn now, one of each; the rest stays in the pack.
+    assert [tuple(r) for r in pack] == [
+        ("Leather Armor", 1, False), ("Chain Mail", 1, False), ("Chain Mail", 1, True),
+        ("Shield", 1, True), ("Torch", 5, False),
+    ]
     rows = asyncio.run(sql(plain, "SELECT * FROM characters"))[0]
     asyncio.run(sql(admin, f'DROP DATABASE "{name}" WITH (FORCE)'))
     assert rows[0]["name"] == "Vet" and rows[0]["hp"] == 5

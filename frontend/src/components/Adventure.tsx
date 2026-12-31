@@ -3,6 +3,7 @@ import {
   ABILITIES, ApiError, activeTurnId, api, label, newActionId,
   type Character, type Intent, type Rules, type Seat, type Snapshot, type Turn,
 } from "../api";
+import { usable } from "./Bag";
 import { Select } from "./Select";
 import type { EarlierTurns } from "../useEarlierTurns";
 import type { ActiveTurn } from "../useGameSocket";
@@ -189,7 +190,7 @@ export function ActionBar(
 
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
   const weapons = character.items.filter((i) => i.item_type === "weapon");
-  const potions = character.items.filter((i) => i.item_type === "potion");
+  const usables = usable(character.items);
   const spells = [...character.spells, ...character.feat_spells];
   const skills = [...Object.keys(rules.skills), ...ABILITIES];
 
@@ -217,7 +218,12 @@ export function ActionBar(
     && !(kind === "wake" && !sleepers.length);
   const active: Intent["type"] = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
-  const spell = pick("spell", spells);
+  const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
+  // A wand or staff casts a spell of its own; the rest is as for any other casting.
+  const casts = active === "use_item" ? item?.charges?.casts ?? [] : [];
+  const itemCast = casts.find((c) => c.spell === choice.itemSpell) ?? casts[0];
+  const casting = active === "cast" || Boolean(itemCast);
+  const spell = itemCast ? itemCast.spell : pick("spell", spells);
   const spellInfo = rules.spells[spell];
   const slots = Object.entries(character.spell_slots)
     .filter(([level, p]) => spellInfo && Number(level) >= spellInfo.level && p.max > p.used)
@@ -228,21 +234,22 @@ export function ActionBar(
   }
   const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "")
     || spellInfo?.aim === "ally" || spellInfo?.aim === "other";
-  const friendly = active === "use_item" || (active === "cast" && allyKind);
+  const friendly = (active === "use_item" && !itemCast) || (casting && allyKind);
   // Without an enemy in sight, a spell to hinder one works in the story (a guard put to sleep).
   const inStory = spellInfo?.kind === "utility"
     || (spellInfo?.kind === "hinder" && enemies.length === 0 && !spellInfo.bonus_action);
   // Area spells, spells on oneself and story effects need no target.
-  const untargeted = spellInfo?.area || spellInfo?.aim === "self" || inStory;
+  const untargeted = active === "use_item" && !itemCast ? Boolean(item?.charges)
+    : spellInfo?.area || spellInfo?.aim === "self" || inStory;
   // In a fight these leave the action free, and are cast at once.
   const quick = active === "cast" && Boolean(turnOf && spellInfo?.bonus_action);
   // Spare the Dying needs someone dying, Revivify someone dead.
-  const required = active === "cast"
+  const required = casting
     ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
     : undefined;
   const allies = snapshot.characters.filter((c) => (
     required ? c.status === required
-      : active !== "cast" || !spellInfo?.aim
+      : !casting || !spellInfo?.aim
         || (c.status !== "dead" && (spellInfo.aim !== "other" || c.id !== character.id))
   ));
   const targetOptions: { id: string; name: string }[] = friendly ? allies : enemies;
@@ -258,6 +265,15 @@ export function ActionBar(
     : [];
   const smite = smiteSlots.includes(choice.smite) ? Number(choice.smite) : 0;
 
+  // Charges of a magic weapon, spent on the first hit.
+  const weaponCharges = weapons.find((w) => w.name === pick("weapon", strikes))?.charges;
+  const onHit = Math.min(weaponCharges?.on_hit ?? 0, weaponCharges?.left ?? 0);
+  const chargesFor = (from: number, to: number): string[] =>
+    Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => String(from + i));
+  const hitCharges = Math.min(Number(choice.hitCharges ?? 0), onHit);
+  const castCharges = itemCast && item?.charges
+    ? chargesFor(itemCast.cost, Math.min(itemCast.most, item.charges.left)) : [];
+
   const buildIntent = (): Intent => {
     // Advantage and disadvantage are decided by the server.
     switch (active) {
@@ -269,7 +285,7 @@ export function ActionBar(
       case "attack":
         return {
           type: "attack", target_id: target, item: pick("weapon", strikes),
-          ...(smite > 0 && { smite }),
+          ...(smite > 0 && { smite }), ...(hitCharges > 0 && { charges: hitCharges }),
         };
       case "cast":
         return {
@@ -278,7 +294,10 @@ export function ActionBar(
           target_id: untargeted ? undefined : target,
         };
       case "use_item":
-        return { type: "use_item", item: pick("potion", potions.map((p) => p.name)), target_id: target };
+        return {
+          type: "use_item", item: item?.name, target_id: untargeted ? undefined : target,
+          ...(itemCast && { spell, charges: Number(pick("charges", castCharges)) }),
+        };
       case "wake":
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
       default:
@@ -343,7 +362,7 @@ export function ActionBar(
   const targetSelect = select("target", "Target", targetOptions.map((t) => [t.id, t.name]), target);
 
   const cannotAct = character.status === "dead" || character.status === "stable";
-  const needsTarget = active === "attack" || (active === "cast" && !untargeted);
+  const needsTarget = active === "attack" || (casting && !untargeted);
   // Why the button is off, in words, for the cases a player cannot see for themselves.
   const missing =
     (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
@@ -351,11 +370,12 @@ export function ActionBar(
       && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
-    || (active === "cast" && spellInfo?.area && !inStory
+    || (itemCast && castCharges.length === 0 && "Too few charges are left for this spell.")
+    || (casting && spellInfo?.area && !inStory
       && spellInfo.kind !== "heal" && spellInfo.kind !== "boon"
       && enemies.length === 0
       && "There are no enemies to hit.")
-    || (active === "use_item" && potions.length === 0 && "You have no potions to use.")
+    || (active === "use_item" && !item && "You have nothing to use: no potion, no charged magic.")
     || "";
   const blockedReason = cannotAct
     ? `${character.name} cannot act (${character.status}).`
@@ -397,6 +417,10 @@ export function ActionBar(
               ["0", "No smite"],
               ...smiteSlots.map((l): [string, string] => [l, `Smite (level ${l} slot)`]),
             ])}
+            {onHit > 0 && select("hitCharges", "Charges", [
+              ["0", "No charge"],
+              ...chargesFor(1, onHit).map((n): [string, string] => [n, `${charges(n)} on a hit`]),
+            ], String(hitCharges))}
           </>
         )}
         {active === "cast" && (
@@ -417,8 +441,14 @@ export function ActionBar(
         )}
         {active === "use_item" && (
           <>
-            {select("potion", "Item", potions.map((p) => [p.name, p.name]))}
-            {targetSelect}
+            {select("potion", "Item", usables.map((p) => [p.name, p.name]))}
+            {casts.length > 1 && select("itemSpell", "Spell of the item",
+              casts.map((c) => [c.spell, rules.spells[c.spell]?.name ?? label(c.spell)]), spell)}
+            {itemCast && castCharges.length > 0 && select("charges", "Charges",
+              castCharges.map((n) => [n, charges(n)]))}
+            {!untargeted ? targetSelect : (
+              <span>{!itemCast || inStory ? "Story effect" : allyKind ? "On the party" : "Against all enemies"}</span>
+            )}
           </>
         )}
       </div>
@@ -446,6 +476,8 @@ export function ActionBar(
   );
 }
 
+const charges = (n: string) => `${n} charge${n === "1" ? "" : "s"}`;
+
 function defaultText(intent: Intent, targets: { id: string; name: string }[]): string {
   const target = targets.find((t) => t.id === intent.target_id)?.name;
   switch (intent.type) {
@@ -456,7 +488,7 @@ function defaultText(intent: Intent, targets: { id: string; name: string }[]): s
     case "cast":
       return `I cast ${label(intent.spell ?? "")}${target ? ` at ${target}` : ""}.`;
     case "use_item":
-      return `I use ${intent.item} on ${target}.`;
+      return `I use ${intent.item}${target ? ` on ${target}` : ""}.`;
     case "pass":
       return "I hold back and watch.";
     case "wake":

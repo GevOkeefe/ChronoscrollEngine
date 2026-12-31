@@ -9,10 +9,11 @@ rarity. The data has no treasure tables, so the chances and coins are this game'
 from uuid import uuid4
 
 from app.game.engine import HINDERS_CHECKS, INCAPACITATING, GameState, Loot, LootItem, TurnContext
-from app.rules import items
+from app.rules import gear, items
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS, Monster
 from app.rules.equipment import ShopItem
+from app.rules.items import MAGIC_FROM_CHALLENGE
 
 SEARCH_DC = 12
 RICH_DC = 17  # a search this good may also turn up the rarer magic
@@ -35,10 +36,6 @@ CHANCE = {
     "artifact": 0,
 }
 _PRICE_BANDS = ((200, "cheap"), (2000, "standard"), (10000, "costly"))
-# The weakest creature that can carry magic of each rarity.
-MAGIC_FROM_CHALLENGE = {
-    "common": 1, "uncommon": 1, "rare": 3, "very rare": 5, "legendary": 10,
-}
 CARRIERS = ("humanoid", "giant", "dragon", "fiend")  # these can own magic
 COIN_CARRIERS = (*CARRIERS, "undead")
 AREA_GOLD = (2, 6)
@@ -99,7 +96,9 @@ def _require_able(character: Character) -> None:
 
 def _add(turn: TurnContext, item: ShopItem) -> None:
     pile = turn.state.loot.items
-    found = next((i for i in pile if i.name == item.name), None)
+    found = next((
+        i for i in pile if i.name == item.name and i.properties == item.properties
+    ), None)
     if found:
         found.quantity += 1
     elif len(pile) < MAX_PILE:
@@ -117,7 +116,7 @@ def _consider(turn: TurnContext, item: ShopItem) -> None:
     """The probability check every candidate has to pass."""
     chance = CHANCE.get(rarity_of(item), 0)
     if chance and turn.die(1000) <= chance:
-        _add(turn, item)
+        _add(turn, gear.concrete(item, turn.die, lambda dice: turn.roll(dice).total))
 
 
 def _consider_magic(turn: TurnContext, rarity: str) -> None:

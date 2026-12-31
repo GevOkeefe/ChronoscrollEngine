@@ -317,14 +317,31 @@ class GameTurnManager(
             character = self._own_character(player, state)
             if character.status != "ok":
                 raise GameError(f"{character.name} is in no state to do that", 409)
+            item = character.find_item(item_id)
+            fighting = any(e.hp > 0 for e in state.encounter.enemies)
+            if item.worn and fighting:
+                raise GameError(f"In a fight there is no time to take off {item.name}", 409)
             character.remove_item(item_id, quantity)
 
         return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def wear_item(self, player: AuthPlayer, item_id: str, worn: bool) -> dict:
+        """Put on or take off something carried. In a fight only a shield, as the action."""
+        return await self._act_at_once(player, lambda turn: turn.wear(item_id, worn), told=False)
 
     async def use_ability(
         self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int
     ) -> dict:
         """Spend a class resource. The engine resolves it at once, without the DM."""
+        return await self._act_at_once(
+            player, lambda turn: abilities.use(turn, ability, target_id, slot, amount)
+        )
+
+    async def _act_at_once(
+        self, player: AuthPlayer, act: Callable[[TurnContext], bool], told: bool = True
+    ) -> dict:
+        """Do something without the DM. `act` returns whether it took the action, which in
+        a fight ends the turn. Unless `told`, only what happens in a fight joins the story."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
@@ -334,7 +351,7 @@ class GameTurnManager(
                 self._require_turn(turn, character.id)
                 if turn.state.encounter.awaiting == character.id:
                     raise GameError("Wait for the Dungeon Master to answer", 409)
-            takes_action = abilities.use(turn, ability, target_id, slot, amount)
+            takes_action = act(turn)
             turn.end_if_won()
             if fighting and takes_action and turn.living_enemies():
                 if turn.state.encounter.extra_actions:
@@ -343,6 +360,8 @@ class GameTurnManager(
                     combat.end_turn(turn)
             turn.end_if_won()
             turn.state.rest = None
+            if not told and not fighting:
+                turn.log.clear()
             await self._keep(db, session, state, turn, None)
 
         return await self._mutate(player.session_id, change, owner=player.id)
@@ -524,6 +543,8 @@ class GameTurnManager(
             if not fighting:
                 turn.count_action()  # short spells run out as the story moves on
             turn.resolve_intent(intent)
+            if intent.type == "free" and not fighting:
+                turn.dress_as_told(action_text)
             turn.state.rest = None  # the story moved on, so any planned rest is off
             # Moving the story along is what makes the area worth searching again.
             ground = turn.state.loot

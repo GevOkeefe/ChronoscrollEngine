@@ -54,7 +54,7 @@ class WardsMixin:
         traits = MONSTERS[enemy.monster].traits
         backed = (traits.pack_tactics or traits.martial_advantage) and self.has_backing(enemy)
         mode = _combine(
-            advantage, self.enemy_attack_mode(enemy, target.id),
+            advantage, self.enemy_attack_mode(enemy, target.id, spell=bool(using)),
             # Of the attacks of a sapped creature only the next roll suffers.
             "disadvantage" if "guarded" in effects or enemy.sapped else "none",
             "advantage" if traits.pack_tactics and backed else "none",
@@ -72,6 +72,8 @@ class WardsMixin:
         # Struck up close, the paralyzed and the sleeping cannot turn the blow aside.
         if hit and attack.melee and not companion and NUMB & set(target.conditions):
             critical = True
+        if critical and not companion and target.worn.no_crits:
+            critical = False
         prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
         if not hit:
             return [self.record(f"{prefix}, miss", PASSED)]
@@ -89,12 +91,10 @@ class WardsMixin:
                 self.record(f"{prefix}, hit. {harm}", FAILED),
                 *self.apply_rider(enemy, attack.rider, target),
             ]
-        damage = sum(amount for amount, _ in parts)
         if weak:
-            damage //= 2
-        resisted = "raging" in effects and {kind for _, kind in parts} <= PHYSICAL
+            parts = [(amount // 2, kind) for amount, kind in parts]
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
-        harm, damage = self.harm(target, damage, critical, resisted)
+        harm, damage = self.harm(target, parts, critical)
         lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
@@ -102,14 +102,22 @@ class WardsMixin:
         return lines + self.apply_rider(enemy, attack.rider, target)
 
     def harm(
-        self, target: Character, amount: int, critical: bool = False, resisted: bool = False,
+        self, target: Character, parts: list[tuple[int, str]], critical: bool = False,
     ) -> tuple[str, int]:
-        """Deal damage to a character: what to say, and how much it was.
-
-        Resistance halves it, once, however many sources of it there are.
+        """Deal damage of some kinds ("" is unknown) to a character: what to say, and how
+        much it was. Resistance halves it, once, however many sources of it there are.
         """
-        if resisted or self.under(target.id, "halves"):
-            amount //= 2
+        worn, all_of_it = target.worn, self.under(target.id, "halves")
+        resisted = set(worn.resists)
+        if target.resists_poison:
+            resisted.add("poison")
+        if "raging" in target.effects:
+            resisted |= PHYSICAL
+        parts = [(amount, kind) for amount, kind in parts if kind not in worn.immune]
+        halved = sum(amount for amount, kind in parts if all_of_it or kind in resisted)
+        amount = sum(amount for amount, _ in parts) - halved + halved // 2
+        if amount and worn.displaced and self.living_enemies():
+            target.effects = {**target.effects, "located": True}  # until its next turn
         return target.take_damage(amount, critical), amount
 
     def aftermath(self, target: Character, damage: int) -> list[str]:

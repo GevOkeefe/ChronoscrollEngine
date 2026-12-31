@@ -361,6 +361,12 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               setShortcut({ ...next, n: (shortcut?.n ?? 0) + 1 });
               setView("story"); // on a narrow screen, show the action bar
             }}
+            onWear={offline || busy || mine.status !== "ok"
+              || (activeTurnId(snapshot) ?? mine.id) !== mine.id ? undefined : (item_id, worn) => {
+                run(() => api("/character/items/wear", {
+                  token: seat.token, body: { item_id, worn },
+                }));
+              }}
             onDrop={offline || mine.status !== "ok" ? undefined : (item_id, quantity) => {
               run(() => api("/character/items/drop", {
                 token: seat.token, body: { item_id, quantity },

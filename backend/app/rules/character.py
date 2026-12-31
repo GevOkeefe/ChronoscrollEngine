@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from app.rules import gear
 from app.rules.data import ABILITIES, CLASSES, CONDITIONS, SKILLS, SUBCLASSES
 from app.rules.dice import Advantage, D20Result, RandomSource, roll_d20, roll_dice
 from app.rules.origins import BACKGROUNDS
@@ -39,6 +40,37 @@ class Item(BaseModel):
     quantity: int = 1
     item_type: str = "gear"
     properties: dict = Field(default_factory=dict)
+    worn: bool = False  # for some things that means held, see `gear.HELD`
+    charges_used: int = 0
+
+    @property
+    def gear(self) -> gear.Gear:
+        return gear.look_up(self.name, self.item_type)
+
+    @property
+    def place(self) -> str:
+        """Where it is worn, or "" if it cannot be."""
+        if self.item_type == "potion":
+            return ""
+        # Armor nobody has statistics for is only dress.
+        if self.gear.place == "armor" and "armor" not in self.properties:
+            return "clothes"
+        return "shield" if self.properties.get("armor") == "shield" else self.gear.place
+
+    def stacks_with(self, other: "Item") -> bool:
+        return (
+            self.name.lower() == other.name.lower() and self.item_type == other.item_type
+            and not (self.worn or other.worn or self.charges_used or other.charges_used)
+            and self.properties.get("charges") == other.properties.get("charges")
+        )
+
+    @property
+    def charges_max(self) -> int:
+        return gear.charges_of(self.name, self.item_type, self.properties)
+
+    @property
+    def charges_left(self) -> int:
+        return max(0, self.charges_max - self.charges_used)
 
 
 class SlotPool(BaseModel):
@@ -114,7 +146,7 @@ class Character(BaseModel):
 
     @property
     def proficiency_bonus(self) -> int:
-        return 2 + (self.level - 1) // 4
+        return 2 + (self.level - 1) // 4 + self.worn.proficiency
 
     @property
     def status(self) -> str:
@@ -127,20 +159,43 @@ class Character(BaseModel):
     @property
     def resists_poison(self) -> bool:
         """Dwarves and stout halflings: advantage on the saves, and half the damage."""
-        return self.race == "dwarf" or self.subrace == "stout"
+        return self.race == "dwarf" or self.subrace == "stout" or self.worn.hardy
+
+    @property
+    def worn(self) -> gear.Power:
+        """What everything worn gives. A second copy of an item adds nothing."""
+        found = {i.name.lower(): i.gear.power for i in self.items if i.worn and i.gear.power}
+        return gear.together(list(found.values())) if found else gear.NOTHING
+
+    def score(self, ability: str) -> int:
+        """An ability score with what is worn."""
+        natural = score = self.abilities[ability]
+        for name, amount in self.worn.raises:
+            if name == ability and natural < 20:
+                score = min(20, score + amount)
+        return max([score, *(value for name, value in self.worn.scores if name == ability)])
 
     def modifier(self, ability: str) -> int:
-        return calculate_modifier(ability, self.abilities[ability])
+        return calculate_modifier(ability, self.score(ability))
 
     def skill_modifier(self, skill: str) -> int:
         if skill not in SKILLS:
             raise RuleError(f"Unknown skill: {skill}")
         bonus = self.proficiency_bonus if skill in self.skills else 0
-        return self.modifier(SKILLS[skill]) + bonus
+        return self.modifier(SKILLS[skill]) + bonus + self.worn.checks
 
     def save_modifier(self, ability: str) -> int:
         bonus = self.proficiency_bonus if ability in self.rules.saving_throws else 0
-        return self.modifier(ability) + bonus
+        return self.modifier(ability) + bonus + self.worn.saves
+
+    def bent(self, skill: str) -> Advantage:
+        """How what is worn sways a skill check: noisy armor, sharp lenses."""
+        worn = self.worn
+        noisy = skill == "stealth" and not worn.quiet and any(
+            i.worn and i.gear.hinders_stealth for i in self.items
+        )
+        keen = skill in worn.keen
+        return "none" if noisy == keen else "advantage" if keen else "disadvantage"
 
     def check(
         self, name: str, advantage: Advantage = "none", rng: RandomSource | None = None,
@@ -152,9 +207,14 @@ class Character(BaseModel):
                 raise RuleError("Saving throws use an ability")
             modifier = self.save_modifier(name)
         elif name in ABILITIES:
-            modifier = self.modifier(name)
+            modifier = self.modifier(name) + self.worn.checks
         else:
             modifier = self.skill_modifier(name)
+            swayed = self.bent(name)
+            if advantage == "none":
+                advantage = swayed
+            elif swayed not in ("none", advantage):
+                advantage = "none"
         result = roll_d20(modifier + bonus, advantage, rng)
         if "inspired" not in self.effects:
             return result
@@ -262,25 +322,178 @@ class Character(BaseModel):
 
     @property
     def wears_armor(self) -> bool:
-        """Whether the character carries armor their class can use (it counts as worn)."""
-        return any(
-            i.properties.get("armor") in self.rules.armor
-            and i.properties["armor"] != "shield" for i in self.items
+        return any(i.worn and i.place == "armor" for i in self.items)
+
+    def unarmored_class(self, base: int = 0) -> int:
+        """Armor Class from what is worn. A spell can set the base without armor (Mage Armor)."""
+        dex, worn = self.modifier("dex"), self.worn
+        armor = next((i.properties for i in self.items if i.worn and i.place == "armor"), None)
+        shield = next((i.properties for i in self.items if i.worn and i.place == "shield"), None)
+        if armor:
+            cap = armor.get("dex_cap")
+            # Heavy armor ignores Dexterity, good or bad.
+            added = 0 if cap == 0 else dex if cap is None else min(dex, cap)
+            total = armor["base"] + added
+        else:
+            total = 10 + dex
+            if self.rules.unarmored_ability:
+                total += max(0, self.modifier(self.rules.unarmored_ability))
+            total = max(total, base + dex, worn.bare_base + dex)
+            total += 0 if shield else worn.bare_ac
+        subclass = self.subclass_rules
+        return (
+            total + (shield["bonus"] if shield else 0) + worn.ac
+            + (subclass.ac_bonus if subclass else 0)
         )
 
-    def unarmored_class(self, base: int) -> int:
-        """Armor class without armor when a spell sets its base (Mage Armor)."""
-        subclass = self.subclass_rules
-        return armor_class_for(
-            self.rules, self.abilities, self.items, subclass.ac_bonus if subclass else 0, base
+    # --- wearing things ---------------------------------------------------
+
+    @property
+    def lent_hp(self) -> int:
+        """Maximum hit points that come from what is worn (an Amulet of Health)."""
+        natural = calculate_modifier("con", self.abilities["con"])
+        return (self.modifier("con") - natural + self.worn.hp_per_level) * self.level
+
+    def refit(self, lent_before: int) -> None:
+        """Bring Armor Class and maximum hit points in line with what is worn now.
+
+        `lent_before` is `lent_hp` from before the change. Current hit points never rise,
+        or taking an amulet off and on would heal.
+        """
+        self.max_hp += self.lent_hp - lent_before
+        self.hp = min(self.hp, self.max_hp)
+        self.armor_class = self.unarmored_class()
+
+    def spell_dc(self, ability: str | None) -> int:
+        """Without a spellcasting ability only proficiency counts (for magic items)."""
+        modifier = self.modifier(ability) if ability else 0
+        return 8 + self.proficiency_bonus + modifier + self.worn.spell_dc
+
+    def spell_attack(self, ability: str | None) -> int:
+        modifier = self.modifier(ability) if ability else 0
+        return self.proficiency_bonus + modifier + self.worn.spell_attack
+
+    @property
+    def initiative(self) -> int:
+        """An ability check, so a Luckstone helps."""
+        alert = self.proficiency_bonus if self.feat == "alert" else 0
+        return self.modifier("dex") + alert + self.worn.checks
+
+    def weapon_power(self, weapon: Item) -> gear.Power:
+        """The magic of a weapon in this character's hands."""
+        known = weapon.gear
+        if not known.power or known.attunes and not weapon.worn:
+            power = gear.NOTHING
+        else:
+            power = known.power
+        if self.worn.archer and weapon.properties.get("weapon") in ("longbow", "shortbow"):
+            power = replace(power, archer=True)
+        return power
+
+    def is_proficient(self, weapon: Item, power: gear.Power) -> bool:
+        if weapon.gear.magic == "sun blade":  # as if it were a shortsword too
+            return self.rules.is_proficient(weapon.properties) or self.rules.is_proficient(
+                {**weapon.properties, "ability": "finesse"})
+        return power.archer or self.rules.is_proficient(weapon.properties)
+
+    def attuned(self) -> list[Item]:
+        return [i for i in self.items if i.worn and i.gear.attunes]
+
+    def _fits(self, needs: tuple[str, ...]) -> bool:
+        caster = bool(self.rules.caster or self.feat_spells)
+        return not needs or bool({self.class_name, self.race} & set(needs)) or (
+            caster and "spellcaster" in needs
         )
 
-    def refit_armor(self) -> None:
-        """Recompute Armor Class after armor is gained or lost."""
-        subclass = self.subclass_rules
-        self.armor_class = armor_class_for(
-            self.rules, self.abilities, self.items, subclass.ac_bonus if subclass else 0
-        )
+    def wear_blocker(self, item: Item) -> str:
+        """Why the character could never wear this, or ""."""
+        known, place = item.gear, item.place
+        if not place:
+            return f"{item.name} is not something to wear"
+        kind = item.properties.get("armor")
+        if place in ("armor", "shield") and kind not in self.rules.armor:
+            if not known.any_training:
+                return f"A {self.rules.label.lower()} is not trained to use {item.name}"
+        if not self._fits(known.by):
+            who = ", ".join(known.by[:-1]) + (" or " if len(known.by) > 1 else "") + known.by[-1]
+            return f"{item.name} works only for a {who}"
+        return ""
+
+    def put_on(self, ref: str) -> tuple[Item, Item | None]:
+        """Wear something from the pack. Returns it, and what it took the place of."""
+        item = self.find_item(ref, worn=False)
+        if item.worn:
+            raise RuleError(f"{self.name} already wears {item.name}")
+        if blocker := self.wear_blocker(item):
+            raise RuleError(blocker)
+        here = [i for i in self.items if i.worn and i.place == item.place]
+        old = None
+        if item.place == "ring":
+            if len(here) >= gear.MAX_RINGS:
+                raise RuleError(
+                    f"{self.name} already wears {gear.MAX_RINGS} rings; take one off first"
+                )
+        elif item.place != gear.HELD and here:
+            old = here[0]
+        if item.gear.attunes:
+            attuned = [i for i in self.attuned() if i is not old]
+            if any(i.name.lower() == item.name.lower() for i in attuned):
+                raise RuleError(f"{self.name} is already attuned to a {item.name}")
+            if len(attuned) >= gear.MAX_ATTUNED:
+                names = ", ".join(i.name for i in attuned)
+                raise RuleError(
+                    f"{self.name} is attuned to {gear.MAX_ATTUNED} items already ({names}); "
+                    "take one off first"
+                )
+        lent = self.lent_hp
+        item = self.single_out(item)
+        if old:
+            self._stow(old)
+        item.worn = True
+        self.refit(lent)
+        return item, old
+
+    def single_out(self, item: Item) -> Item:
+        """One of several alike, apart from the others: to wear it, or to spend its charges."""
+        if item.quantity == 1:
+            return item
+        if len(self.items) >= MAX_ITEMS:
+            raise RuleError("Inventory is full")
+        item.quantity -= 1
+        item = item.model_copy(update={"id": str(uuid4()), "quantity": 1}, deep=True)
+        self.items = [*self.items, item]
+        return item
+
+    def take_off(self, ref: str) -> Item:
+        item = self.find_item(ref, worn=True)
+        if not item.worn:
+            raise RuleError(f"{self.name} is not wearing {item.name}")
+        lent = self.lent_hp
+        self._stow(item)
+        self.refit(lent)
+        return item
+
+    def _stow(self, item: Item) -> None:
+        """Back into the pack, with others of its kind."""
+        item.worn = False
+        same = next((i for i in self.items if i is not item and i.stacks_with(item)), None)
+        if same and same.quantity + item.quantity <= MAX_ITEM_QUANTITY:
+            same.quantity += item.quantity
+            self.items = [i for i in self.items if i is not item]
+
+    def dress(self) -> None:
+        """Put on the best armor and shield in the pack (a new character's)."""
+        for place in ("armor", "shield"):
+            best = None
+            for item in self.items:
+                if item.place != place or self.wear_blocker(item):
+                    continue
+                trial = self.model_copy(deep=True)
+                trial.put_on(item.id)
+                if best is None or trial.armor_class > best[0]:
+                    best = trial.armor_class, item.id
+            if best:
+                self.put_on(best[1])
 
     # --- rests and resources --------------------------------------------
 
@@ -363,9 +576,10 @@ class Character(BaseModel):
 
     # --- inventory ------------------------------------------------------
 
-    def find_item(self, ref: str) -> Item:
+    def find_item(self, ref: str, worn: bool = True) -> Item:
+        """An item by id or name. Of several with one name, `worn` says which comes first."""
         wanted = ref.strip().lower()
-        for item in self.items:
+        for item in sorted(self.items, key=lambda i: i.worn != worn):
             if item.id == ref or item.name.lower() == wanted:
                 return item
         # "healing potion" for "Potion of Healing": the one item with all those words.
@@ -383,59 +597,24 @@ class Character(BaseModel):
     ) -> Item:
         if not 1 <= quantity <= MAX_ITEM_QUANTITY:
             raise RuleError("Invalid item quantity")
+        new = Item(name=name, quantity=quantity, item_type=item_type, properties=properties or {})
         for item in self.items:
-            if item.name.lower() == name.lower() and item.item_type == item_type:
+            if item.stacks_with(new):
                 item.quantity = min(MAX_ITEM_QUANTITY, item.quantity + quantity)
                 return item
         if len(self.items) >= MAX_ITEMS:
             raise RuleError("Inventory is full")
-        item = Item(name=name, quantity=quantity, item_type=item_type, properties=properties or {})
-        self.items = [*self.items, item]
-        if "armor" in item.properties:
-            self.refit_armor()
-        return item
+        self.items = [*self.items, new]
+        return new
 
     def remove_item(self, ref: str, quantity: int = 1) -> Item:
-        item = self.find_item(ref)
+        item = self.find_item(ref, worn=False)
         if not 1 <= quantity <= item.quantity:
             raise RuleError(f"{self.name} only has {item.quantity} x {item.name}")
+        lent = self.lent_hp
         item.quantity -= quantity
         if item.quantity == 0:
             self.items = [i for i in self.items if i.id != item.id]
-            if "armor" in item.properties:
-                self.refit_armor()
+            if item.worn:
+                self.refit(lent)
         return item
-
-
-def armor_class_for(
-    rules, abilities: dict[str, int], items: list[Item], bonus: int, unarmored_base: int = 0
-) -> int:
-    """Best armor the class can use (or unarmored defense), plus shield and bonus."""
-    dex = calculate_modifier("dex", abilities["dex"])
-    worn = []
-    shield = 0
-    for item in items:
-        kind = item.properties.get("armor")
-        if kind not in rules.armor:
-            continue
-        if kind == "shield":
-            shield = item.properties["bonus"]
-            continue
-        cap = item.properties.get("dex_cap")
-        if cap == 0:  # heavy armor ignores Dexterity, good or bad
-            added = 0
-        else:
-            added = dex if cap is None else min(dex, cap)
-        worn.append(item.properties["base"] + added)
-    if worn:
-        base = max(worn)
-    else:
-        base = 10 + dex
-        if rules.unarmored_ability:
-            extra = calculate_modifier(
-                rules.unarmored_ability, abilities[rules.unarmored_ability]
-            )
-            base += max(0, extra)
-        base = max(base, unarmored_base + dex)
-    return base + shield + bonus
-

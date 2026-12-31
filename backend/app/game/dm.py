@@ -272,7 +272,9 @@ _TOOLS = {t.name: t for t in (
     _Tool("cast_spell", "The acting character casts a spell. slot_level is 0 for cantrips. "
           "Healing and protecting spells take a character id as target, others an enemy id.", CastSpellArgs,
           lambda c, a: c.cast(a.spell, a.slot_level, a.target_id or None)),
-    _Tool("use_item", "The acting character drinks or administers a healing potion.",
+    _Tool("use_item", (
+        "The acting character drinks or administers a potion, or uses a magic item that has "
+        "charges."),
           UseItemArgs, lambda c, a: c.use_item(a.item_name, a.target_id or None)),
     _Tool("spawn_enemy", "Add monsters to the encounter. monster is a creature such as "
           "goblin or brown bear; count is how many of that kind; name may be empty.",
@@ -391,7 +393,11 @@ def _character_state(c: Character, acting: bool, armor_class: int) -> dict:
             "gold_gp": c.gold_cp / 100,
             "spell_slots": {lvl: p.remaining for lvl, p in c.spell_slots.items()},
             "known_spells": [*c.spells, *c.feat_spells],
-            "items": [f"{i.name} x{i.quantity}" for i in c.items],
+            "items": [
+                f"{i.name}{f' x{i.quantity}' if i.quantity > 1 else ''}"
+                f"{(' (held)' if i.place == 'held' else ' (worn)') if i.worn else ''}"
+                for i in c.items
+            ],
         }
     # Empty values cost tokens and tell the model nothing.
     return {key: value for key, value in entry.items() if value not in ("", [], {})}
@@ -505,7 +511,7 @@ def tools_for(context: DMContext) -> list[ToolSpec]:
         unusable |= {"player_attack", "cast_spell", "use_item"}
     if not (actor.spells or actor.feat_spells):
         unusable.add("cast_spell")
-    if not any(i.item_type == "potion" for i in actor.items):
+    if not any(i.item_type == "potion" or i.charges_left for i in actor.items):
         unusable.add("use_item")
     return [t for t in TOOL_SPECS if t.name not in unusable]
 

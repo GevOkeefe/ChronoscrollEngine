@@ -324,6 +324,11 @@ async def drop_item(body: schemas.DropItem, player: Player, manager: Manager) ->
     return await manager.drop_item(player, body.item_id, body.quantity)
 
 
+@router.post("/character/items/wear")
+async def wear_item(body: schemas.WearItem, player: Player, manager: Manager) -> dict:
+    return await manager.wear_item(player, body.item_id, body.worn)
+
+
 @router.post("/session/{session_id}/companions/summon")
 async def summon_companion(
     session_id: UUID, body: schemas.Summon, player: Player, manager: Manager

@@ -103,6 +103,8 @@ CREATE TABLE inventory_items (                  -- "InventoryItem"
   quantity     integer NOT NULL CHECK (quantity >= 1),
   item_type    varchar(20) NOT NULL,
   properties   jsonb   NOT NULL,
+  worn         boolean NOT NULL,
+  charges_used integer NOT NULL,
   position     integer NOT NULL
 );
 
@@ -468,6 +470,14 @@ the spells the engine can resolve. `game/enemy_magic.py` chooses one, spends the
 (`characters.auto_counterspell`, migration 0021) and applies it. A lasting spell is an ordinary
 active spell with the creature as caster; the conditions it gives are an affliction that names the
 spell, and the two always end together. `Encounter.reacted` keeps everyone to one reaction a round.
+
+Magic items are data too. `rules/gear.py` looks an item up by name: where it is worn, whether it needs
+attunement, its constant effect (`Power`) and its charges. Nothing of that is stored or taken from a
+model. `Character.worn` adds up everything worn, and scores, saves, checks and Armor Class read it.
+`game/wearing.py` puts things on and off (`POST /api/character/items/wear`) and spends charges: an item
+casts through the same code as a spell slot, which differ only in their `Source` (level, DC, attack
+bonus, payment). Maximum hit points lent by an item (`Character.lent_hp`) are always worked out from the
+natural scores, so they cannot drift.
 
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,

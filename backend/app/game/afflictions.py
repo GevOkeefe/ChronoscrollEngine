@@ -88,6 +88,8 @@ class AfflictionsMixin:
             rider.damage and rider.damage[1] == "poison"
         )
         hardy = poison and target.resists_poison
+        if poison and target.worn.unpoisoned:
+            return [self.record(f"The poison does nothing to {target.name}", PASSED)]
         roll = self.check(target, rider.ability, "advantage" if hardy else "none", save=True)
         saved = roll.total >= rider.dc
         lines = [self.record(
@@ -99,7 +101,7 @@ class AfflictionsMixin:
             amount = self._roll(dice).total
             if saved:
                 amount //= 2
-            outcome, amount = self.harm(target, amount, resisted=hardy)
+            outcome, amount = self.harm(target, [(amount, kind)])
             lines.append(self.record(f"{kind.capitalize()}: {outcome}", FAILED))
             if rider.stable and target.status == "dying":
                 target.stabilize()
@@ -257,7 +259,8 @@ class AfflictionsMixin:
                 continue
             hardy = "poisoned" in affliction.conditions and character.resists_poison
             roll = self.check(
-                character, affliction.ability, "advantage" if hardy else "none", save=True
+                character, affliction.ability, "advantage" if hardy else "none", save=True,
+                spell=bool(affliction.spell),
             )
             saved = roll.total >= affliction.dc
             self.record(

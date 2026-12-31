@@ -1,9 +1,11 @@
 """What an item name means: its statistics, damage type and description.
 
-Equipment works as the engine's rules allow. Of the magic items, only healing
-potions have a mechanical effect; the rest are described and play out in the story.
+Equipment works as the engine's rules allow. A magic weapon or suit of armor is named
+after its magic and its kind: "Longsword, +1", "Flame Tongue (Greatsword)". What magic
+does is in `rules/gear.py`.
 """
 
+import re
 from functools import cache
 
 from app.rules import srd
@@ -27,6 +29,17 @@ _ALIASES = {
 }
 # Staffs are fought with as quarterstaffs.
 STAFF = "Quarterstaff"
+# The weakest creature that carries magic of each rarity, and the lowest level at which the
+# AI may hand it out. Artifacts are never found.
+MAGIC_FROM_CHALLENGE = {
+    "common": 1, "uncommon": 1, "rare": 3, "very rare": 5, "legendary": 10,
+}
+_SWORDS = ("greatsword", "longsword", "rapier", "scimitar", "shortsword")
+_SLASHING = ("greatsword", "longsword", "scimitar")
+_KIND = re.compile(r"^(weapon|armor) \((.+?)\)")
+_PLUS = re.compile(r"^(?:\+([1-3]) (.+?)|(.+?),? \+([1-3]))$")
+_FAMILY = re.compile(r"^(.+) \((.+)\)$")
+_RESISTANT = re.compile(r"^armor of \w+ resistance$")
 
 
 def _magic() -> dict[str, dict]:
@@ -158,9 +171,69 @@ def _explained(record: dict) -> list[str]:
     ]
 
 
-def stock(name: str) -> ShopItem | None:
-    """Real statistics for ordinary equipment and healing potions, or None."""
+def _shop(name: str) -> ShopItem | None:
+    """An ordinary weapon or armor by its name, or None."""
     wanted = name.strip().lower()
+    return next((
+        i for i in SHOP.values() if i.item_type in ("weapon", "armor")
+        and wanted in (i.name.lower(), _ALIASES.get(i.name.lower(), "").lower())
+    ), None)
+
+
+@cache
+def bases(magic_name: str) -> tuple[ShopItem, ...]:
+    """The kinds of weapon or armor that can carry this magic, from its first line."""
+    record = MAGIC_ITEMS[magic_name]
+    if record["equipment_category"]["index"] == "staff":
+        return (_shop(STAFF),)
+    found = _KIND.match(srd.text(record).lower())
+    if not found:
+        return ()
+    kind, what = found.groups()
+    if kind == "armor" and ("light" in what or "medium" in what):
+        return tuple(
+            i for i in SHOP.values() if i.properties.get("armor", "shield") in what
+            and not (i.name == "Hide Armor" and "not hide" in what)
+        )
+    if what == "any":
+        return tuple(i for i in SHOP.values() if i.item_type == "weapon")
+    if "sword" in what or "axe" in what:
+        if what.startswith("any"):
+            swords = _SLASHING if "slashing" in what else _SWORDS if "sword" in what else ()
+            return tuple(
+                i for i in SHOP.values() if i.item_type == "weapon"
+                and (i.key in swords or "axe" in what and i.key.endswith("axe"))
+            )
+    one = _shop(what) or _shop(f"{what} armor")
+    return (one,) if one else ()
+
+
+@cache
+def magic_parts(name: str) -> tuple[str, ShopItem | None]:
+    """The magic of a name (a key of MAGIC_ITEMS, or "") and the real thing that carries it."""
+    wanted = " ".join(name.lower().split())
+    if wanted in MAGIC_ITEMS:
+        kinds = bases(wanted)
+        return wanted, kinds[0] if len(kinds) == 1 else None
+    if found := _PLUS.match(wanted):
+        base = _shop(found[2] or found[3])
+        if base:
+            return f"{base.item_type}, +{found[1] or found[4]}", base
+    if found := _FAMILY.match(wanted):
+        magic = "armor of resistance" if _RESISTANT.match(found[1]) else found[1]
+        base = _shop(found[2])
+        if magic in MAGIC_ITEMS and base in bases(magic):
+            return magic, base
+    return "", None
+
+
+def stock(name: str) -> ShopItem | None:
+    """Real statistics for equipment, magic weapons and armor, and healing potions, or None."""
+    wanted = name.strip().lower()
+    magic, base = magic_parts(name)
+    if magic and base:
+        name = name.strip()
+        return ShopItem(key_for(name), name, base.item_type, 0, dict(base.properties))
     if wanted == "staff":
         wanted = STAFF.lower()
     for item in SHOP.values():
@@ -187,11 +260,12 @@ def damage_type(name: str) -> str | None:
 @cache
 def description(name: str) -> str:
     """A short account of an item, or "" if the data has none."""
-    magic = MAGIC_ITEMS.get(name.strip().lower())
+    magic, base = magic_parts(name)
     if magic:
-        words = srd.text(magic)
-        if magic["name"] not in HEALING_POTIONS:
-            words = f"Magic item; its effect plays out in the story.\n{words}"
+        words = srd.text(MAGIC_ITEMS[magic])
+        if base:
+            facts = "\n".join(f.replace("**", "") for f in item_facts(_record(base.name)))
+            words = f"{words}\n{facts}"
     else:
         record = _record(name)
         if not record:
@@ -207,8 +281,25 @@ def description(name: str) -> str:
 
 def magic_rarity(name: str) -> str | None:
     """"common" to "artifact" for a magic item, None for anything else."""
+    magic, _ = magic_parts(name)
+    return MAGIC_ITEMS[magic]["rarity"]["name"].lower() if magic else None
+
+
+def magic_item(name: str) -> ShopItem | None:
+    """A magic item without statistics of its own, such as a ring or a family of weapons."""
     record = MAGIC_ITEMS.get(name.strip().lower())
-    return record["rarity"]["name"].lower() if record else None
+    if record is None:
+        return None
+    kind = "potion" if record["equipment_category"]["index"] == "potion" else "gear"
+    return ShopItem(key_for(record["name"]), record["name"][:MAX_NAME], kind, 0, {})
+
+
+@cache
+def armor_drawbacks(name: str) -> tuple[bool, int]:
+    """Whether armor hinders Stealth, and the Strength it asks for."""
+    _, base = magic_parts(name)
+    record = _record(base.name if base else name) or {}
+    return bool(record.get("stealth_disadvantage")), record.get("str_minimum") or 0
 
 
 def cost_cp(name: str) -> int | None:
@@ -222,21 +313,16 @@ def cost_cp(name: str) -> int | None:
 
 @cache
 def magic_finds(rarity: str) -> tuple[ShopItem, ...]:
-    """Every magic item of one rarity. Only healing potions do anything by themselves."""
+    """Every magic item of one rarity. Weapons and armor among them are still general:
+    `gear.concrete` settles which kind is found."""
     found = []
     for record in MAGIC_ITEMS.values():
         if record["rarity"]["name"].lower() != rarity:
             continue
         name = record["name"]
         category = record["equipment_category"]["index"]
-        if name in HEALING_POTIONS:
+        if name in HEALING_POTIONS or magic_parts(name)[1]:
             found.append(stock(name))
-        elif category == "staff":
-            # A magic staff is still a staff: it can be swung as a quarterstaff.
-            base = stock(STAFF)
-            found.append(ShopItem(
-                key_for(name), name[:MAX_NAME], "weapon", 0, dict(base.properties),
-            ))
         else:
             found.append(ShopItem(
                 key_for(name), name[:MAX_NAME], "potion" if category == "potion" else "gear", 0,

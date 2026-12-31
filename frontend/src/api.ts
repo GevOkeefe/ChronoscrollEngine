@@ -10,6 +10,20 @@ export interface Item {
   item_type: string;
   properties: Record<string, string>;
   description?: string;
+  /** What its magic does in this game, in one line. */
+  works?: string;
+  worn?: boolean;
+  /** Where it is worn; "" cannot be. */
+  place?: string;
+  attunes?: boolean;
+  /** Why this character can never wear it. */
+  cannot_wear?: string;
+  charges?: {
+    max: number; left: number;
+    casts: { spell: string; cost: number; most: number }[];
+    /** Charges that one hit with this weapon can spend. */
+    on_hit: number;
+  } | null;
 }
 
 export interface Resource {
@@ -58,6 +72,10 @@ export interface Character {
   class_label: string;
   level: number;
   abilities: Record<Ability, number>;
+  /** Ability scores with what is worn. */
+  scores?: Record<Ability, number>;
+  /** How many worn items are attuned, and how many can be. */
+  attuned?: [number, number];
   modifiers: Record<Ability, number>;
   saving_throws: Record<Ability, number>;
   skills: Record<string, number>;
@@ -210,7 +228,7 @@ export interface Snapshot {
   };
   rest: RestProposal | null;
   loot: {
-    items: { id: string; name: string; quantity: number; description?: string }[];
+    items: { id: string; name: string; quantity: number; description?: string; works?: string }[];
     gold_cp: number;
     bodies: string[];
     search_blocked: string | null;
@@ -384,6 +402,7 @@ export interface Intent {
   spell?: string;
   slot_level?: number;
   smite?: number;
+  charges?: number;
 }
 
 export interface Seat {

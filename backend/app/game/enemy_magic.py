@@ -252,7 +252,7 @@ class EnemyMagicMixin:
                     modifier = ALL_MONSTERS[target.monster].save_modifiers[ability]
                     save = roll_d20(modifier, "none", self.rng)
                 else:
-                    save = self.check(target, ability, save=True)
+                    save = self.check(target, ability, save=True, spell=bool(spell))
                 saved = save.total >= dc
                 if saved:
                     damage = rolled // 2 if half else 0
@@ -261,16 +261,18 @@ class EnemyMagicMixin:
                     f"{'success' if saved else 'failure'}. "
                 )
             elif spell == "magic_missile" and not companion and (
-                self._has_spell(target.id, "shield") or self._raise_shield(target)
+                target.worn.missile_proof
+                or self._has_spell(target.id, "shield") or self._raise_shield(target)
             ):
-                lines.append(self.record(f"The shield stops every dart at {target.name}", PASSED))
+                what = "brooch" if target.worn.missile_proof else "shield"
+                lines.append(self.record(f"The {what} stops every dart at {target.name}", PASSED))
                 continue
             if not damage:
                 outcome = f"{target.name} is unhurt"
             elif companion:
                 outcome = self.hurt_companion(target, [(damage, kind)])
             else:
-                outcome, damage = self.harm(target, damage)
+                outcome, damage = self.harm(target, [(damage, kind)])
             lines.append(self.record(prefix + outcome, PASSED if saved else FAILED))
             if damage and not companion:
                 lines += self.aftermath(target, damage)
@@ -314,6 +316,12 @@ class EnemyMagicMixin:
     def _not_resisting(
         self, enemy: Enemy, casting: Casting, effect: SpellEffect, targets: list[Character]
     ) -> list[Character]:
+        for character in list(targets):
+            worn = character.worn
+            if (effect.condition in ("paralyzed", "restrained") and worn.free
+                    or effect.condition == "poisoned" and worn.unpoisoned):
+                self.record(f"The spell cannot hold {character.name}", PASSED)
+                targets = [c for c in targets if c is not character]
         if effect.pool:  # Sleep: no saving throw, the weakest first while the dice last
             count, sides = effect.pool
             left = self._roll(f"{count}d{sides}").total
@@ -328,7 +336,7 @@ class EnemyMagicMixin:
         if effect.spell_attack:
             struck = []
             for character in targets:
-                mode = self.enemy_attack_mode(enemy, character.id)
+                mode = self.enemy_attack_mode(enemy, character.id, spell=True)
                 hit, _, text = self._attack_roll(
                     casting.to_hit, self.armor_class(character), mode, roller=enemy.id
                 )
@@ -341,7 +349,7 @@ class EnemyMagicMixin:
             return struck
         caught = []
         for character in targets:
-            roll = self.check(character, effect.save, save=True)
+            roll = self.check(character, effect.save, save=True, spell=True)
             saved = roll.total >= casting.dc
             self.record(
                 f"{character.name} {effect.save} save vs DC {casting.dc}: {roll.breakdown}, "

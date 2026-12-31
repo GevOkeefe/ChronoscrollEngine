@@ -158,7 +158,61 @@ log above each reply.
 - **New code** (host, under **Settings**) replaces the join code. The old one stops admitting people, and
   players already in the game stay.
 - **Drop** beside an item throws it away for good, after you confirm. Your character
-  must be conscious.
+  must be conscious. In a fight worn things cannot be dropped.
+
+## Wearing things and magic items
+
+The **Bag** lists what is worn above what is only carried. **Put on** and **Take off** work at once,
+without the Dungeon Master, and so does writing "I put on my chain mail" outside a fight.
+
+- **Armor and shields count only while worn.** A new character starts out wearing what they bought, and
+  characters saved before this existed wear the armor that counted for them. Armor found later must be put on.
+- **One thing in each place:** armor, shield, clothes, cloak, head, eyes, neck, hands, wrists, waist and
+  feet. Putting on a second swaps the two. **Up to five rings** can be worn at once (this game's own number).
+- **Clothes and trinkets without magic** can be worn too, also those the story made up ("silver
+  mask"): the last word of the name says where they go. The Dungeon Master sees what is worn.
+- **Armor your class is not trained for is refused.** Noisy armor gives disadvantage on Stealth, and heavy
+  armor takes 10 feet of speed from those too weak for it. Mithral does neither.
+- **In a fight only a shield can change**, on your own turn, as your action.
+- **Ordinary weapons** are chosen with each attack and need no equipping.
+
+### Attunement
+
+Some magic works only once you are attuned. Putting the item on (or **Attune**, for wands, staffs, stones and
+some weapons) does that at once; taking it off ends it. **Three attuned items at most**, all places together, and
+"by a wizard" or "by a spellcaster" is enforced. Two copies of one item do not add up.
+
+### What magic items do
+
+Each magic item says in one line what it does here. The numbers come from the item's own text.
+
+| Effect | Examples |
+|---|---|
+| Armor Class, saves, checks | Armor +1 to +3, Ring and Cloak of Protection, Bracers of Defense, Luckstone, dragon scale mail |
+| Ability scores | Gauntlets of Ogre Power, Headband of Intellect, Belts of Giant Strength, Ioun Stones. An Amulet of Health also lends maximum hit points |
+| Half damage of a kind | Rings and Armor of Resistance, Ring of Warmth, Brooch of Shielding |
+| Weapons | +1 to +3, Flame Tongue, Frost Brand, Sun Blade, Giant Slayer, Vicious Weapon, Bracers of Archery |
+| Defence | Adamantine Armor, Cloak of Displacement, Mantle of Spell Resistance, Ring of Free Action |
+| Spells and skills | Wand of the War Mage, Robe of the Archmagi, Cloak of Elvenkind, Eyes of the Eagle |
+
+- **Charges:** choose **Use an item**, the spell, the number of charges and a target. It takes your
+  action and no spell slot. The save DC and attack bonus are the item's, or yours if it names none. Works
+  for wands (Magic Missiles, Fireballs, Lightning Bolts, Web, Fear, Paralysis, Binding), staffs (Healing, Fire,
+  Frost, Power, the Magi, the Woodlands), Circlet of Blasting, Helm of Brilliance, Ring of the Ram, both magic
+  necklaces and more. A Pearl of Power returns your highest spent slot up to level 3.
+- **Charges on a hit** (Staff of Striking, Staff of Withering, Dagger of Venom) are chosen with the attack
+  and spent only if it hits.
+- **Charges return on a long rest**, with the item's own dice. Where the item says so, using the last one rolls
+  a d20, and on a 1 the item is destroyed.
+- **Other charged items** (Medallion of Thoughts, Wand of Secrets) only count their charges; the story tells
+  the effect.
+- **The AI cannot give away strong magic early:** common and uncommon items from level 1, rare from 3, very rare
+  from 5, legendary never. Loot keeps its [own chances](#what-can-turn-up). A human DM has no limit.
+- **Left to the story:** flying, teleporting, summoning, wishes, curses, changing shape, spells above level 3,
+  the Bags of Tricks and the Deck of Many Things, and side effects such as a Giant Slayer knocking giants down.
+
+Magic items make fights easier. In a simulation with one or two typical items each, four level 5
+characters went from losing 6% of the largest fights to none, and at level 3 two characters from 34% to 22%.
 
 ## Companions
 
@@ -396,7 +450,7 @@ and licence).
   every conscious character saves against it, since positions are not tracked, and it
   returns on the recharge roll. Damage resistance, immunity and
   vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
-  their damage here, because only the Magic Weapon spell makes a weapon magical. Legendary
+  their damage here, because magic weapons are rare. Legendary
   actions, reactions other than Shield and most special traits are not played out by the engine.
 - **What a hit does besides damage** is read from the creature's own text; see
   [Conditions and monster hits](#conditions-and-monster-hits).
@@ -404,8 +458,8 @@ and licence).
 - **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
   roll or saving throw are resolved by the engine, and so are the
   [spells that last](#spells-that-last); the rest are story effects.
-- **Items:** equipment granted or found has its real statistics. Healing potions work;
-  other magic items are described, and their effects play out in the story.
+- **Items:** equipment granted or found has its real statistics. Healing potions and many
+  [magic items](#wearing-things-and-magic-items) work; the rest play out in the story.
 - **Descriptions:** open "About" under an item, spell or condition; hover over a skill,
   ability score or your languages.
 - **Race and class text:** the character sheet and creation form show the rulebook's
@@ -527,7 +581,7 @@ this game's Dexterity value for them.
 | Rest | Restores |
 |---|---|
 | Short | HP, only through the hit dice you spend (the box is pre-filled when you are hurt). Warlock spell slots. |
-| Long | All HP, all hit dice, all spell slots and Magic Initiate's free casting. |
+| Long | All HP, all hit dice, all spell slots, Magic Initiate's free casting and charges of magic items. |
 | Long, interrupted after the first watch | The same as a short rest. |
 | Short, or long interrupted on the first watch | Nothing. |
 
@@ -792,6 +846,8 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
   opportunity attacks or reactions other than Shield and Counterspell. The push and slow masteries are narrated only.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](#spells-that-last) only.
+- Magic items that fly, teleport, summon, curse or grant wishes are left to the story. Untrained armor is
+  refused instead of worn at a penalty, and attuning takes no rest.
 - Multiclassing and feats in place of ability score improvements are not offered.
 - A player has one active character per game; rejoining as a new player would give fresh dice rolls.
 - One API instance only.

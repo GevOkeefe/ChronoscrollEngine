@@ -1,21 +1,12 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ABILITIES, coins, label, signed, spellHint, wayOut,
+  ABILITIES, label, signed, spellHint, wayOut,
   type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Note, type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
+import { About } from "./About";
+import { Bag } from "./Bag";
 import { useConfirm } from "./Confirm";
-
-/** A description from the rules reference, folded away until asked for. */
-export function About({ name, text }: { name: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <details className="about">
-      <summary aria-label={`About ${name}`}>About</summary>
-      <p>{text}</p>
-    </details>
-  );
-}
 
 /** Rulebook passages, each folded away under its name. */
 export function Passages({ title, notes }: { title: string; notes: Note[] }) {
@@ -164,7 +155,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield, onAutoCounterspell,
+  onAutoShield, onAutoCounterspell, onWear,
 }: {
   character: Character;
   rules: Rules;
@@ -180,6 +171,8 @@ export function CharacterSheet({
   onAutoCounterspell?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
+  /** Given, things can be put on and taken off. */
+  onWear?: (itemId: string, worn: boolean) => void;
   /** Given, class abilities can be used. */
   play?: Play;
   /** Given, attacks, spells and items offer to fill in the action bar. */
@@ -198,7 +191,8 @@ export function CharacterSheet({
   const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
   const casting = c.spellcasting;
   // What Aid lends is told by its spell, below.
-  const effects = Object.entries(c.effects ?? {}).filter(([key]) => key !== "aided");
+  const effects = Object.entries(c.effects ?? {})
+    .filter(([key]) => key !== "aided" && key !== "located");
   const enchantments = activeSpells.filter((s) => s.targets.includes(c.id));
   const held = activeSpells.find((s) => s.caster_id === c.id && s.concentration);
   const casterOf = (s: ActiveSpell) =>
@@ -351,8 +345,11 @@ export function CharacterSheet({
                   <span>{ability.toUpperCase()}</span>
                   <strong data-testid={`mod-${ability}`}>{signed(c.modifiers[ability])}</strong>
                   <span className="score" data-testid={`score-${ability}`}>
-                    {c.abilities[ability]}
+                    {c.scores?.[ability] ?? c.abilities[ability]}
                   </span>
+                  {c.scores && c.scores[ability] !== c.abilities[ability] && (
+                    <small title="Raised by something you wear">own {c.abilities[ability]}</small>
+                  )}
                   <small className={proficient ? "proficient" : ""}>
                     save {signed(c.saving_throws[ability])}
                   </small>
@@ -522,52 +519,8 @@ export function CharacterSheet({
       ))}
 
       {panel("Bag", (
-        <>
-          <p className="coins">Money: {coins(c.gold_cp)}</p>
-          <ul className="inventory">
-            {c.items.map((item) => {
-              const mastery = c.masteries.includes(String(item.properties.weapon))
-                ? String(item.properties.mastery)
-                : "";
-              return (
-                <li key={item.id}>
-                  <span>
-                    {item.name} &times; {item.quantity}
-                    {item.properties.damage && <small> {item.properties.damage}</small>}
-                    {mastery && (
-                      <small className="proficient" title={rules.masteries[mastery]}>
-                        {" "}{label(mastery)}
-                      </small>
-                    )}
-                  </span>
-                  <About name={item.name} text={item.description} />
-                  {onShortcut && item.item_type !== "weapon" && item.item_type !== "armor" && (
-                    <button className="quiet drop" aria-label={`Use ${item.name}`}
-                      onClick={() => onShortcut(item.item_type === "potion"
-                        ? { kind: "use_item", choice: { potion: item.name } }
-                        : { kind: "free", text: `I use my ${item.name}.` })}>
-                      Use
-                    </button>
-                  )}
-                  {onDrop && (
-                    <>
-                      <button className="quiet drop" aria-label={`Throw away one ${item.name}`}
-                        onClick={() => drop(item.id, item.name, 1)}>
-                        {item.quantity > 1 ? "Drop 1" : "Drop"}
-                      </button>
-                      {item.quantity > 1 && (
-                        <button className="quiet drop" aria-label={`Throw away all ${item.name}`}
-                          onClick={() => drop(item.id, item.name, item.quantity)}>
-                          All
-                        </button>
-                      )}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <Bag character={c} rules={rules} fighting={Boolean(play?.enemies.length)}
+          onDrop={onDrop && drop} onWear={onWear} onShortcut={onShortcut} />
       ))}
       {dialog}
     </section>

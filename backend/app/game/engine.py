@@ -17,6 +17,7 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     Remains, RestPlan, RestProposal, _combine, _required,
 )
 from app.game.wards import WardsMixin
+from app.game.wearing import Source, WearingMixin
 from app.rules import items
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
@@ -26,7 +27,9 @@ from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, Spell
 
 
-class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin):
+class TurnContext(
+    DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin
+):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
     def __init__(self, state: GameState, actor_id: str, rng: RandomSource | None = None):
@@ -266,7 +269,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
             self.action_used = True
         elif intent.type == "attack":
             self.attack(
-                _required(intent.target_id, "target"), intent.item, smite=intent.smite
+                _required(intent.target_id, "target"), intent.item, smite=intent.smite,
+                charges=intent.charges,
             )
         elif intent.type == "cast":
             self.cast(_required(intent.spell, "spell"), intent.slot_level, intent.target_id)
@@ -275,7 +279,9 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
         elif intent.type == "wake":
             self.wake_ally(_required(intent.target_id, "target"))
         elif intent.type == "use_item":
-            self.use_item(_required(intent.item, "item"), intent.target_id)
+            self.use_item(
+                _required(intent.item, "item"), intent.target_id, intent.spell, intent.charges
+            )
 
     def flurry(self, target_id: str) -> None:
         """Two unarmed strikes made as a bonus action; the action is still to come."""
@@ -286,7 +292,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
 
     def attack(
         self, target_id: str, item_ref: str | None, advantage: Advantage = "none",
-        smite: int = 0, strikes_only: int = 0,
+        smite: int = 0, strikes_only: int = 0, charges: int = 0,
     ) -> str:
         self._use_action()
         self._require_initiative()
@@ -303,31 +309,33 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                 raise RuleError(f"{weapon.name} is not a weapon")
         elif not item_ref:
             weapon = next((i for i in actor.items if i.item_type == "weapon"), None)
+        self.check_strike(weapon, charges)
+        power = self.weapon_power(weapon)
 
         props = weapon.properties if weapon else {}
         # A weapon the data does not know deals untyped damage.
-        harm = items.damage_type(
+        harm = power.blade or items.damage_type(
             str(props.get("weapon", weapon.name)).replace("_", " ")
         ) if weapon else "bludgeoning"
         monk = actor.class_name == "monk"
         name = weapon.name if weapon else "Unarmed strike"
-        ability = props.get("ability", "str")
+        ability = "finesse" if power.finesse else props.get("ability", "str")
         agile = ability in ("finesse", "dex")
         if ability == "finesse" or (monk and weapon is None):
             ability = "dex" if actor.modifier("dex") >= actor.modifier("str") else "str"
         dice = props.get("damage", "1d6") if weapon else ("1d6" if monk else "1")
         modifier = actor.modifier(ability)
-        proficient = weapon is None or actor.rules.is_proficient(props)
-        to_hit = modifier + (actor.proficiency_bonus if proficient else 0)
+        proficient = weapon is None or actor.is_proficient(weapon, power)
+        to_hit = modifier + power.bonus + (actor.proficiency_bonus if proficient else 0)
         mastery = props.get("mastery") if props.get("weapon") in actor.masteries else None
         subclass = actor.subclass_rules
         crit_range = subclass.crit_range if subclass else 20
-        bonus = subclass.damage_bonus if subclass else 0
+        bonus = (subclass.damage_bonus if subclass else 0) + power.bonus + 2 * power.archer
         # Finesse weapons and fists are melee whichever ability is used.
         ranged = props.get("ability") == "dex"
         if weapon:
             bonus += self.weapon_bonus(actor)
-        magical = bool(weapon and self.weapon_bonus(actor))
+        magical = bool(weapon and (weapon.gear.magic or self.weapon_bonus(actor)))
         if "raging" in actor.effects and ability == "str" and not ranged:
             bonus += 2
 
@@ -404,6 +412,11 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                 f"{prefix}, {'critical hit' if critical else 'hit'}. "
                 f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
             ))
+            if weapon:
+                messages += self.gear_damage(target, weapon, power, critical, harm)
+                if charges and target.hp > 0:
+                    messages += self.spend_on_hit(target, weapon, charges, critical)
+                    charges = 0
             messages += self.extra_damage(target, critical, harm)
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
                 actor.spend_slot(smite)
@@ -509,17 +522,26 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                 actor.spend_slot(slot_level)
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
-            self.reveal(actor)
-            if spell.kind in ("attack", "save", "auto", "hinder") and self.living_enemies():
-                self.spend(actor, "turns_away")
+            self._show_hand(spell)
 
-        modifier = actor.modifier(
-            actor.feat_ability if from_feat else actor.rules.caster_ability
-        )
+        ability = actor.feat_ability if from_feat else actor.rules.caster_ability
+        return self._work(spell, Source(
+            level=slot_level, text=slot_text, modifier=actor.modifier(ability),
+            dc=actor.spell_dc(ability), to_hit=actor.spell_attack(ability), pay=pay,
+        ), target_id)
+
+    def _show_hand(self, spell: Spell) -> None:
+        """Casting ends invisibility, and harmful spells end Sanctuary."""
+        self.reveal(self.actor)
+        if spell.kind in ("attack", "save", "auto", "hinder") and self.living_enemies():
+            self.spend(self.actor, "turns_away")
+
+    def _work(self, spell: Spell, source: Source, target_id: str | None) -> str:
+        """What a spell does once it is known where its power comes from."""
+        actor, lasting = self.actor, EFFECTS.get(spell.key)
+        pay, slot_text = source.pay, source.text
         if lasting:
-            result = self._cast_lasting(
-                spell, slot_level, slot_text, target_id, pay, modifier
-            )
+            result = self._cast_lasting(spell, source, target_id)
             if result is not None:
                 return result
         if spell.kind == "utility" or lasting:
@@ -564,15 +586,15 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
         hidden = self.attack_mode("", actor)  # before the casting gives them away
         pay()
 
-        subclass = actor.subclass_rules
+        subclass = actor.subclass_rules if source.own else None
         healing_bonus = subclass.healing_bonus if subclass else 0
         damage_bonus = subclass.spell_damage_bonus if subclass else 0
-        notation = self._spell_dice(spell, slot_level, actor.level)
+        notation = self._spell_dice(spell, source.level, actor.level)
         messages = [self.record(f"{actor.name} casts {spell.name}{slot_text}")]
         shared_damage = None
         for target in targets:
             if spell.kind == "heal":
-                extra = (modifier if spell.add_ability_modifier else 0) + healing_bonus
+                extra = (source.modifier if spell.add_ability_modifier else 0) + healing_bonus
                 amount = max(0, self.healing(target, self._roll(notation)) + extra)
                 healed = target.heal_character(amount)
                 messages.append(self.record(f"{target.name} regains {healed} HP"))
@@ -592,7 +614,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                     "advantage" if target.prone else "none", hidden, self.attack_mode(target.id)
                 )
                 hit, critical, roll_text = self.aim_at(
-                    target, modifier + actor.proficiency_bonus, mode, roller=actor.id
+                    target, source.to_hit, mode, roller=actor.id
                 )
                 self.spend(actor, "aims")
                 if not hit:
@@ -605,7 +627,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                 messages.append(self.record(f"{roll_text}, hits. {harmed}", PASSED))
                 messages += self.extra_damage(target, critical, weapon=False)
             else:
-                dc = 8 + actor.proficiency_bonus + modifier
+                dc = source.dc
                 saved, total, note = self.enemy_save(target, spell.save_ability, dc)
                 if shared_damage is None:
                     shared_damage = self._roll(notation).total + damage_bonus
@@ -620,26 +642,6 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, Enem
                 ))
         self.action_used = True
         return ". ".join(messages)
-
-    def use_item(self, item_ref: str, target_id: str | None) -> str:
-        self._use_action()
-        actor = self.actor
-        item = actor.find_item(item_ref)
-        healing = item.properties.get("healing")
-        if item.item_type != "potion":
-            raise RuleError(f"{item.name} has no automatic effect; describe how you use it")
-        if not healing:
-            # No tracked effect: the potion is used up and the story says what it does.
-            actor.remove_item(item.id)
-            self.action_used = True
-            return self.record(f"{actor.name} uses {item.name}; its effect plays out in the story")
-        target = self.character(target_id) if target_id else actor
-        healed = target.heal_character(
-            max(0, self.healing(target, self._bounded_roll(healing)))
-        )
-        actor.remove_item(item.id)
-        self.action_used = True
-        return self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
 
     # --- dice helpers -----------------------------------------------------
 

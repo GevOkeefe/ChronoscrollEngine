@@ -188,6 +188,8 @@ class InventoryItemRow(Base):
     quantity: Mapped[int]
     item_type: Mapped[str] = mapped_column(String(20))
     properties: Mapped[dict] = mapped_column(JSONB)
+    worn: Mapped[bool] = mapped_column(default=False)
+    charges_used: Mapped[int] = mapped_column(default=0)
     position: Mapped[int] = mapped_column(default=0)
 
 

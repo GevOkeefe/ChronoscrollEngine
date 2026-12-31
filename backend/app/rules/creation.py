@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.rules.character import (
-    Character, Item, RuleError, SlotPool, armor_class_for, calculate_modifier,
+    Character, Item, RuleError, SlotPool, calculate_modifier,
 )
 from app.rules.data import (
     ABILITIES, CLASSES, MAX_LEVEL, SKILLS, SUBCLASSES, ClassRules, max_spell_level,
@@ -213,7 +213,7 @@ def create_character(
     hp = max(1, rules.hit_die + con) + (level - 1) * max(1, rules.hit_die // 2 + 1 + con)
     hp += per_level * level
 
-    return Character(
+    character = Character(
         id=character_id,
         player_id=player_id,
         name=name,
@@ -236,7 +236,7 @@ def create_character(
         xp=XP_THRESHOLDS[level],
         hp=hp,
         max_hp=hp,
-        armor_class=armor_class_for(rules, abilities, items, subclass.ac_bonus),
+        armor_class=10,
         hit_dice_remaining=level,
         spell_slots={
             str(lvl): SlotPool(max=count)
@@ -244,3 +244,6 @@ def create_character(
         },
         items=items,
     )
+    character.dress()
+    character.refit(0)
+    return character

@@ -37,8 +37,9 @@ backend/app/
                         party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions and magic, the spells that last, and wards, which
-                        settle attacks on the party, afflictions: what hits leave behind, and
-                        enemy_magic: creatures that cast) with state (limits, GameState and its models), dm (AI
+                        settle attacks on the party, afflictions: what hits leave behind,
+                        enemy_magic: creatures that cast, and wearing: gear on and off, charges,
+                        magic weapons) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
@@ -48,13 +49,14 @@ backend/app/
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
                         riders (what a monster's hit does besides damage, and its traits),
-                        casting (which spells a monster knows)
+                        casting (which spells a monster knows), gear (where things are worn
+                        and what each magic item does, looked up by name)
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py
 backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
 frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
-                        CharacterSheet, Adventure, Chat, Companions, LootPanel, DmPanel, LevelUp,
+                        CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, DmPanel, LevelUp,
                         Reference, Account, Sidebar, Notifications); vitest + Testing Library
 e2e/                    Playwright smoke test on a throwaway copy of the app; tidy.ts checks layout
 ```

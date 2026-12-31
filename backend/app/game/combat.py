@@ -21,12 +21,12 @@ def active_id(turn: TurnContext) -> str | None:
 
 
 def _roll_character(turn: TurnContext, character: Character, surprised: bool) -> Combatant:
-    bonus = character.proficiency_bonus if character.feat == "alert" else 0
     hindered = (
         surprised or not character.hp or bool(INCAPACITATING & set(character.conditions))
     )
-    mode: Advantage = "disadvantage" if hindered else "none"
-    roll = roll_d20(character.modifier("dex") + bonus, mode, turn.rng)
+    alert = "initiative" in character.worn.keen
+    mode: Advantage = "none" if hindered == alert else "advantage" if alert else "disadvantage"
+    roll = roll_d20(character.initiative, mode, turn.rng)
     turn.record(f"{character.name} rolls initiative: {roll.breakdown}")
     return Combatant(id=character.id, side="party", initiative=roll.total)
 
@@ -168,7 +168,7 @@ def _advance(turn: TurnContext) -> None:
                 encounter.bonus_spell = False
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
                 character.effects = {  # a defense lasts until its owner's turn
-                    k: v for k, v in character.effects.items() if k != "guarded"
+                    k: v for k, v in character.effects.items() if k not in ("guarded", "located")
                 }
                 turn.record(f"It is {character.name}'s turn")
                 turn.loosen()

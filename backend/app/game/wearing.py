@@ -1,0 +1,287 @@
+"""Putting things on and off, spending the charges of magic items, and what magic weapons
+add to a hit. What each item does is data in `rules/gear.py`.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.game.magic import tidy
+from app.game.state import FAILED, PASSED, Enemy
+from app.rules import items
+from app.rules.character import Character, Item, RuleError
+from app.rules.data import MONSTERS
+from app.rules.gear import NOTHING, Cast, Power
+from app.rules.spells import SPELLS
+
+SLOT_RETURNED = 3  # the highest slot a Pearl of Power gives back
+# A player who says in their own words that they put something on or take it off.
+_ON = r"put on|don(?!['’]?t)|wear|equip|strap on|slip on|pull on|attune to"
+_OFF = r"take off|remove|doff|unequip|pull off|slip off"
+_SAID = re.compile(
+    rf"\bI(?:['’]ll| will| then| now| also| quickly| carefully)* (?:(?P<on>{_ON})|(?P<off>{_OFF}))\b"
+    r"(?P<what>[^.!?;]*)", re.I,
+)
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where the power of a spell comes from: the caster's own slot, or an item."""
+
+    level: int
+    text: str  # what was spent, for the log
+    modifier: int
+    dc: int
+    to_hit: int
+    pay: Callable[[], None]
+    own: bool = True
+
+
+class WearingMixin:
+    """The part of TurnContext about what characters wear and the magic items they use."""
+
+    # --- on and off -------------------------------------------------------
+
+    def wear(self, item_ref: str, worn: bool) -> bool:
+        """Put something on or take it off. Returns whether it took the action."""
+        actor = self.actor
+        if actor.status != "ok":
+            raise RuleError(f"{actor.name} is in no state to do that")
+        fighting = bool(self.living_enemies())
+        item = actor.find_item(item_ref, worn=not worn)
+        if fighting:
+            if item.place != "shield":
+                raise RuleError(
+                    f"In a fight there is no time for {item.name}; only a shield can change"
+                )
+            self._use_action()
+        if worn:
+            item, old = actor.put_on(item.id)
+            verb = "takes up" if item.place in ("shield", "held") else "puts on"
+            instead = f" in place of {old.name}" if old else ""
+            self.record(f"{actor.name} {verb} {item.name}{instead}")
+        else:
+            item = actor.take_off(item.id)
+            verb = "puts away" if item.place in ("shield", "held") else "takes off"
+            self.record(f"{actor.name} {verb} {item.name}")
+        before = {s.spell for s in self.state.spells}
+        tidy(self.state)  # Mage Armor ends under real armor
+        for key in before - {s.spell for s in self.state.spells}:
+            self.record(f"{SPELLS[key].name} ends")
+        self.action_used = self.action_used or fighting
+        return fighting
+
+    def dress_as_told(self, text: str) -> None:
+        """Outside a fight, "I put on my chain mail" does just that, if it names one thing."""
+        said = _SAID.search(text)
+        if not said or self.living_enemies() or self.actor.status != "ok":
+            return
+        on = bool(said["on"])
+        what = f" {' '.join(re.findall(r'[a-z0-9+]+', said['what'].lower()))} "
+        meant = {
+            i.name.lower(): i for i in self.actor.items if i.place and i.worn != on
+            and f" {' '.join(re.findall(r'[a-z0-9+]+', i.name.lower()))} " in what
+        }
+        # "Chain Mail, +1" holds the words of no other item, but "ring" may name several.
+        if len(meant) != 1:
+            return
+        item = next(iter(meant.values()))
+        try:
+            self.wear(item.id, on)
+        except RuleError as problem:  # the story should know that it did not work
+            self.record(str(problem), FAILED)
+
+    # --- using items ------------------------------------------------------
+
+    def use_item(
+        self, item_ref: str, target_id: str | None, spell_key: str | None = None,
+        charges: int = 0,
+    ) -> str:
+        self._use_action()
+        actor = self.actor
+        item = actor.find_item(item_ref)
+        if not item.charges_left:  # another of the same name may have some
+            item = next((
+                i for i in actor.items if i.name == item.name and i.charges_left
+            ), item)
+        if item.item_type != "potion":
+            return self._use_charges(item, target_id, spell_key, charges)
+        healing = item.properties.get("healing")
+        if not healing:
+            # No tracked effect: the potion is used up and the story says what it does.
+            actor.remove_item(item.id)
+            self.action_used = True
+            return self.record(f"{actor.name} uses {item.name}; its effect plays out in the story")
+        target = self.character(target_id) if target_id else actor
+        healed = target.heal_character(
+            max(0, self.healing(target, self._bounded_roll(healing)))
+        )
+        actor.remove_item(item.id)
+        self.action_used = True
+        return self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
+
+    def _ready(self, item: Item, charges: int = 1) -> None:
+        """Refuse an item that is not worn, or has too few charges."""
+        if item.place and not item.worn:
+            raise RuleError(f"Put on {item.name} first" if item.place != "held"
+                            else f"Attune to {item.name} first")
+        if item.charges_left < charges:
+            left = item.charges_left
+            raise RuleError(f"{item.name} has {left} charge{'s' * (left != 1)} left"
+                            if left else f"{item.name} has no charges left")
+
+    def _use_charges(
+        self, item: Item, target_id: str | None, spell_key: str | None, charges: int
+    ) -> str:
+        actor, known = self.actor, item.gear.charges
+        if known is None:
+            raise RuleError(f"{item.name} has no automatic effect; describe how you use it")
+        if known.casts:
+            return self._cast_from(item, target_id, spell_key, charges)
+        self._ready(item)
+        if known.slot:
+            spent = [
+                int(level) for level, pool in actor.spell_slots.items()
+                if pool.used and int(level) <= SLOT_RETURNED
+            ]
+            if not spent:
+                raise RuleError(
+                    f"{actor.name} has no spent spell slot of level {SLOT_RETURNED} or lower"
+                )
+            actor.spell_slots[str(max(spent))].used -= 1
+            self._spend_charges(item, 1)
+            self.action_used = True
+            return self.record(
+                f"{actor.name} uses {item.name} and regains a level {max(spent)} spell slot"
+            )
+        if known.strike:
+            raise RuleError(f"{item.name} spends its charges on a hit: choose them as you attack")
+        item = self._spend_charges(item, 1)
+        self.action_used = True
+        return self.record(
+            f"{actor.name} uses {item.name} ({item.charges_left} of {item.charges_max} charges "
+            "left); its effect plays out in the story"
+        )
+
+    def _cast_from(
+        self, item: Item, target_id: str | None, spell_key: str | None, charges: int
+    ) -> str:
+        actor, known = self.actor, item.gear.charges
+        casts: tuple[Cast, ...] = known.casts
+        cast = casts[0] if not spell_key else next(
+            (c for c in casts if c.spell == spell_key), None
+        )
+        if cast is None:
+            raise RuleError(f"{item.name} does not hold that spell")
+        charges = max(cast.cost, charges)
+        if charges > (cast.most or item.charges_max if cast.rises else cast.cost):
+            raise RuleError(f"That is too many charges for {item.name}")
+        self._ready(item, charges)
+        spell = SPELLS[cast.spell]
+        if self.state.encounter.bonus_spell:
+            raise RuleError("After a bonus-action spell only a cantrip can be cast this turn")
+        ability = actor.rules.caster_ability if actor.rules.caster else None
+        spent = f"{charges} charge{'s' * (charges != 1)}"
+
+        def pay() -> None:
+            self._spend_charges(item, charges)
+            self._show_hand(spell)
+
+        return self._work(spell, Source(
+            level=(cast.level or spell.level) + charges - cast.cost,
+            text=f" ({item.name}, {spent})",
+            modifier=actor.modifier(ability) if ability else 0,
+            dc=known.dc or actor.spell_dc(ability),
+            to_hit=known.to_hit or actor.spell_attack(ability),
+            pay=pay, own=False,
+        ), target_id)
+
+    def _spend_charges(self, item: Item, charges: int) -> Item:
+        """Take charges from an item. The last one may destroy it."""
+        actor, known = self.actor, item.gear.charges
+        item = actor.single_out(item)
+        item.charges_used += charges
+        if item.charges_left or not known.breaks:
+            return item
+        if known.breaks == "spent":
+            self._destroy(item, f"{item.name} is used up")
+            return item
+        rolled = self.die(20)
+        self.record(f"The last charge of {item.name}: d20 [{rolled}]")
+        if rolled == 1:
+            self._destroy(item, f"{item.name} crumbles and is destroyed"
+                          if known.breaks == "gone" else f"{item.name} loses its magic")
+            if known.breaks != "gone":
+                left = items.stock(known.breaks)
+                actor.add_item(left.name, 1, left.item_type, dict(left.properties))
+        return item
+
+    def _destroy(self, item: Item, line: str) -> None:
+        self.actor.remove_item(item.id)
+        self.record(line, FAILED)
+
+    def recharge(self, character: Character) -> None:
+        """A long rest: charges return, as the rules have it at dawn."""
+        for item in character.items:
+            known = item.gear.charges
+            if not item.charges_used or not known or not known.regains:
+                continue
+            back = item.charges_used
+            if known.regains != "all":
+                back = min(back, self._roll(known.regains).total)
+            item.charges_used -= back
+            self.record(
+                f"{character.name}'s {item.name} regains {back} "
+                f"charge{'s' * (back != 1)} ({item.charges_left}/{item.charges_max})"
+            )
+
+    # --- weapons ----------------------------------------------------------
+
+    def weapon_power(self, weapon: Item | None) -> Power:
+        return self.actor.weapon_power(weapon) if weapon else NOTHING
+
+    def check_strike(self, weapon: Item | None, charges: int) -> None:
+        """Refuse charges that this weapon cannot spend on a hit."""
+        if not charges:
+            return
+        strike = weapon.gear.charges.strike if weapon and weapon.gear.charges else None
+        if strike is None:
+            raise RuleError("This weapon has no charges to spend on a hit")
+        if charges > strike.most:
+            raise RuleError(f"{weapon.name} spends at most {strike.most} on a hit")
+        self._ready(weapon, charges)
+
+    def gear_damage(
+        self, target: Enemy, weapon: Item, power: Power, critical: bool, harm: str | None
+    ) -> list[str]:
+        """What a magic weapon deals on top of its hit."""
+        lines = []
+        kind = MONSTERS[target.monster].kind
+        extras = []
+        if power.extra and (not power.against or kind in power.against):
+            extras.append((power.extra[0], power.extra[1] or harm, critical))
+        if critical and power.on_critical:
+            extras.append((power.on_critical, harm, False))
+        for dice, damage_type, twice in extras:
+            if target.hp > 0:
+                hurt = self._hurt_enemy(
+                    target, self._damage_roll([dice], twice), damage_type, magical=True,
+                    critical=critical,
+                )
+                lines.append(self.record(f"{weapon.name}: {hurt}", PASSED))
+        return lines
+
+    def spend_on_hit(
+        self, target: Enemy, weapon: Item, charges: int, critical: bool
+    ) -> list[str]:
+        strike = weapon.gear.charges.strike
+        self._spend_charges(weapon, charges)
+        if strike.dc:
+            saved, total, note = self.enemy_save(target, "con", strike.dc)
+            if saved:
+                return [self.record(
+                    f"{target.name} con save vs DC {strike.dc}: {total}{note}, success", FAILED,
+                )]
+        dealt = self._damage_roll([strike.dice] * charges, critical and not strike.dc)
+        hurt = self._hurt_enemy(target, dealt, strike.kind, magical=True, critical=critical)
+        return [self.record(f"{weapon.name} spends its magic: {hurt}", PASSED)]

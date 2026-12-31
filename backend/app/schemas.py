@@ -102,6 +102,11 @@ class DropItem(_Body):
     quantity: int = Field(default=1, ge=1, le=999)
 
 
+class WearItem(_Body):
+    item_id: _text(40)
+    worn: bool
+
+
 class Summon(_Body):
     spell: _text(40)
     form: _text(40)

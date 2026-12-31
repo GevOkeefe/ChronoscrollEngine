@@ -1,6 +1,6 @@
 """Experience points and level advancement (D&D Beyond free rules, levels 1-5)."""
 
-from app.rules.character import Character, RuleError, SlotPool
+from app.rules.character import Character, RuleError, SlotPool, calculate_modifier
 from app.rules.data import ABILITIES, MAX_LEVEL, max_spell_level, spell_slots
 from app.rules.origins import RACES
 from app.rules.spells import SPELLS
@@ -109,7 +109,9 @@ def level_up(
     subclass = character.subclass_rules
     extra = RACES[character.race].subraces[character.subrace].hp_per_level
     extra += subclass.hp_per_level if subclass else 0
-    gain = max(1, rules.hit_die // 2 + 1 + character.modifier("con")) + extra
+    # What is worn lends hit points by level too, but is counted apart from what is gained.
+    lent, natural = character.lent_hp, calculate_modifier("con", character.abilities["con"])
+    gain = max(1, rules.hit_die // 2 + 1 + natural) + extra
     character.level += 1
     character.max_hp += gain
     if character.hp > 0:
@@ -133,6 +135,7 @@ def level_up(
         ]
     raised = _raise_abilities(character, abilities)
     gain += raised["hp"]
+    character.refit(lent)
     told = " and ".join(f"{ABILITY_NAMES[a]} to {character.abilities[a]}" for a in abilities)
     line = f"{character.name} reaches level {character.level} and gains {gain} HP"
     return [f"{line}, raising {told}" if told else line]
@@ -140,12 +143,12 @@ def level_up(
 
 def _raise_abilities(character: Character, abilities: dict[str, int]) -> dict[str, int]:
     """Apply the increases; a better Constitution modifier adds 1 HP per level attained."""
-    before = character.modifier("con")
+    before = calculate_modifier("con", character.abilities["con"])
     scores = dict(character.abilities)
     for ability, amount in abilities.items():
         scores[ability] += amount
     character.abilities = scores
-    extra = (character.modifier("con") - before) * character.level
+    extra = (calculate_modifier("con", scores["con"]) - before) * character.level
     if extra:
         character.max_hp += extra
         if character.hp > 0:

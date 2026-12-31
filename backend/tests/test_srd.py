@@ -110,6 +110,7 @@ def test_granted_equipment_has_real_statistics():
     character = hero()
     turn = context(character)
     turn.grant_item(character.id, "chain mail", 1, "gear")
+    turn.wear("chain mail", True)
     assert turn.state.characters[character.id].armor_class >= 16
     turn.grant_item(character.id, "Potion of Greater Healing", 1, "potion")
     owner = turn.state.characters[character.id]
@@ -120,12 +121,12 @@ def test_descriptions_reach_the_sheet_but_not_the_model():
     character = hero()
     character.add_item("Bag of Holding")
     described = {i["name"]: i["description"] for i in character_view(character)["items"]}
-    assert "Magic item" in described["Bag of Holding"]
+    assert "Wondrous item" in described["Bag of Holding"]
     assert "damage" in described["Longsword"]
 
     dm = DMContext(provider=None, model="", turn=context(character), title="t")
     prompt = build_prompt(dm, "I look around")
-    assert "Magic item" not in prompt
+    assert "Wondrous item" not in prompt
     # The prompt names a handful of creatures, not all of them.
     assert "challenge rating 2" in prompt and "tarrasque" not in prompt + SYSTEM_PROMPT
 

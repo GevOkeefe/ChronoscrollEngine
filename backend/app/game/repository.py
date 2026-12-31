@@ -17,6 +17,7 @@ from app.models import (
     CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
 )
 from app.rules.character import Character, Item
+from app.rules import gear
 from app.rules.data import ABILITIES, SKILLS
 from app.rules.items import description
 from app.rules.monsters import ALL_MONSTERS
@@ -46,7 +47,7 @@ def to_character(row: CharacterRow) -> Character:
         spell_slots=row.spell_slots,
         items=[
             Item(id=i.id, name=i.name, quantity=i.quantity, item_type=i.item_type,
-                 properties=i.properties)
+                 properties=i.properties, worn=i.worn, charges_used=i.charges_used)
             for i in row.items
         ],
         **{name: getattr(row, name) for name in _SCALARS},
@@ -139,6 +140,8 @@ def _apply(row: CharacterRow, character: Character) -> None:
         item_row.quantity = item.quantity
         item_row.item_type = item.item_type
         item_row.properties = item.properties
+        item_row.worn = item.worn
+        item_row.charges_used = item.charges_used
         item_row.position = position
         items.append(item_row)
     row.items = items  # delete-orphan removes anything no longer carried
@@ -166,7 +169,30 @@ async def save_state(db: AsyncSession, session: SessionRow, state: GameState) ->
 
 def _described(item: Item | LootItem) -> dict:
     """An item plus what the reference data says about it (never stored or sent to the DM)."""
-    return {**item.model_dump(), "description": description(item.name)}
+    return {
+        **item.model_dump(), "description": description(item.name),
+        "works": gear.works(item.name, item.item_type),
+    }
+
+
+def _carried(character: Character, item: Item) -> dict:
+    """An item in someone's pack: also where it is worn and what its charges can do."""
+    known = item.gear
+    charges = known.charges
+    return _described(item) | {
+        "place": item.place,
+        "attunes": known.attunes,
+        "cannot_wear": character.wear_blocker(item) if item.place and not item.worn else "",
+        "charges": {
+            "max": item.charges_max, "left": item.charges_left,
+            "casts": [
+                {"spell": c.spell, "cost": c.cost,
+                 "most": (c.most or item.charges_max) if c.rises else c.cost}
+                for c in charges.casts
+            ],
+            "on_hit": charges.strike.most if charges.strike else 0,
+        } if charges else None,
+    }
 
 
 def character_view(character: Character) -> dict:
@@ -185,7 +211,9 @@ def character_view(character: Character) -> dict:
         "feat_label": feat.label,
         "feat_description": feat.description,
         **character.model_dump(),
-        "items": [_described(item) for item in character.items],
+        "items": [_carried(character, item) for item in character.items],
+        "attuned": [len(character.attuned()), gear.MAX_ATTUNED],
+        "scores": {a: character.score(a) for a in ABILITIES},
         "class_label": rules.label,
         "hit_die": rules.hit_die,
         "status": character.status,

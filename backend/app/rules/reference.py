@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache, partial
 
-from app.rules import srd
+from app.rules import gear, srd
 from app.rules.data import CLASSES, MAX_LEVEL, SUBCLASSES
 from app.rules.items import equipment_records, item_facts
 from app.rules.origins import ALIGNMENTS, LANGUAGES, RACES
@@ -294,6 +294,11 @@ class Entry:
     text: Callable[[], str]
 
 
+def _magic_item(record: dict) -> str:
+    works = gear.works(record["name"])
+    return f"{_plain(record)}\n\n**In this game:** {works}" if works else _plain(record)
+
+
 def _entries(
     records: Iterable[dict], render: Callable[[dict], str],
     summary: Callable[[dict], str] = lambda record: "",
@@ -333,7 +338,7 @@ def _sections() -> dict[str, tuple[str, dict[str, Entry]]]:
         "spells": ("Spells", _entries(srd.load("Spells"), _spell, _spell_summary)),
         "equipment": ("Equipment", _entries(equipment_records(), _equipment)),
         "magic-items": ("Magic items", _entries(
-            srd.load("Magic-Items"), _plain, lambda i: i["rarity"]["name"].lower(),
+            srd.load("Magic-Items"), _magic_item, lambda i: i["rarity"]["name"].lower(),
         )),
         "classes": ("Classes", _entries(srd.load("Classes"), _class)),
         "subclasses": ("Subclasses", _entries(

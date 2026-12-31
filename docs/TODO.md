@@ -199,6 +199,19 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
       curses; they need state that outlasts a fight. Charge and Pounce need positions.
 
+## Step 12: Wearing things, and magic items that work
+
+- [x] **Put on and take off** (`rules/gear.py`, `game/wearing.py`, `components/Bag.tsx`): one thing in each
+      place, five rings, three attuned items; armor counts only while worn, and saved characters were
+      dressed by migration 0022 without a change of Armor Class. In a fight only the shield.
+- [x] **Constant effects** of about 100 magic items, checked against the item texts by a test.
+- [x] **Charges:** wands, staffs and others cast their spells; charges return on a long rest.
+- [x] **Limits for the AI:** magic it gives away must suit the character's level.
+- [ ] **Fight size and magic:** in a simulation four level 5 characters with typical items lost none of the
+      largest fights (6% without). Decide whether the XP limit should grow with the party's magic.
+- [ ] *(later)* Curses (Berserker Axe, Armor of Vulnerability), flying, teleporting and summoning items, spell
+      scrolls, potions other than healing, and a hit's side effects (Giant Slayer, Staff of Withering).
+
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.

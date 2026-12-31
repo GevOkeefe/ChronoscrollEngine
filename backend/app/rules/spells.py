@@ -136,6 +136,9 @@ SPELLS: dict[str, Spell] = {s.key: s for s in (
     _spell(3, "Hypnotic Pattern", "BSKW"),
     _spell(3, "Plant Growth", "BDR"),
     _spell(3, "Revivify", "CP", "revive"),
+    # Not real spells: what a Wand of Paralysis and a Ring of the Ram do. No class learns them.
+    _spell(1, "Paralyzing Ray", ""),
+    _spell(1, "Spectral Ram", "", "attack", "2d10", "2d10"),
 )}
 
 MAX_LISTED_LEVEL = 3
@@ -146,7 +149,7 @@ _SAME_SPELL = {"protection_from_evil_and_good": "protection_from_evil"}
 _DAMAGE_TYPES = {
     "starry_wisp": "radiant", "dissonant_whispers": "psychic", "hail_of_thorns": "piercing",
     "ice_knife": "cold", "searing_smite": "fire", "witch_bolt": "lightning",
-    "hunger_of_hadar": "cold",
+    "hunger_of_hadar": "cold", "spectral_ram": "force",
 }
 # They deal damage only later, or when something sets them off.
 _STORY_ONLY = {"glyph_of_warding"}

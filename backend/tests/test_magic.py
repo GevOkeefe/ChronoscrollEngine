@@ -59,9 +59,10 @@ def log(turn):
 def test_the_table_agrees_with_the_srd():
     records = {srd.key_for(r["name"]): r for r in srd.load("Spells")}
     records["protection_from_evil"] = records["protection_from_evil_and_good"]
-    assert set(EFFECTS) - set(records) == {"hex", "armor_of_agathys"}
+    unlisted = {"hex", "armor_of_agathys", "paralyzing_ray"}  # the last is a wand's
+    assert set(EFFECTS) - set(records) == unlisted
     for key, effect in EFFECTS.items():
-        if key in ("hex", "armor_of_agathys"):
+        if key in unlisted:
             continue
         record = records[key]
         assert effect.concentration == record["concentration"], key
@@ -191,7 +192,7 @@ def test_armor_class_spells():
     turn = caster("wizard", "barkskin", "shield_of_faith")
     actor = turn.actor
     actor.items = []
-    actor.refit_armor()
+    actor.refit(actor.lent_hp)
     plain = actor.armor_class  # 10 + DEX, and what the subclass adds
     turn.cast("mage_armor", 1, None)
     assert turn.armor_class(actor) == plain + 3 and actor.armor_class == plain
@@ -205,6 +206,7 @@ def test_armor_class_spells():
 def test_mage_armor_is_not_for_those_in_armor():
     turn = caster("wizard", allies=1)
     turn.state.characters["c2"].items.append(item("chain_mail"))
+    turn.state.characters["c2"].put_on("Chain Mail")
     slots = turn.actor.spell_slots["1"].used
     with pytest.raises(RuleError, match="no armor"):
         turn.cast("mage_armor", 1, "c2")
@@ -212,6 +214,7 @@ def test_mage_armor_is_not_for_those_in_armor():
     turn.state.characters["c2"].items = []
     turn.cast("mage_armor", 1, "c2")
     turn.state.characters["c2"].add_item("Chain Mail", 1, "armor", item("chain_mail").properties)
+    turn.state.characters["c2"].put_on("Chain Mail")
     worn = turn.state.characters["c2"].armor_class
     assert turn.armor_class(turn.state.characters["c2"]) == worn
     tidy(turn.state)

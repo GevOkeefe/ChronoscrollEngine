@@ -6,7 +6,7 @@ from app.game.state import (
     MAX_ITEM_REMOVALS, MAX_LISTED_ENEMIES, MAX_LIVING_ENEMIES, NOT_THERE, ONLY_FROM_SEARCH,
     PASSED, Companion, Enemy, _combine,
 )
-from app.rules import items
+from app.rules import gear, items
 from app.rules.character import MAX_ITEM_QUANTITY, Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
@@ -222,7 +222,7 @@ class DmActionsMixin:
             f"hazard:{target.id}", 1, f"{target.name} was already harmed by a hazard this turn"
         )
         total = max(0, self._bounded_roll(notation).total)
-        outcome, total = self.harm(target, total)
+        outcome, total = self.harm(target, [(total, "")])
         harm = self.record(f"{reason[:80]}: {outcome}")
         return ". ".join([harm, *self.aftermath(target, total)])
 
@@ -282,8 +282,11 @@ class DmActionsMixin:
             raise RuleError(f"{name} was already collected from the loot")
         elif self.loot_only:
             raise RuleError(NOT_THERE if self.imagined else ONLY_FROM_SEARCH)
-        elif stock := items.stock(name):  # ordinary equipment keeps its real statistics
-            item_type, properties = stock.item_type, dict(stock.properties)
+        elif stock := items.stock(name) or items.magic_item(name):
+            # Real things keep their real statistics; of magic families one kind is found.
+            stock = gear.concrete(stock, self.die, lambda dice: self.roll(dice).total)
+            self._allow_magic(target, stock.name)
+            name, item_type, properties = stock.name, stock.item_type, dict(stock.properties)
         else:
             properties = defaults.get(item_type, {})
         target.add_item(name, quantity, item_type, properties)
@@ -296,6 +299,16 @@ class DmActionsMixin:
                 loot.claim(name)
             message += " from the loot pile"
         return self.record(message)
+
+    def _allow_magic(self, target: Character, name: str) -> None:
+        """Magic items work, so the AI may hand out only what suits the character's level."""
+        rarity = items.magic_rarity(name)
+        needed = items.MAGIC_FROM_CHALLENGE.get(rarity, 99) if rarity else 0
+        if target.level < needed and not self.human_dm:
+            raise RuleError(
+                f"{name} is {rarity} and too powerful for a level {target.level} character; "
+                "give something humbler"
+            )
 
     def take_item(self, character_id: str, item_ref: str, quantity: int) -> str:
         target = self.character(character_id)

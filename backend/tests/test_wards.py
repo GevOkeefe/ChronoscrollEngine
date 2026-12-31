@@ -19,7 +19,7 @@ def wizard(*spells, allies=0, enemies=("goblin",), class_name="wizard", level=5)
     """A caster in light clothes facing an enemy, with nothing random left over."""
     turn = caster(class_name, *spells, allies=allies, enemies=enemies, level=level)
     turn.actor.items = [item("dagger")]
-    turn.actor.refit_armor()
+    turn.actor.refit(turn.actor.lent_hp)
     return turn
 
 

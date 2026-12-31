@@ -121,6 +121,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
             turn.record(f"{character.name} comes round with 1 HP")
         if kind == "long":
             lines = character.long_rest()
+            turn.recharge(character)
         else:
             lines = character.short_rest(_hit_dice(proposal, character), turn.rng)
         for line in lines:

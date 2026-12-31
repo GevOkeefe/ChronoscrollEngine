@@ -5,8 +5,9 @@ copied onto those affected (except Aid's hit points), so ending a spell is enoug
 undo it. What each spell does is data in `rules/spell_effects.py`.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from app.game.afflictions import release_lifted
 from app.game.state import (
@@ -17,6 +18,9 @@ from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.spell_effects import CURABLE, EFFECTS, SpellEffect
 from app.rules.spells import SPELLS, Spell
+
+if TYPE_CHECKING:
+    from app.game.wearing import Source
 
 
 def effect_of(active: ActiveSpell) -> SpellEffect:
@@ -175,9 +179,14 @@ class MagicMixin:
 
     def check(
         self, character: Character, name: str, advantage: Advantage = "none",
-        save: bool = False, bonus: int = 0,
+        save: bool = False, bonus: int = 0, spell: bool = False,
     ) -> D20Result:
-        """A character's check or saving throw, with the spells on them."""
+        """A character's check or saving throw, with the spells on them.
+
+        `spell`: it is a save against one, which some magic items help with.
+        """
+        if save and spell and character.worn.spell_saves:
+            advantage = _combine(advantage, "advantage")
         if save and any(name in e.advantage_on for _, e in self.spells_on(character.id)):
             advantage = _combine(advantage, "advantage")
         if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
@@ -218,13 +227,21 @@ class MagicMixin:
             "disadvantage" if self.under(target_id, "veiled") else "none",
         )
 
-    def enemy_attack_mode(self, enemy: Enemy, target_id: str) -> Advantage:
-        """How spells sway a creature's attack on a character."""
+    def enemy_attack_mode(
+        self, enemy: Enemy, target_id: str, spell: bool = False
+    ) -> Advantage:
+        """How spells and magic items sway a creature's attack on a character."""
         kind = MONSTERS[enemy.monster].kind
         veiled = any(
             e.veiled and (not e.veiled_from or kind in e.veiled_from)
             for _, e in self.spells_on(target_id)
         )
+        if target := self.state.characters.get(target_id):
+            worn = target.worn
+            veiled = veiled or spell and worn.spell_ward or (
+                worn.displaced and "located" not in target.effects
+                and not (INCAPACITATING | {"restrained"}) & set(target.conditions)
+            )
         return "disadvantage" if veiled or self.under(enemy.id, "hampered") else "none"
 
     def weapon_bonus(self, character: Character) -> int:
@@ -253,14 +270,13 @@ class MagicMixin:
     # --- casting ----------------------------------------------------------
 
     def _cast_lasting(
-        self, spell: Spell, slot_level: int, slot_text: str, target_id: str | None,
-        pay: Callable[[], None], modifier: int,
+        self, spell: Spell, source: "Source", target_id: str | None
     ) -> str | None:
         """Cast a spell from the table. None if there is nothing here for it to act on,
         so that it remains an effect in the story (a sleeping guard, a cured illness).
         """
         actor, effect = self.actor, EFFECTS[spell.key]
-        extra = max(0, slot_level - spell.level) if spell.level else 0
+        extra = max(0, source.level - spell.level) if spell.level else 0
         if effect.aim == "enemy":
             if not self.living_enemies():
                 if effect.mark:
@@ -272,20 +288,19 @@ class MagicMixin:
             targets = self._party_targets(spell, effect, extra, target_id)
             if spell.key == "lesser_restoration" and not self._ailment(targets[0]):
                 return None
-        power = self._power(effect, extra, modifier)
+        power = self._power(effect, extra, source.modifier)
         if effect.thorns and actor.temp_hp >= power:
             raise RuleError(f"{actor.name} already has as many temporary hit points")
         hidden = self.under(actor.id, "hidden")  # before the casting gives them away
-        pay()
-        messages = [self.record(f"{actor.name} casts {spell.name}{slot_text}")]
+        source.pay()
+        messages = [self.record(f"{actor.name} casts {spell.name}{source.text}")]
         if effect.concentration and (old := concentration_of(self.state, actor.id)):
             self.end_spells([old])
-        dc = 8 + actor.proficiency_bonus + modifier
+        dc = source.dc
         if effect.pool:
             caught = self._overcome(spell, effect, targets, extra)
         elif effect.spell_attack:
-            to_hit = modifier + actor.proficiency_bonus
-            caught = [t for t in targets if self._touches(t, to_hit, hidden)]
+            caught = [t for t in targets if self._touches(t, source.to_hit, hidden)]
         elif effect.save and effect.aim == "enemy" and not (effect.slick or effect.start_save):
             caught = [t for t in targets if not self._resists(t, effect, dc)]
         else:

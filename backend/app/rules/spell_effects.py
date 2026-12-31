@@ -161,6 +161,10 @@ EFFECTS: dict[str, SpellEffect] = {
         "enemy", "held", "a humanoid loses its turns, and melee hits on it are critical",
         more_per_slot=1, save="wis", saves_again=True, condition="paralyzed", only="humanoid",
         exposed=True, loses_turn=True, helpless=True),
+    "paralyzing_ray": SpellEffect(  # a Wand of Paralysis
+        "enemy", "held", "it loses its turns, and melee hits on it are critical",
+        concentration=False, save="con", saves_again=True, condition="paralyzed",
+        exposed=True, loses_turn=True, helpless=True),
     "blindness_deafness": SpellEffect(
         "enemy", "blinded", "it attacks with disadvantage and is attacked with advantage",
         concentration=False, more_per_slot=1, save="con", saves_again=True,
