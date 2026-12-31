@@ -62,6 +62,7 @@ class Character(BaseModel):
     temp_hp: int = 0
     temp_from: str = ""  # the spell that lends the temporary hit points, if they end with it
     auto_shield: bool = False  # the server may cast Shield when it stops a hit
+    auto_counterspell: bool = False  # and Counterspell when a creature casts
     armor_class: int
     hit_dice_remaining: int
     spell_slots: dict[str, SlotPool] = Field(default_factory=dict)

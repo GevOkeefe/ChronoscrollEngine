@@ -20,15 +20,20 @@ MAX_LISTED_ENEMIES = 16
 MAX_EFFECT_ROLL = 120
 MAX_GRANTS_PER_TURN = 3
 MAX_GRANT_QUANTITY = 10
-INCAPACITATING = {"incapacitated", "paralyzed", "petrified", "stunned"}
+INCAPACITATING = {"incapacitated", "paralyzed", "petrified", "stunned", "unconscious"}
 # In these a character cannot even try to dodge: Strength and Dexterity saves fail.
-HELPLESS = {"paralyzed", "petrified", "stunned"}
+HELPLESS = {"paralyzed", "petrified", "stunned", "unconscious"}
 # Conditions that give disadvantage on attack rolls and on ability checks.
 HINDERS_ATTACKS = {"blinded", "frightened", "poisoned", "prone", "restrained"}
 HINDERS_CHECKS = {"frightened", "poisoned"}
 MAX_ITEM_REMOVALS = 3
 # How much enemy experience value each character of a level adds to what a fight may hold.
-ENEMY_XP_PER_LEVEL = {1: 100, 2: 200, 3: 400, 4: 500, 5: 750}
+# Chosen by simulation, so that a party of four seldom loses the largest fight.
+ENEMY_XP_PER_LEVEL = {1: 100, 2: 200, 3: 300, 4: 400, 5: 550}
+# Several creatures are worth more than their sum (2014 Basic Rules, Encounter Multipliers).
+# A row is (at least so many, factor). A party of one or two uses the row above its own, a
+# party of six the row below.
+CROWD_FACTORS = ((15, 4.0), (11, 3.0), (7, 2.5), (3, 2.0), (2, 1.5), (1, 1.0), (0, 0.5))
 # These bring a creature into play, so they are cast from the Companions panel.
 SUMMONING_SPELLS = ("find_familiar", "find_steed", "animate_dead", "conjure_animals")
 GROUP_DC = 12  # for a group check a player declares; the DM sets its own
@@ -54,6 +59,8 @@ class Enemy(BaseModel):
     prone: bool = False  # attacks against it have advantage
     relentless_spent: bool = False  # it has already refused to fall once
     seared: bool = False  # damage that stops its next regeneration
+    slots_used: dict[str, int] = Field(default_factory=dict)  # by spell level
+    casts_used: dict[str, int] = Field(default_factory=dict)  # innate spells with a daily limit
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
 
 
@@ -77,6 +84,7 @@ class Affliction(BaseModel):
     target_id: str
     source_id: str = ""  # the creature, if one caused it
     source: str = ""  # its name
+    spell: str = ""  # the spell it cast, with which this ends
     conditions: list[str]
     ability: str = ""  # a new saving throw at the end of each turn
     dc: int = 0
@@ -98,6 +106,7 @@ class Encounter(BaseModel):
     bonus_used: bool = False  # by whoever's turn it is
     bonus_spell: bool = False  # it was a spell, so only a cantrip may follow
     extra_actions: int = 0  # from Action Surge
+    reacted: list[str] = Field(default_factory=list)  # characters, until their next turn
 
     @property
     def active_id(self) -> str | None:
@@ -212,7 +221,7 @@ class Intent(BaseModel):
 
     type: Literal[
         "free", "check", "attack", "cast", "use_item", "death_save", "pass",
-        "escape",
+        "escape", "wake",
     ] = "free"
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False

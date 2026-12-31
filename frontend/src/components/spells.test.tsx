@@ -218,3 +218,52 @@ test("the sheet says who holds the character and what ends it", () => {
   expect(screen.getByText("Poisoned from Couatl. Until a long rest.")).toBeTruthy();
   expect(screen.queryByText(/Wolf/)).toBeNull();
 });
+
+test("the sheet names the spell and the creature behind a condition", () => {
+  const known = { ...rules, spells: { ...rules.spells, hold_person: spell("hold_person", "Hold Person", "hinder") } } as unknown as Rules;
+  const base = { target_id: "c1", source: "Cult Fanatic 1", dc: 11, escape_dc: 0, lasts: "fight" as const };
+  render(<CharacterSheet character={mira} rules={known}
+    activeSpells={[active("bless", "Bless", "blessed", ["c1"],
+      { caster_id: "cult-fanatic-1", caster: "Cult Fanatic 1", helps: false })]}
+    afflictions={[
+      { ...base, conditions: ["paralyzed"], ability: "wis", spell: "hold_person" },
+      { ...base, conditions: ["unconscious"], ability: "", spell: "sleep" },
+      { ...base, conditions: [], ability: "con", spell: "hold_person" },
+    ]} />);
+  expect(screen.getByText("Paralyzed by Hold Person from Cult Fanatic 1. WIS save after each turn.")).toBeTruthy();
+  expect(screen.getByText(/Until harmed or shaken awake/)).toBeTruthy();
+  expect(screen.getByText("Hold Person from Cult Fanatic 1. CON save after each turn.")).toBeTruthy();
+  expect(screen.getByText(/Bless from Cult Fanatic 1/)).toBeTruthy();
+  expect(screen.queryByText(/Concentrating on/)).toBeNull();
+});
+
+test("Counterspell has a switch for those who know it", async () => {
+  const onAutoCounterspell = vi.fn();
+  const { rerender } = render(<CharacterSheet character={mira} rules={rules}
+    onAutoCounterspell={onAutoCounterspell} />);
+  await userEvent.click(screen.getByRole("tab", { name: "Spells" }));
+  expect(screen.queryByLabelText(/Cast Counterspell/)).toBeNull();
+  rerender(<CharacterSheet character={{ ...mira, spells: [...mira.spells, "counterspell"] }} rules={rules}
+    onAutoCounterspell={onAutoCounterspell} />);
+  await userEvent.click(screen.getByLabelText(/Cast Counterspell/));
+  expect(onAutoCounterspell).toHaveBeenCalledWith(true);
+});
+
+test("a sleeping ally can be shaken awake", async () => {
+  const sleeper = { ...mira, id: "c2", name: "Bo", conditions: ["unconscious"] } as Character;
+  const base = snapshot(true);
+  const asleep = {
+    ...base, characters: [mira, sleeper],
+    encounter: { ...base.encounter, afflictions: [{
+      target_id: "c2", source: "Dust Mephit 1", conditions: ["unconscious"], ability: "", dc: 0,
+      escape_dc: 0, lasts: "fight" as const, spell: "sleep",
+    }] },
+  };
+  render(<ActionBar seat={seat} rules={rules} snapshot={asleep} character={mira}
+    dmBusy={false} offline={false} shortcut={null} />);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Wake an ally");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({
+    intent: { type: "wake", target_id: "c2" }, action_text: "I shake Bo awake.",
+  });
+});

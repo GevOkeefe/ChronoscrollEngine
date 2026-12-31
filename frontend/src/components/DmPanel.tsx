@@ -79,6 +79,12 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
     (c) => c.id === pick("character", characters.map((x) => x.id)),
   );
   const save = pick("save", ["no", "yes"]) === "yes";
+  const slotsLeft = (e: (typeof living)[number]) => {
+    const slots = Object.entries(rules.monster_stats?.[e.monster]?.slots ?? {});
+    if (!slots.length) return "";
+    return `, spell slots left: ${slots.map(([level, count]) =>
+      `${count - (e.slots_used?.[level] ?? 0)} of level ${level}`).join(", ")}`;
+  };
   const skills: string[] = save ? [...ABILITIES] : [...Object.keys(rules.skills), ...ABILITIES];
 
   const render: Record<Field, () => ReactElement> = {
@@ -202,7 +208,7 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
         <ul className="dm-enemies" aria-label="Monsters">
           {living.map((e) => (
             <li key={e.id}>
-              {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{" "}
+              {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{slotsLeft(e)}{" "}
               <span className="hp-edit">
                 <input type="number" min={1} max={999} aria-label={`Hit points to change for ${e.name}`}
                   value={values[`hp:${e.id}`] ?? "5"} onChange={(ev) => set(`hp:${e.id}`, ev.target.value)} />

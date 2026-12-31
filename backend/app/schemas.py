@@ -160,7 +160,10 @@ class UseAbility(_Body):
 
 
 class Reactions(_Body):
-    shield: bool
+    """Which reactions the server may take; one left out stays as it is."""
+
+    shield: bool | None = None
+    counterspell: bool | None = None
 
 
 class QuickCast(_Body):

@@ -166,6 +166,7 @@ def _advance(turn: TurnContext) -> None:
             if character and character.status in TAKES_TURNS:
                 encounter.bonus_used, encounter.extra_actions = False, 0
                 encounter.bonus_spell = False
+                encounter.reacted = [i for i in encounter.reacted if i != entry.id]
                 character.effects = {  # a defense lasts until its owner's turn
                     k: v for k, v in character.effects.items() if k != "guarded"
                 }
@@ -183,6 +184,7 @@ def _advance(turn: TurnContext) -> None:
         targets = [c for c in turn.state.characters.values() if c.hp > 0]
         targets += turn.state.companions
         if enemy:
+            turn.count_round(enemy.id)
             turn.start_enemy_turn(enemy)
         if enemy and targets:
             if encounter.manual:  # the human DM decides what it does

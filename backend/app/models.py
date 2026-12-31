@@ -148,6 +148,7 @@ class CharacterRow(Base):
     temp_from: Mapped[str] = mapped_column(String(40), default="")
     armor_class: Mapped[int]
     auto_shield: Mapped[bool] = mapped_column(default=False)
+    auto_counterspell: Mapped[bool] = mapped_column(default=False)
     hit_dice_remaining: Mapped[int]
     spell_slots: Mapped[dict] = mapped_column(JSONB)
     conditions: Mapped[list] = mapped_column(JSONB)

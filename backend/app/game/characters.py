@@ -102,13 +102,20 @@ class CharactersMixin:
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
-    async def set_reactions(self, player: AuthPlayer, shield: bool) -> dict:
-        """Whether the server may cast Shield for the player's character."""
+    async def set_reactions(
+        self, player: AuthPlayer, shield: bool | None, counterspell: bool | None
+    ) -> dict:
+        """Whether the server may cast Shield or Counterspell for the player's character."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
             if shield and "shield" not in [*character.spells, *character.feat_spells]:
                 raise GameError(f"{character.name} does not know Shield")
-            character.auto_shield = shield
+            if counterspell and "counterspell" not in character.spells:
+                raise GameError(f"{character.name} does not know Counterspell")
+            if shield is not None:
+                character.auto_shield = shield
+            if counterspell is not None:
+                character.auto_counterspell = counterspell
 
         return await self._mutate(player.session_id, change, owner=player.id)

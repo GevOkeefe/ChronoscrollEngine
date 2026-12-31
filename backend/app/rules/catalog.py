@@ -69,6 +69,7 @@ def rules_catalog() -> dict:
         # For the human Dungeon Master's monster picker.
         "monster_stats": {
             key: {"cr": m.challenge, "hp": m.hp, "ac": m.armor_class}
+            | ({"slots": dict(m.casting.slots)} if m.casting and m.casting.slots else {})
             for key, m in MONSTERS.items()
         },
         "summons": {

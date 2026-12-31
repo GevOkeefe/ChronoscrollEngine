@@ -2,14 +2,15 @@
 
 The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, damage
 defences, weapon-like attacks (with Multiattack), what a hit does beyond its damage, a few
-traits (both in `riders.py`) and damaging breath weapons. Spellcasting, legendary actions,
-reactions and other traits are not played out by the engine; the rulebook shows them.
+traits (both in `riders.py`), its spells (`casting.py`) and damaging breath weapons. Legendary
+actions, reactions and other traits are not played out by the engine; the rulebook shows them.
 """
 
 import re
 from dataclasses import dataclass
 
 from app.rules import srd
+from app.rules.casting import Casting, read_casting
 from app.rules.riders import DAMAGE_TYPES, Rider, Traits, read_rider, read_traits
 
 _ABILITY_FIELDS = {
@@ -76,6 +77,7 @@ class Monster:
     gear: tuple[str, ...] = ()
     breath: Breath | None = None
     traits: Traits = Traits()
+    casting: Casting | None = None
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
@@ -208,6 +210,7 @@ def _monster(record: dict) -> Monster:
         about=f"{record['size'].lower()} {record['type']}, {record['alignment']}",
         breath=_breath(record),
         traits=read_traits(record),
+        casting=read_casting(record),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
             *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),

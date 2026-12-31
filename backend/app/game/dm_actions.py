@@ -1,7 +1,7 @@
 """What the Dungeon Master (AI or person) can do: checks, monsters, harm, items, gold."""
 
 from app.game.state import (
-    ENEMY_XP_PER_LEVEL, FAILED, HINDERS_CHECKS, INCAPACITATING, LOOTING, MAX_CONDITION_CHANGES,
+    CROWD_FACTORS, ENEMY_XP_PER_LEVEL, FAILED, HINDERS_CHECKS, INCAPACITATING, LOOTING, MAX_CONDITION_CHANGES,
     MAX_DM_GOLD_CHANGE, MAX_GOLD_CHANGE, MAX_GRANT_QUANTITY, MAX_GRANTS_PER_TURN,
     MAX_ITEM_REMOVALS, MAX_LISTED_ENEMIES, MAX_LIVING_ENEMIES, NOT_THERE, ONLY_FROM_SEARCH,
     PASSED, Companion, Enemy, _combine,
@@ -131,8 +131,7 @@ class DmActionsMixin:
             name = None  # "goblins" is the kind, not a name
         if monster is None or count == 1 and not self.living_enemies():
             return self.spawn_enemy(monster_key, name)  # which explains an unknown one
-        standing = sum(MONSTERS[e.monster].xp for e in self.living_enemies())
-        affordable = (self.encounter_budget() - standing) // max(1, monster.xp)
+        affordable = self._room_for(monster.xp)
         if self.human_dm:
             affordable = MAX_LIVING_ENEMIES
         affordable = min(affordable, MAX_LIVING_ENEMIES - len(self.living_enemies()))
@@ -147,6 +146,20 @@ class DmActionsMixin:
         if count > affordable:
             joined.append(f"Only {affordable} came: more would overwhelm the party")
         return ". ".join(joined)
+
+    def _room_for(self, xp: int) -> int:
+        """How many more creatures of this experience value the fight can hold."""
+        present = [MONSTERS[e.monster].xp for e in self.living_enemies()]
+        party = sum(c.status != "dead" for c in self.state.characters.values())
+        shift = -1 if party < 3 else 1 if party > 5 else 0
+        fits = 0
+        for more in range(1, MAX_LIVING_ENEMIES - len(present) + 1):
+            count = len(present) + more
+            row = next(i for i, (least, _) in enumerate(CROWD_FACTORS) if count >= least)
+            factor = CROWD_FACTORS[row + shift][1]
+            if (sum(present) + more * xp) * factor <= self.encounter_budget():
+                fits = more
+        return fits
 
     def encounter_budget(self) -> int:
         """The total experience value of enemies this party may face at once."""
@@ -169,6 +182,8 @@ class DmActionsMixin:
             raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
+        if (cast := self.cast_as_enemy(enemy, target, advantage)) is not None:
+            return cast
         if monster.breath and self._breath_ready(enemy, monster.breath):
             return self._breathe(enemy, monster.breath)
         target = self.face(enemy, target)
@@ -194,31 +209,11 @@ class DmActionsMixin:
         enemy.breath_spent = True
         rolled = sum(self._roll(dice).total for dice, _ in breath.damage)
         messages = [self.record(f"{enemy.name} uses {breath.name}")]
-        characters = [c for c in self.state.characters.values() if c.hp > 0]
-        for target in [*characters, *self.state.companions]:
-            if isinstance(target, Character) and target.status == "dead":
-                continue  # killed by the share of a bond
-            if isinstance(target, Companion):
-                modifier = ALL_MONSTERS[target.monster].save_modifiers[breath.ability]
-                save = roll_d20(modifier, "none", self.rng)
-            else:
-                save = self.check(target, breath.ability, save=True)
-            saved = save.total >= breath.dc
-            damage = rolled
-            if saved:
-                damage = rolled // 2 if breath.half_on_save else 0
-            if not damage:
-                outcome = f"{target.name} is unhurt"
-            elif isinstance(target, Companion):
-                outcome = self.hurt_companion(target, [(damage, breath.damage[0][1])])
-            else:
-                outcome, damage = self.harm(target, damage)
-            messages.append(self.record(
-                f"{target.name} {breath.ability} save {save.total} vs DC {breath.dc}: "
-                f"{'success' if saved else 'failure'}. {outcome}", PASSED if saved else FAILED,
-            ))
-            if damage and not isinstance(target, Companion):
-                messages += self.aftermath(target, damage)
+        targets = [c for c in self.state.characters.values() if c.hp > 0]
+        messages += self.blast(
+            [*targets, *self.state.companions], breath.ability, breath.dc, rolled,
+            breath.damage[0][1], breath.half_on_save,
+        )
         return " ".join(messages)
 
     def damage_character(self, character_id: str, notation: str, reason: str) -> str:

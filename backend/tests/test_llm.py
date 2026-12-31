@@ -536,6 +536,7 @@ def test_creatures_told_but_never_spawned_are_added_when_the_player_fights():
         [Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": "goblin", "count": 2})])],
     )
     context = dm_context(provider)
+    context.turn.state.characters["c2"] = hero(character_id="c2")
     outcome = run(send_prompt_to_dm(context, "I attack"))
     assert len(context.turn.living_enemies()) == 2
     assert any("without bringing them into the game" in n for n in outcome.notices)

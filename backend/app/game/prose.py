@@ -8,7 +8,7 @@ import re
 # Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
 _SKIPPED = re.compile(
     r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:"
-    r"|^The spell can affect \d+ hit points|^Mirror Image: d20", re.IGNORECASE
+    r"|^The spell can affect \d+ hit points|^Mirror Image: d20|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
@@ -27,6 +27,11 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     # Saving throws and checks.
     (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
     (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),
+    (r"^(.+?) (?:str|dex|con|int|wis|cha) save vs DC \d+: .*, success$", r"\1 resists"),
+    (r"^(.+?) (?:str|dex|con|int|wis|cha) save vs DC \d+: .*, failure$",
+     r"\1 fails to resist"),
+    (r"^(.+?) \w+ check to break free vs DC \d+: .*, success$", r"\1 struggles hard"),
+    (r"^(.+?) \w+ check to break free vs DC \d+: .*, failure$", r"\1 struggles in vain"),
     (r"^(.+?) (\w+)((?: check| saving throw)?) vs DC \d+: .*, success$",
      r"\1's \2\3 succeeds"),
     (r"^(.+?) (\w+)((?: check| saving throw)?) vs DC \d+: .*, failure$",
@@ -39,7 +44,7 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r": \d+ successes, \d+ failures \((\w+)\)", r" is \1"),
     (r" \(\d+/\d+ HP\)", ""),
     (r"(casts Shield \([^)]*\)): AC \d+$", r"\1"),
-    (r"(The image bursts), \d+ left", r"\1"),
+    (r"([Ii]mage\b.*? bursts), \d+ left", r"\1"),
     (r" and has \d+/\d+ HP", " and is still standing"),
     (r" \(\d+ vs DC \d+\)", ""),
 ))

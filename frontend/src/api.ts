@@ -101,6 +101,7 @@ export interface Character {
   temp_hp: number;
   /** The server may cast Shield when it stops a hit. */
   auto_shield?: boolean;
+  auto_counterspell?: boolean;
   armor_class: number;
   hit_die: number;
   hit_dice_remaining: number;
@@ -119,6 +120,8 @@ export interface Enemy {
   armor_class: number;
   hp: number;
   max_hp: number;
+  /** Spell slots spent, by level, for creatures that cast. */
+  slots_used?: Record<string, number>;
 }
 
 /** Why a character has some of their conditions, and what ends them. */
@@ -131,10 +134,13 @@ export interface Affliction {
   dc: number;
   escape_dc: number;
   lasts: "fight" | "hour" | "day";
+  /** The spell a creature cast to cause it, or "". */
+  spell?: string;
 }
 
 /** The words that say how an affliction ends. */
 export function wayOut(affliction: Affliction): string {
+  if (affliction.spell === "sleep") return "Until harmed or shaken awake";
   if (affliction.escape_dc) return `Break free: DC ${affliction.escape_dc}`;
   if (affliction.ability) return `${affliction.ability.toUpperCase()} save after each turn`;
   if (affliction.lasts === "fight") return "Until the fight is over";
@@ -225,6 +231,8 @@ export interface ActiveSpell {
   tag: string;
   about: string;
   caster_id: string;
+  /** The caster's name if a creature cast it. */
+  caster?: string;
   targets: string[];
   concentration: boolean;
   helps: boolean;
@@ -340,7 +348,11 @@ export interface Rules {
   }>;
   allies?: { key: string; name: string }[];
   monsters?: Record<string, string>;
-  monster_stats?: Record<string, { cr: number; hp: number; ac: number }>;
+  monster_stats?: Record<string, {
+    cr: number; hp: number; ac: number;
+    /** Spell slots by level, for creatures that cast with them. */
+    slots?: Record<string, number>;
+  }>;
   conditions?: string[];
   skill_descriptions?: Record<string, string>;
   condition_descriptions?: Record<string, string>;
@@ -363,7 +375,7 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake";
   skill?: string;
   save?: boolean;
   group?: boolean;

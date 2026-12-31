@@ -31,7 +31,7 @@ SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "temp_from",
-    "armor_class", "auto_shield",
+    "armor_class", "auto_shield", "auto_counterspell",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",

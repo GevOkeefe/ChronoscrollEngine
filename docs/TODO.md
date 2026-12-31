@@ -179,19 +179,23 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       Laughter, Stinking Cloud, Color Spray, Grease.
 - [ ] *(later)* Story effects that would need more: Bestow Curse and Enhance Ability (the caster chooses
       an effect), Enlarge/Reduce, Protection from Poison, Gaseous Form. Charm Person, Command and
-      Suggestion are left to the story on purpose, and Counterspell has nothing to counter while
-      monsters do not cast.
+      Suggestion are left to the story on purpose.
 
 ## Step 11: Monsters that do more than damage
 
 - [x] **Hits with an effect and six traits** (`rules/riders.py`, `game/afflictions.py`): poison, prone,
       paralysis, grips with a **Break free** action; Pack Tactics, Martial Advantage, Undead Fortitude,
       Relentless, Regeneration, Magic Resistance. Conditions on characters now also help attackers.
-- [ ] **Fight size limit:** in a simulation, fights that fill `ENEMY_XP_PER_LEVEL` became much more
-      dangerous (four level 1 characters against four wolves: the party lost 3% before, 14% now; four
-      hobgoblins: 1% before, 35% now). Fights of about half the limit are still nearly always won.
-      Decide whether to lower the limit.
-- [ ] *(later)* Monsters that cast spells: about 18 creatures up to challenge 6. Gives Counterspell a use.
+- [x] **Fight size limit:** 100/200/300/400/550 XP per character, with the official multiplier for
+      numbers and party size. Four characters now lose most of the largest fights 0-13% of the time in a
+      simulation; packs of wolves and dire wolves stay the hardest (up to 49%).
+- [x] **Monsters that cast spells** (`rules/casting.py`, `game/enemy_magic.py`): 17 creatures up to
+      challenge 6, and **Counterspell** as a reaction with its own switch.
+- [ ] **A lone strong creature:** the challenge limit ignores the number of characters. In the
+      simulation a mage beats four level 5 characters 51% of the time, and an ogre a lone level 1
+      character 97%. Decide whether such a creature must fit the XP limit too.
+- [ ] *(later)* Spells above level 3 for creatures (Ice Storm, Cone of Cold, Greater Invisibility), and
+      creatures that counter the party's spells.
 - [ ] *(later)* Lowered maximum HP (wight, specter), turning to stone, bleeding wounds, diseases and
       curses; they need state that outlasts a fight. Charge and Pounce need positions.
 

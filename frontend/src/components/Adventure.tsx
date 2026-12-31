@@ -145,7 +145,7 @@ const KINDS: [Intent["type"], string][] = [
 ];
 
 /** Conditions that take a turn away; the server decides, this only explains. */
-const INCAPACITATING = ["incapacitated", "paralyzed", "petrified", "stunned"];
+const INCAPACITATING = ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"];
 
 /** A request from elsewhere on the page to fill in the action bar. `n` makes each one new. */
 export interface Shortcut {
@@ -210,8 +210,11 @@ export function ActionBar(
   // In a fight someone paralyzed can do nothing but wait for a better saving throw.
   const stuck = turnOf && !dying ? conditions.find((c) => INCAPACITATING.includes(c)) : undefined;
   const held = conditions.some((c) => c === "grappled" || c === "restrained");
-  // "Hold back" exists only in combat, "Break free" only while something holds on.
-  const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held);
+  const sleepers = snapshot.characters.filter((c) => c.id !== character.id
+    && snapshot.encounter.afflictions?.some((a) => a.spell === "sleep" && a.target_id === c.id));
+  // "Hold back" exists only in combat, the others only while there is a reason for them.
+  const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
+    && !(kind === "wake" && !sleepers.length);
   const active: Intent["type"] = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const spell = pick("spell", spells);
@@ -276,6 +279,8 @@ export function ActionBar(
         };
       case "use_item":
         return { type: "use_item", item: pick("potion", potions.map((p) => p.name)), target_id: target };
+      case "wake":
+        return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
       default:
         return { type: active };
     }
@@ -293,7 +298,9 @@ export function ActionBar(
       }));
       return;
     }
-    const actionText = text.trim() || (active === "free" ? "" : defaultText(intent, targetOptions));
+    const actionText = text.trim() || (active === "free" ? "" : defaultText(
+      intent, active === "wake" ? sleepers : targetOptions,
+    ));
     if (!actionText) return;
     const payload = JSON.stringify([actionText, intent]);
     if (attempt.current?.payload !== payload) {
@@ -370,9 +377,11 @@ export function ActionBar(
               <option key={k} value={k}>{name}</option>
             ))}
             {held && <option value="escape">Break free</option>}
+            {sleepers.length > 0 && <option value="wake">Wake an ally</option>}
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
+        {active === "wake" && select("sleeper", "Who to wake", sleepers.map((c) => [c.id, c.name]))}
         {active === "check" && (
           <>
             {select("save", "Roll type", [["no", "Check"], ["yes", "Saving throw"]])}
@@ -450,6 +459,8 @@ function defaultText(intent: Intent, targets: { id: string; name: string }[]): s
       return `I use ${intent.item} on ${target}.`;
     case "pass":
       return "I hold back and watch.";
+    case "wake":
+      return `I shake ${target} awake.`;
     case "escape":
       return "I struggle to break free.";
     default:

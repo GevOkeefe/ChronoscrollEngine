@@ -164,7 +164,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield,
+  onAutoShield, onAutoCounterspell,
 }: {
   character: Character;
   rules: Rules;
@@ -176,6 +176,8 @@ export function CharacterSheet({
   onStopSpell?: () => void;
   /** Given, the player can let the server cast Shield when it stops a hit. */
   onAutoShield?: (on: boolean) => void;
+  /** The same for Counterspell, when a creature casts. */
+  onAutoCounterspell?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   /** Given, class abilities can be used. */
@@ -200,7 +202,10 @@ export function CharacterSheet({
   const enchantments = activeSpells.filter((s) => s.targets.includes(c.id));
   const held = activeSpells.find((s) => s.caster_id === c.id && s.concentration);
   const casterOf = (s: ActiveSpell) =>
-    s.caster_id === c.id ? "" : play?.characters.find((x) => x.id === s.caster_id)?.name ?? "";
+    s.caster_id === c.id ? "" : s.caster
+      || (play?.characters.find((x) => x.id === s.caster_id)?.name ?? "");
+  const suffered = afflictions.filter((a) => a.target_id === c.id);
+  const spellName = (key: string) => rules.spells[key]?.name ?? label(key);
   const hurt = c.hp <= c.max_hp / 4 ? "low" : c.hp <= c.max_hp / 2 ? "half" : "";
 
   const panel = (name: Tab, children: ReactNode) => (
@@ -251,7 +256,7 @@ export function CharacterSheet({
           failed
         </p>
       )}
-      {(c.conditions.length > 0 || effects.length > 0) && (
+      {(c.conditions.length > 0 || suffered.length > 0 || effects.length > 0) && (
         <>
           <p className="chips">
             {c.conditions.length > 0 && (
@@ -263,9 +268,13 @@ export function CharacterSheet({
               </span>
             ))}
           </p>
-          {afflictions.filter((a) => a.target_id === c.id).map((a, i) => (
+          {suffered.map((a, i) => (
             <p key={i} className="subtitle">
-              {a.conditions.map(label).join(", ")}{a.source && ` from ${a.source}`}. {wayOut(a)}.
+              {[
+                a.conditions.map(label).join(", "),
+                a.spell && (a.conditions.length ? `by ${spellName(a.spell)}` : spellName(a.spell)),
+                a.source && `from ${a.source}`,
+              ].filter(Boolean).join(" ")}. {wayOut(a)}.
             </p>
           ))}
           {c.conditions.map((key) => (
@@ -455,6 +464,13 @@ export function CharacterSheet({
               <input type="checkbox" checked={Boolean(c.auto_shield)}
                 onChange={(e) => onAutoShield(e.target.checked)} />{" "}
               Cast Shield when it would stop a hit (uses your lowest spell slot)
+            </label>
+          )}
+          {onAutoCounterspell && c.spells.includes("counterspell") && (
+            <label className="check">
+              <input type="checkbox" checked={Boolean(c.auto_counterspell)}
+                onChange={(e) => onAutoCounterspell(e.target.checked)} />{" "}
+              Cast Counterspell when a creature casts a spell, except cantrips (uses a level 3 slot)
             </label>
           )}
           <ul className="spells">

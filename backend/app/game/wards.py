@@ -7,7 +7,7 @@ what the hit does besides (`afflictions.py`).
 """
 
 from app.game.state import (
-    FAILED, INCAPACITATING, PASSED, ActiveSpell, Companion, Enemy, _combine,
+    FAILED, PASSED, ActiveSpell, Companion, Enemy, _combine,
 )
 from app.rules.character import Character
 from app.rules.data import MONSTERS
@@ -19,6 +19,7 @@ from app.rules.spells import SPELLS
 PHYSICAL = {"bludgeoning", "piercing", "slashing"}
 # What a d20 must show for an attack to be drawn to one of so many images.
 IMAGE_NEEDS = {3: 6, 2: 8, 1: 11}
+NUMB = {"paralyzed", "unconscious"}
 
 
 class WardsMixin:
@@ -68,8 +69,8 @@ class WardsMixin:
         hit = critical or roll.natural != 1 and roll.total >= armor
         if hit and not critical and not companion and self._raise_shield(target, roll.total):
             hit, armor = False, self.armor_class(target)
-        # Struck up close, someone paralyzed cannot turn the blow aside.
-        if hit and attack.melee and not companion and "paralyzed" in target.conditions:
+        # Struck up close, the paralyzed and the sleeping cannot turn the blow aside.
+        if hit and attack.melee and not companion and NUMB & set(target.conditions):
             critical = True
         prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
         if not hit:
@@ -114,6 +115,7 @@ class WardsMixin:
     def aftermath(self, target: Character, damage: int) -> list[str]:
         """What follows once a character is hurt: concentration, and spells that react."""
         lines = self.test_concentration(target, damage)
+        lines += self.rouse(target) if damage else []
         for active, effect in self.spells_on(target.id):
             if effect.thorns and target.temp_from != active.spell:
                 lines += self.end_spells([active])  # its temporary hit points are gone
@@ -123,7 +125,7 @@ class WardsMixin:
                 lines.append(self.record(
                     f"{caster.name} shares the pain: {caster.take_damage(damage)}", FAILED
                 ))
-                lines += self.test_concentration(caster, damage)
+                lines += [*self.test_concentration(caster, damage), *self.rouse(caster)]
                 if not caster.hp and active in self.state.spells:
                     lines += self.end_spells([active])
         return lines
@@ -133,11 +135,8 @@ class WardsMixin:
     ) -> bool:
         active = next((s for s, e in self.spells_on(target.id) if e.images and s.power), None)
         blind = any(e.condition == "blinded" for _, e in self.spells_on(enemy.id))
-        if active is None or blind:  # an illusion fools only those who see it
-            return False
-        rolled, needed = self.die(20), IMAGE_NEEDS.get(active.power, 11)
-        self.record(f"Mirror Image: d20 [{rolled}], an image draws the attack on {needed} or more")
-        if rolled < needed:
+        # An illusion fools only those who see it.
+        if active is None or blind or not self.image_draws(active):
             return False
         armor = 10 + target.modifier("dex")
         hit, _, text = self._attack_roll(attack.to_hit, armor, mode, roller=enemy.id)
@@ -151,15 +150,21 @@ class WardsMixin:
             self.end_spells([active])
         return True
 
-    def _raise_shield(self, target: Character, rolled: int) -> bool:
+    def image_draws(self, active: ActiveSpell) -> bool:
+        """Whether an attack goes for one of the images of Mirror Image."""
+        rolled, needed = self.die(20), IMAGE_NEEDS.get(active.power, 11)
+        self.record(f"Mirror Image: d20 [{rolled}], an image draws the attack on {needed} or more")
+        return rolled >= needed
+
+    def _raise_shield(self, target: Character, rolled: int = 0) -> bool:
         """The Shield spell, cast as a reaction if the player allows it and it would help.
 
-        The spell lasts until the caster's next turn, so it is never cast twice in a round.
+        Without a roll it is against Magic Missile, which it stops altogether.
         """
         spell, effect = SPELLS["shield"], EFFECTS["shield"]
         if (
             not target.auto_shield or target.status != "ok"
-            or INCAPACITATING & set(target.conditions)
+            or not self.can_react(target)
             or "shield" not in [*target.spells, *target.feat_spells]
             or any(s.spell == "shield" for s, _ in self.spells_on(target.id))
             or rolled >= self.armor_class(target, effect.ac)
@@ -174,6 +179,7 @@ class WardsMixin:
             paid = f"level {slot} slot"
         else:
             return False
+        self.react(target)
         self.reveal(target)
         self.state.spells = [*self.state.spells, ActiveSpell(
             spell="shield", caster_id=target.id, targets=[target.id], rounds=effect.rounds,

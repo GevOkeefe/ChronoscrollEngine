@@ -343,6 +343,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               api("/character/reactions", {
                 token: seat.token, method: "PATCH", body: { shield },
               }))}
+            onAutoCounterspell={offline ? undefined : (counterspell) => run(() =>
+              api("/character/reactions", {
+                token: seat.token, method: "PATCH", body: { counterspell },
+              }))}
             play={{
               characters: snapshot.characters,
               enemies: snapshot.encounter.enemies.filter((e) => e.hp > 0),

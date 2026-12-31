@@ -599,7 +599,8 @@ def test_a_quick_spell_keeps_the_action_and_can_be_let_go(client, fake):
     assert state["characters"][0]["armor_class"] == before + 2
     assert state["spells"][0] | {"about": ""} == {
         "spell": "shield_of_faith", "name": "Shield of Faith", "tag": "shielded", "about": "",
-        "caster_id": me, "targets": [me], "concentration": True, "helps": True, "left": None}
+        "caster_id": me, "targets": [me], "caster": "",
+        "concentration": True, "helps": True, "left": None}
     assert turn_of(host) == me and len(fake.prompts) == calls  # still to act, model not asked
     gone = host.call("DELETE", f"/api/session/{host.session_id}/concentration")
     assert gone.status_code == 200 and gone.json()["spells"] == []

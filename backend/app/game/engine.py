@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
 from app.game.dm_actions import DmActionsMixin
+from app.game.enemy_magic import EnemyMagicMixin
 from app.game.magic import MagicMixin
 from app.game.state import (  # noqa: F401 (re-exported: callers import these from here)
     CLAIM_MEMORY, FAILED, GROUP_DC, HINDERS_ATTACKS, HINDERS_CHECKS, INCAPACITATING, LOOTING,
@@ -25,7 +26,7 @@ from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, Spell
 
 
-class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
+class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
     def __init__(self, state: GameState, actor_id: str, rng: RandomSource | None = None):
@@ -121,7 +122,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
         encounter.enemies, encounter.order = [], []
         encounter.current = encounter.round = 0
         encounter.bonus_used, encounter.extra_actions = False, 0
-        encounter.bonus_spell = False
+        encounter.bonus_spell, encounter.reacted = False, []
         self.record(message)
         self.end_lasting("minutes")
         self.loosen()
@@ -166,9 +167,7 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
             if enemy.hp <= 0:
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
-            hit, critical, roll_text = self._attack_roll(
-                attack.to_hit, self.enemy_armor_class(enemy), mode
-            )
+            hit, critical, roll_text = self.aim_at(enemy, attack.to_hit, mode)
             prefix = f"{companion.name} attacks {enemy.name} ({attack.name}): {roll_text}"
             if not hit:
                 self.record(f"{prefix}, miss", FAILED)
@@ -273,6 +272,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
             self.cast(_required(intent.spell, "spell"), intent.slot_level, intent.target_id)
         elif intent.type == "escape":
             self.break_free()
+        elif intent.type == "wake":
+            self.wake_ally(_required(intent.target_id, "target"))
         elif intent.type == "use_item":
             self.use_item(_required(intent.item, "item"), intent.target_id)
 
@@ -359,8 +360,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
             if vexed:
                 target.vexed_by = [i for i in target.vexed_by if i != actor.id]
             inspired = actor.take_inspiration(self.rng)
-            hit, critical, roll_text = self._attack_roll(
-                to_hit + inspired, self.enemy_armor_class(target), mode, crit_range,
+            hit, critical, roll_text = self.aim_at(
+                target, to_hit + inspired, mode, crit_range,
                 roller=actor.id, weapon=weapon is not None,
             )
             # Struck up close, a held or sleeping creature cannot turn the blow aside.
@@ -397,6 +398,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
                 sneaked = True
             added = modifier if full else min(modifier, 0)
             damage = max(0, added + bonus + rolled)
+            if ability == "str" and self.under(actor.id, "enfeebled"):
+                damage //= 2
             messages.append(self.record(
                 f"{prefix}, {'critical hit' if critical else 'hit'}. "
                 f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
@@ -428,8 +431,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
         self, target: Enemy, to_hit: int, dice: str, bonus: int, crit_range: int,
         harm: str | None, magical: bool,
     ) -> str:
-        hit, critical, roll_text = self._attack_roll(
-            to_hit, self.enemy_armor_class(target), self.attack_mode(target.id), crit_range,
+        hit, critical, roll_text = self.aim_at(
+            target, to_hit, self.attack_mode(target.id), crit_range,
             roller=self.actor_id, weapon=True,
         )
         critical = critical or hit and self.under(target.id, "helpless")
@@ -573,6 +576,12 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
                 amount = max(0, self.healing(target, self._roll(notation)) + extra)
                 healed = target.heal_character(amount)
                 messages.append(self.record(f"{target.name} regains {healed} HP"))
+            elif spell.key == "magic_missile" and (
+                self.under(target.id, "reaction") or self.enemy_shields(target)
+            ):
+                messages.append(self.record(
+                    f"The shield stops every dart at {target.name}", FAILED
+                ))
             elif spell.kind == "auto":
                 total = self._roll(notation).total + damage_bonus
                 messages.append(self.record(
@@ -582,9 +591,8 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
                 mode = _combine(
                     "advantage" if target.prone else "none", hidden, self.attack_mode(target.id)
                 )
-                hit, critical, roll_text = self._attack_roll(
-                    modifier + actor.proficiency_bonus, self.enemy_armor_class(target), mode,
-                    roller=actor.id,
+                hit, critical, roll_text = self.aim_at(
+                    target, modifier + actor.proficiency_bonus, mode, roller=actor.id
                 )
                 self.spend(actor, "aims")
                 if not hit:
@@ -708,11 +716,11 @@ class TurnContext(DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin):
         state = "is defeated" if enemy.hp == 0 else f"has {enemy.hp}/{enemy.max_hp} HP"
         message = f"{enemy.name} takes {amount} damage{note} and {state}"
         if amount and enemy.hp:
-            message += self.wake(enemy)
+            message += self.wake(enemy) + self.shake_caster(enemy, amount)
         if standing and enemy.hp == 0:
             self.forget(enemy)
             self.loosen()
-            message += f". {self.award_xp([enemy])}"
+            message += f"{self.stop_casters()}. {self.award_xp([enemy])}"
             self.state.loot.remains = [
                 *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)
             ][-MAX_LISTED_ENEMIES:]

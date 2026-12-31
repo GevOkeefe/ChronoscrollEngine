@@ -240,6 +240,11 @@ enemies in the combat strip show who is under what, and the dice log says what e
 - **Shield** is cast by the server, because monsters' turns do not wait for an answer. Switch it on
   under **Spells** on your sheet (it is off at first). It is then cast, with your lowest slot, only
   when +5 turns a hit into a miss: never against a natural 20 or a blow that would land anyway.
+  It also stops Magic Missile.
+- **Counterspell** has a switch of its own (also off at first). It is cast when a creature casts a
+  spell that is not a cantrip, with your lowest slot of level 3 or more. A spell cast at a higher
+  level than your slot takes an ability check against 10 + its level. You have one reaction a
+  round, for either spell, and one Counterspell answers each spell.
 - **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
   they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
   hours (Mage Armor, Aid) with a long rest.
@@ -250,7 +255,7 @@ Simplified compared with the rules: positions are not tracked, so an area spell 
 and no ally. Bless and Aid go to the ally you choose, then to the others in party order. Entangled
 and webbed creatures do not try to break free, a web lasts no longer than the fight, one save
 against Sanctuary covers all of a creature's attacks that turn, True Strike works against any
-target, nobody wakes a sleeper, Haste leaves no weariness behind, and Hex does not hinder ability
+target, no creature wakes another, Haste leaves no weariness behind, and Hex does not hinder ability
 checks. Spells that deal damage (Moonbeam, Spirit Guardians and so on) strike once and need no
 concentration, and neither do summoned creatures. With no enemy present, a spell that hinders
 enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
@@ -270,7 +275,7 @@ The server applies these after a creature's hit, and asks for the saving throws 
 
 | Condition | What it does |
 |---|---|
-| Paralyzed, petrified, stunned | You can only hold back; Strength and Dexterity saves fail; attacks against you have advantage. A melee hit on someone paralyzed is critical |
+| Paralyzed, petrified, stunned, asleep | You can only hold back; Strength and Dexterity saves fail; attacks against you have advantage. A melee hit on someone paralyzed or asleep is critical |
 | Restrained | Attacks against you have advantage; your attacks and Dexterity saves have disadvantage |
 | Prone | Melee attacks against you have advantage, ranged ones disadvantage; your attacks have disadvantage |
 | Blinded | Attacks against you have advantage, yours have disadvantage |
@@ -291,6 +296,35 @@ Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) 
 Left to the story: lycanthropy, diseases, mummy rot, a lowered maximum HP, turning to stone, wounds
 that keep bleeding, falling unconscious from poison, and traits about distance or surprise such as
 Charge and Pounce.
+
+## Monsters that cast spells
+
+Seventeen creatures up to challenge 6 cast, among them acolytes, cult fanatics, priests, druids, drow,
+hags and mages. The server chooses the spell, so every AI model plays them alike; the DM (AI or
+human) chooses only the target. Slots and uses per day run out. A human DM sees the slots that are
+left beside the creature.
+
+| In this order | Spells |
+|---|---|
+| Heal the worst wounded of their side, below half its hit points | Cure Wounds |
+| In the first two rounds, hinder the party | Hold Person, Sleep, Entangle, Faerie Fire, Blindness, Ray of Enfeeblement |
+| In the first two rounds, protect themselves | Bless, Shield of Faith, Blur, Mirror Image |
+| Then whatever hurts most on average, or their weapons | Fireball, Spirit Guardians, Guiding Bolt, Inflict Wounds, Magic Missile, Thunderwave, Heat Metal, Spiritual Weapon and cantrips |
+| As a reaction | Shield |
+
+- The spells do what [the table above](#spells-that-last) says, to characters as to creatures. The
+  sheet shows who cast a spell on you and how it ends.
+- **Hold Person** paralyzes: a WIS save after each of your turns ends it. **Entangle** restrains: tear
+  free with **Break free**, a Strength check.
+- **Sleep** leaves you unconscious until you are harmed, or until someone uses their action to
+  **Wake an ally**. Elves and half-elves are immune.
+- A caster concentrates like you do: harm can break the spell, and it ends when the caster falls or is
+  put out of action.
+
+Simplified: area spells reach the whole party and spare the caster's side. A creature holding someone
+in its grip does not cast. Creatures do not counter your spells. Left to the story: Command,
+Suggestion, Charm Person, Geas, Darkness, Fog Cloud, Dispel Magic, Misty Step, Fly, Sanctuary,
+Barkskin, Mage Armor and spells above level 3.
 
 ## Searching for loot
 
@@ -351,15 +385,22 @@ and licence).
 
 - **Monsters:** the DM can bring in any of 329 creatures, up to challenge rating 2 or the
   highest character level plus 1, whichever is more. The limit is this game's own.
+- **Size of a fight:** one creature within that limit may always come. For a group, the AI may
+  spend 100, 200, 300, 400 or 550 XP per character of level 1 to 5, and numbers count as in the
+  [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/building-combat-encounters):
+  two creatures count one and a half times, three to six double, seven or more two and a half
+  times. A party of one or two is treated more gently, one of six less so. The XP amounts were
+  chosen by simulation, so that four characters seldom lose. A human DM has no limit.
 - **How they fight:** their Armor Class, hit points, saves, XP and attacks are used,
   including Multiattack (at most four attacks). A damaging breath weapon is used first;
   every conscious character saves against it, since positions are not tracked, and it
   returns on the recharge roll. Damage resistance, immunity and
   vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
-  their damage here, because only the Magic Weapon spell makes a weapon magical. Spellcasting,
-  legendary actions, reactions and most special traits are not played out by the engine.
+  their damage here, because only the Magic Weapon spell makes a weapon magical. Legendary
+  actions, reactions other than Shield and most special traits are not played out by the engine.
 - **What a hit does besides damage** is read from the creature's own text; see
   [Conditions and monster hits](#conditions-and-monster-hits).
+- **Creatures that cast** use their own spells; see [Monsters that cast spells](#monsters-that-cast-spells).
 - **Spells:** levels 0-3 are complete. Added spells that simply deal damage on an attack
   roll or saving throw are resolved by the engine, and so are the
   [spells that last](#spells-that-last); the rest are story effects.
@@ -748,7 +789,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 - Levels 1-5, spell levels up to 3. Class and subclass features are simplified (for example, rage
   gives +2 to Strength attacks and halves physical damage, and nothing else).
 - Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
-  opportunity attacks or reactions other than Shield. The push and slow masteries are narrated only.
+  opportunity attacks or reactions other than Shield and Counterspell. The push and slow masteries are narrated only.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](#spells-that-last) only.
 - Multiclassing and feats in place of ability score improvements are not offered.

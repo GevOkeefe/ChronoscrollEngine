@@ -8,6 +8,7 @@ undo it. What each spell does is data in `rules/spell_effects.py`.
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 
+from app.game.afflictions import release_lifted
 from app.game.state import (
     FAILED, HELPLESS, INCAPACITATING, PASSED, ActiveSpell, Enemy, GameState, _combine, _required,
 )
@@ -53,7 +54,8 @@ def enemy_armor_class(state: GameState, enemy: Enemy) -> int:
 
 
 def settle(state: GameState) -> None:
-    """Temporary hit points that a spell lends go when it does."""
+    """What a spell lends or does to a character goes when it does."""
+    release_lifted(state)
     for character in state.characters.values():
         if character.temp_from and not any(
             s.spell == character.temp_from and character.id in s.targets for s in state.spells
@@ -61,14 +63,23 @@ def settle(state: GameState) -> None:
             character.temp_hp, character.temp_from = 0, ""
 
 
+def _distracted(state: GameState, caster_id: str) -> bool:
+    """Whether a creature is under a spell that takes away its senses, not just its nerve."""
+    return any(
+        e.loses_turn and e.condition != "frightened" for _, e in spells_on(state, caster_id)
+    )
+
+
 def tidy(state: GameState) -> None:
     """End what can no longer last: its caster or its last target is gone, and so on."""
     present = set(state.characters) | {e.id for e in state.encounter.enemies if e.hp > 0}
+    creatures = {e.id: e for e in state.encounter.enemies}
     kept = []
     for active in state.spells:
-        effect, caster = effect_of(active), state.characters.get(active.caster_id)
+        effect = effect_of(active)
+        caster = state.characters.get(active.caster_id) or creatures.get(active.caster_id)
         held = effect.concentration or effect.shares_damage
-        if caster is None or held and not caster.hp:
+        if caster is None or held and (not caster.hp or _distracted(state, caster.id)):
             continue
         targets = [t for t in active.targets if t in present]
         if effect.unarmored_base:  # it ends for those who put on armor
@@ -87,11 +98,12 @@ def tidy(state: GameState) -> None:
 
 
 def view(state: GameState) -> list[dict]:
-    """The active spells as the players see them."""
+    """The active spells as the players see them; `caster` names a creature."""
+    casters = {e.id: e.name for e in state.encounter.enemies}
     return [
         {
             "spell": s.spell, "name": SPELLS[s.spell].name, "tag": effect_of(s).tag,
-            "about": effect_of(s).about, "caster_id": s.caster_id,
+            "about": effect_of(s).about, "caster_id": s.caster_id, "caster": casters.get(s.caster_id, ""),
             "targets": s.targets, "concentration": effect_of(s).concentration,
             "helps": effect_of(s).aim != "enemy",
             "left": s.power if effect_of(s).images else None,
@@ -201,7 +213,10 @@ class MagicMixin:
         hidden = attacker is not None and (
             self.under(attacker.id, "hidden") or self.under(attacker.id, "aims")
         )
-        return "advantage" if hidden or self.under(target_id, "exposed") else "none"
+        return _combine(
+            "advantage" if hidden or self.under(target_id, "exposed") else "none",
+            "disadvantage" if self.under(target_id, "veiled") else "none",
+        )
 
     def enemy_attack_mode(self, enemy: Enemy, target_id: str) -> Advantage:
         """How spells sway a creature's attack on a character."""
@@ -295,6 +310,8 @@ class MagicMixin:
             verb = "are" if len(caught) > 1 else "is"
             messages.append(self.record(f"{names} {verb} {effect.tag}"))
             messages += self._at_once(effect, caught, dc, power)
+            if ended := self.stop_casters():
+                messages.append(self.record(ended.removeprefix(". ")))
         self.action_used = True
         return ". ".join(messages)
 
@@ -333,9 +350,7 @@ class MagicMixin:
         mode = _combine(
             "advantage" if hidden or enemy.prone else "none", self.attack_mode(enemy.id)
         )
-        hit, _, text = self._attack_roll(
-            to_hit, self.enemy_armor_class(enemy), mode, roller=self.actor_id
-        )
+        hit, _, text = self.aim_at(enemy, to_hit, mode, roller=self.actor_id)
         self.record(
             f"{text}, {'hits' if hit else 'misses'} {enemy.name}", PASSED if hit else FAILED
         )

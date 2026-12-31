@@ -445,8 +445,8 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
             sections.append(
                 "Monsters for spawn_enemy: any fifth-edition SRD creature up to challenge "
                 f"rating {max_challenge(level)}, for example {', '.join(examples(level))}. "
-                f"All enemies standing together: up to {turn.encounter_budget()} XP "
-                "(goblin 50, orc 100, ogre 450)."
+                f"One creature alone is fine; a group: up to {turn.encounter_budget()} XP "
+                "(goblin 50, orc 100, ogre 450), and a crowd counts double."
             )
     loot = turn.state.loot
     if not context.scene and (loot.items or loot.gold_cp):

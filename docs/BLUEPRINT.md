@@ -462,6 +462,13 @@ does not understand gives nothing) and applied by `game/afflictions.py`. `charac
 stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
 caused some of them and what ends them: a repeated save, an escape DC, the fight or a rest.
 
+Creatures cast their own spells. `rules/casting.py` reads the SRD spellcasting block once and keeps
+the spells the engine can resolve. `game/enemy_magic.py` chooses one, spends the slot (kept on the
+`Enemy` in the session's JSON), lets the party answer with Counterspell
+(`characters.auto_counterspell`, migration 0021) and applies it. A lasting spell is an ordinary
+active spell with the creature as caster; the conditions it gives are an affliction that names the
+spell, and the two always end together. `Encounter.reacted` keeps everyone to one reaction a round.
+
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
 act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session

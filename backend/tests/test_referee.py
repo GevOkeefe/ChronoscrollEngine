@@ -85,8 +85,15 @@ def test_the_prompt_makes_the_dm_the_judge_of_what_exists():
 
 # --- several creatures ------------------------------------------------------
 
+def party(size, level=1):
+    turn = context(hero(level=level))
+    for number in range(2, size + 1):
+        turn.state.characters[f"c{number}"] = hero(character_id=f"c{number}", level=level)
+    return turn
+
+
 def test_several_creatures_can_join_at_once():
-    turn = context(hero(level=3))
+    turn = party(4, level=3)
     turn.spawn_group("goblin", None, 4)
     assert [e.name for e in turn.living_enemies()] == [f"Goblin {n}" for n in range(1, 5)]
     turn.spawn_group("wolf", "Grey", 2)
@@ -94,9 +101,9 @@ def test_several_creatures_can_join_at_once():
 
 
 def test_a_group_is_cut_to_what_the_party_can_face():
-    turn = context(hero())  # one level 1 character: 100 XP
-    message = turn.spawn_group("goblin", None, 6)
-    assert len(turn.living_enemies()) == 2 and "Only 2 came" in message
+    turn = party(4)  # level 1: 100 XP each
+    message = turn.spawn_group("goblin", None, 6)  # three to six count double
+    assert len(turn.living_enemies()) == 4 and "Only 4 came" in message
     with pytest.raises(RuleError, match="as large as"):
         turn.spawn_group("goblin", None, 1)
 
@@ -137,6 +144,26 @@ def test_an_imagined_creature_cannot_be_brought_in():
     turn.spawn_group("wolf")
 
 
+@pytest.mark.parametrize("size, level, monster, fits", [
+    (1, 1, "goblin", 1), (1, 1, "orc", 1), (1, 1, "ogre", 1),  # one alone always comes
+    (1, 2, "goblin", 2), (1, 5, "ghoul", 1), (2, 1, "goblin", 2), (3, 1, "goblin", 3),
+    (4, 1, "hobgoblin", 2), (4, 1, "wolf", 4), (4, 5, "ghoul", 5), (6, 1, "wolf", 6),
+    (6, 5, "goblin", 8),
+])
+def test_numbers_count_for_more_than_experience(size, level, monster, fits):
+    turn = party(size, level)
+    turn.spawn_group(monster, None, 8)
+    assert len(turn.living_enemies()) == fits
+
+
+def test_reinforcements_count_with_those_already_there():
+    turn = party(4)
+    turn.spawn_group("goblin", None, 3)
+    assert "Only 1 came" in turn.spawn_group("goblin", None, 3)
+    with pytest.raises(RuleError, match="as large as"):
+        turn.spawn_group("goblin", None, 1)
+
+
 def test_the_kind_is_not_used_as_a_name():
     turn = context(hero(level=3))
     turn.spawn_group("goblin", "goblins", 2)
@@ -150,7 +177,8 @@ def test_the_dm_adds_a_group_with_one_call(client, fake):
         Step(text="Two goblins scramble out of the dark."),
     ]
     assert host.act("I listen at the door").status_code == 200
-    assert len(host.state()["encounter"]["enemies"]) == 2
+    # One hero of level 1 faces one at a time; the model is told so.
+    assert len(host.state()["encounter"]["enemies"]) == 1
 
 
 # --- story wording ----------------------------------------------------------

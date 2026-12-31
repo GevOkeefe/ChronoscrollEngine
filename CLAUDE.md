@@ -37,7 +37,8 @@ backend/app/
                         party_events, journal_keeper and turn_clock), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions and magic, the spells that last, and wards, which
-                        settle attacks on the party, and afflictions: what hits leave behind) with state (limits, GameState and its models), dm (AI
+                        settle attacks on the party, afflictions: what hits leave behind, and
+                        enemy_magic: creatures that cast) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
@@ -46,7 +47,8 @@ backend/app/
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
-                        riders (what a monster's hit does besides damage, and its traits)
+                        riders (what a monster's hit does besides damage, and its traits),
+                        casting (which spells a monster knows)
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py

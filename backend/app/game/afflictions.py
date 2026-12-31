@@ -7,17 +7,43 @@ story and stays until the story ends it.
 
 from app.game.state import (
     GROUP_DC, HINDERS_CHECKS, FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy,
-    _combine,
+    GameState, _combine,
 )
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.riders import Rider
+from app.rules.spells import SPELLS
 
 # Attacks against a character in one of these have advantage.
-EXPOSES = {"blinded", "paralyzed", "petrified", "restrained", "stunned"}
+EXPOSES = {"blinded", "paralyzed", "petrified", "restrained", "stunned", "unconscious"}
 HOLDS = {"grappled", "restrained"}
+
+
+def release(state: GameState, affliction: Affliction) -> None:
+    """Take an affliction away, with the conditions that nothing else causes."""
+    encounter = state.encounter
+    encounter.afflictions = [a for a in encounter.afflictions if a is not affliction]
+    target = state.characters.get(affliction.target_id)
+    if target is None:
+        return
+    others = {c for a in encounter.afflictions if a.target_id == target.id for c in a.conditions}
+    if not target.hp:
+        others.add("unconscious")
+    for condition in affliction.conditions:
+        if condition not in others:
+            target.set_condition(condition, False)
+
+
+def release_lifted(state: GameState) -> None:
+    """A creature's spell is over for someone: so is what it did to them."""
+    for affliction in list(state.encounter.afflictions):
+        if affliction.spell and not any(
+            s.spell == affliction.spell and s.caster_id == affliction.source_id
+            and affliction.target_id in s.targets for s in state.spells
+        ):
+            release(state, affliction)
 
 
 class AfflictionsMixin:
@@ -28,7 +54,7 @@ class AfflictionsMixin:
     def exposure(self, target: Character, melee: bool) -> list[Advantage]:
         """How the target's conditions sway an attack on it."""
         modes: list[Advantage] = []
-        if EXPOSES & set(target.conditions):
+        if EXPOSES & set(target.conditions) or self.under(target.id, "exposed"):
             modes.append("advantage")
         if "prone" in target.conditions:
             modes.append("advantage" if melee else "disadvantage")
@@ -136,18 +162,12 @@ class AfflictionsMixin:
     # --- how they end -----------------------------------------------------
 
     def _free(self, affliction: Affliction) -> None:
-        """Take it away, with the conditions that nothing else causes."""
-        encounter = self.state.encounter
-        encounter.afflictions = [a for a in encounter.afflictions if a is not affliction]
-        target = self.state.characters.get(affliction.target_id)
-        if target is None:
-            return
-        others = {
-            c for a in encounter.afflictions if a.target_id == target.id for c in a.conditions
-        }
-        for condition in affliction.conditions:
-            if condition not in others:
-                target.set_condition(condition, False)
+        """End it, and the spell behind it for this character."""
+        release(self.state, affliction)
+        for active in list(self.state.spells):
+            if (affliction.spell == active.spell and active.caster_id == affliction.source_id
+                    and affliction.target_id in active.targets):
+                self._release(active, affliction.target_id)
 
     def clear_condition(self, target: Character, condition: str) -> None:
         """Healing magic or the Dungeon Master ends a condition, whatever caused it."""
@@ -170,7 +190,7 @@ class AfflictionsMixin:
         }
         for affliction in list(self.state.encounter.afflictions):
             target = self.state.characters.get(affliction.target_id)
-            if affliction.escape_dc and (
+            if affliction.escape_dc and not affliction.spell and (
                 affliction.source_id not in able or target is None or not target.hp
             ):
                 self._free(affliction)
@@ -181,7 +201,7 @@ class AfflictionsMixin:
         """Whom it is holding: it keeps attacking them."""
         return next((
             a.target_id for a in self.state.encounter.afflictions
-            if a.source_id == enemy.id and a.escape_dc
+            if a.source_id == enemy.id and a.escape_dc and not a.spell
         ), None)
 
     def break_free(self) -> str:
@@ -196,7 +216,9 @@ class AfflictionsMixin:
         ]
         grip = max(grips, key=lambda a: a.escape_dc, default=None)
         dc = grip.escape_dc if grip and grip.escape_dc else GROUP_DC
-        skill = max(("athletics", "acrobatics"), key=actor.skill_modifier)
+        skill = "str"  # which is what tears the plants of Entangle
+        if not (grip and grip.spell):
+            skill = max(("athletics", "acrobatics"), key=actor.skill_modifier)
         hindered = HINDERS_CHECKS & set(actor.conditions)
         roll = self.check(actor, skill, "disadvantage" if hindered else "none")
         free = roll.total >= dc
@@ -245,8 +267,9 @@ class AfflictionsMixin:
             )
             if saved:
                 self._free(affliction)
-                self.record(f"{character.name} is no longer "
-                            f"{' or '.join(affliction.conditions)}", PASSED)
+                over = " or ".join(affliction.conditions)
+                self.record(f"{character.name} is no longer {over}" if over else
+                            f"{character.name} shakes off {SPELLS[affliction.spell].name}", PASSED)
 
     def start_enemy_turn(self, enemy: Enemy) -> None:
         """Regeneration, unless something stopped it since its last turn."""
