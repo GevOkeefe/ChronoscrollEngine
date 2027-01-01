@@ -460,7 +460,7 @@ The server applies these after a creature's hit, and asks for the saving throws 
 
 Some traits count as well: **Pack Tactics** (wolves), **Martial Advantage** (hobgoblins), **Undead
 Fortitude** (zombies), **Relentless** (boars), **Regeneration** (trolls; acid and fire stop it) and
-**Magic Resistance**. Dwarves and stout halflings have advantage on saves against poison and take
+**Magic Resistance**. More in [Charges and fierce creatures](#charges-and-fierce-creatures). Dwarves and stout halflings have advantage on saves against poison and take
 half its damage.
 
 Simplified compared with the rules: positions are not tracked, so any other creature that can act
@@ -472,7 +472,7 @@ Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) 
 
 Left to the story: falling unconscious from poison, a vampire's bite, a succubus's kiss, a night hag's
 dreams, a harpy's song, a sea hag's Death Glare, a ghost's possession, the years its visage costs, and
-traits about distance or surprise such as Charge and Pounce.
+traits about surprise, such as a bugbear's Surprise Attack or a spy's Sneak Attack.
 
 ### Creatures that shoot
 
@@ -489,6 +489,26 @@ About forty creatures have a bow, a crossbow, a sling or something to throw, fro
   when the spider dies. It spins a new one on a 5 or 6 on a d6, and throws it with disadvantage hand to hand.
 
 Simplified: there are no distances, cover or ammunition. A web cannot be cut or burned.
+
+### Charges and fierce creatures
+
+| Trait | Creatures | What happens |
+|---|---|---|
+| Charge | Boar, elk, giant goat, centaur, minotaur, rhinoceros, unicorn, wereboar | In the turn in which it closes in, its blow does more damage, and a failed STR save knocks you prone (not the centaur) |
+| Pounce, Trampling Charge | Lion, tiger, panther, weretiger; warhorse, elephant, gorgon, triceratops | The same without the extra damage, but it attacks once more if you are prone |
+| Reckless | Berserker, minotaur | Advantage on its melee attacks; attacks against it have advantage until its next turn |
+| Blood Frenzy | Sharks, quippers, sahuagin | Advantage on melee attacks against anyone who is hurt |
+| Rampage | Gnoll, giant hyena | If its blow brings someone to 0 HP, it bites somebody else at once |
+| A burning or acid body | Azer, salamander, fire elemental, black pudding | Whoever hits it hand to hand takes damage |
+| Death Burst | Mephits, magmin | Whoever fells it hand to hand saves, or takes damage; a dust mephit blinds |
+| Brave | Knight, gladiator | Advantage on saves against fear |
+
+- **Strike first:** a creature charges once a fight. Attack it hand to hand before its turn, or hold it fast with
+  Entangle, and it has no run-up. A lone centaur shoots first and charges on its next turn.
+- **Keep away:** bows, spells and weapons with long reach (glaive, halberd, lance, pike, whip) avoid flames and bursts.
+
+Simplified: nobody is pushed away, a burst does not reach others nearby (only a balor's catches everyone), spells cast
+by touch count as keeping away, and acid does not eat weapons. Companions are hurt but not knocked down.
 
 ### Powers that frighten or disable
 

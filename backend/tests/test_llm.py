@@ -583,6 +583,40 @@ def test_a_creature_only_the_player_imagined_is_not_added():
     assert not context.turn.living_enemies()
 
 
+MEPHIT = "A magma mephit flutters over the lava. I attack it!"
+
+
+@pytest.mark.parametrize("reply", [
+    "A small creature, its hide aglow, flutters into view.",
+    "The mephit hisses at you.",
+    "The shadow of a small creature falls on the rocks.",  # not the undead
+])
+def test_a_creature_the_reply_does_not_name_is_the_one_the_player_attacks(reply):
+    provider = FakeProvider()
+    _two_replies(
+        provider, [Step(text=reply)],
+        [Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": "magma mephit"})])],
+    )
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, MEPHIT))
+    assert [e.monster for e in context.turn.living_enemies()] == ["magma-mephit"]
+    assert "Likely creatures: Magma Mephit." in provider.prompts[1]
+
+
+@pytest.mark.parametrize(("action", "reply"), [
+    (MEPHIT, "You lunge over the lava, but there is no creature here, only heat."),
+    (MEPHIT, "You lunge over the empty lava."),
+    ("I attack!", "A small creature flutters into view."),  # nobody has said which
+    ("A magma mephit appears and I attack it", "A small creature flutters into view."),
+])
+def test_an_unnamed_creature_is_not_guessed(action, reply):
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text=reply)], [])
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, action))
+    assert not context.turn.living_enemies() and len(provider.prompts) == 1
+
+
 def test_reply_length_scales_the_cap_within_bounds():
     from app.game.reply_length import MAX_CAP, MIN_CAP, prompt_line, reply_cap
 

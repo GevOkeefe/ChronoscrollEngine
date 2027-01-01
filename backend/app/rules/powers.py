@@ -42,7 +42,8 @@ class Power:
     recharge: int | None = None  # a d6 of at least this restores it
 
 
-def _power(entry: dict, free: bool) -> Power | None:
+def read_entry(entry: dict, free: bool) -> Power | None:
+    """One action or trait that gives a condition after a saving throw."""
     text = entry["desc"]
     save, condition = _SAVE.search(text), _CONDITION.search(text)
     if save is None or condition is None:
@@ -71,7 +72,7 @@ def read_power(record: dict) -> Power | None:
     together = attacks["desc"] + str(attacks.get("actions", ""))
     for entry in [*actions, *record.get("special_abilities", [])]:
         if entry["name"].lower() in NAMES:
-            power = _power(entry, free=entry not in actions or entry["name"] in together)
+            power = read_entry(entry, free=entry not in actions or entry["name"] in together)
             if power:
                 return power
     return None

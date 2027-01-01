@@ -49,6 +49,8 @@ _TOLD_BEFORE = (
     r"(?:\b(?:a|an|the|two|three|four|five|six|some|several|many|more|pair of|pack of|"
     r"group of|are|were|is|was)\s+(?:[a-z-]+\s+){0,2}?)"
 )
+# "A small creature, vaguely reptilian": someone is there, but the reply does not say who.
+_NAMELESS = "creature|beast|monster|being|figure|thing|animal"
 SPAWN_PROMPT = (
     "You are the rules clerk of a fifth-edition game. The narration below brought "
     "creatures into a fight, but the game engine was never told. Call spawn_enemy once "
@@ -593,6 +595,8 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
     A small model sometimes writes "two ghouls leap out" without calling spawn_enemy;
     then no encounter exists and no initiative is ever rolled. Only checked when the
     player went for a fight, so a passing mention ("a wolf howls far away") is left alone.
+    If the reply only speaks of "a creature", or of "a bear", it is the one the player
+    named. That one goes first: "the shadow" in a reply is rarely the undead.
     """
     turn = context.turn
     if context.scene or context.provider.id == "mock" or turn.living_enemies():
@@ -601,6 +605,7 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
         return []
     known = {e.monster for e in turn.state.encounter.enemies}
     found: list[str] = []
+    meant: list[str] = []
     for key, monster in MONSTERS.items():
         kind = monster.name.lower()
         if key in known or kind.split()[-1] in turn.imagined or key in turn.imagined:
@@ -611,7 +616,14 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
             pattern = re.escape(kind) + "(?:e?s)?"
         if re.search(_TOLD_BEFORE + pattern + r"\b", narrative, re.IGNORECASE):
             found.append(monster.name)
-    return found[:_SPAWN_CALLS]
+        if re.search(rf"\b{pattern}\b", action, re.IGNORECASE) and any(
+            not {"no", "not", "never"} & set(there[0].lower().split())
+            for there in re.finditer(
+                rf"{_TOLD_BEFORE}(?:{_NAMELESS}|{re.escape(kind.split()[-1])})s?\b",
+                narrative, re.IGNORECASE)
+        ):
+            meant.append(monster.name)
+    return (meant or found)[:_SPAWN_CALLS]
 
 
 async def _spawn_told(

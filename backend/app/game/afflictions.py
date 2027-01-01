@@ -330,7 +330,7 @@ class AfflictionsMixin:
     def start_enemy_turn(self, enemy: Enemy) -> None:
         """Its reaction is back, what it did for a while wears off, and it regenerates,
         unless something stopped that since its last turn."""
-        enemy.reacted = False
+        enemy.reacted = enemy.reckless = False
         self.pass_beat(enemy.id)
         traits = MONSTERS[enemy.monster].traits
         stopped, enemy.seared = enemy.seared, False

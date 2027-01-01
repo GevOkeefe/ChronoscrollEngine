@@ -19,6 +19,7 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     ActiveSpell, Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
+from app.game.ferocity import FerocityMixin
 from app.game.powers import PowersMixin
 from app.game.strikes import StrikesMixin
 from app.game.talents import TalentsMixin, points_of
@@ -42,6 +43,7 @@ class Countered(Exception):
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
+    FerocityMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -185,7 +187,7 @@ class TurnContext(
     def companion_attack(self, companion: Companion, enemy: Enemy) -> None:
         for attack in ALL_MONSTERS[companion.monster].attacks:
             enemy.engaged = enemy.engaged or attack.melee
-            if enemy.hp <= 0:
+            if enemy.hp <= 0 or companion.hp <= 0:
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
             hit, critical, roll_text = self.aim_at(enemy, attack.to_hit, mode)
@@ -200,6 +202,8 @@ class TurnContext(
                 for dice, damage_type in attack.damage if enemy.hp > 0
             ]
             self.record(f"{prefix}, hit. {'. '.join(outcomes)}", PASSED)
+            if attack.melee:
+                self.contact(enemy, companion)
 
     def enemy_turn(self, enemy_id: str, character_id: str) -> None:
         """A monster's turn: it gets to its feet and attacks."""

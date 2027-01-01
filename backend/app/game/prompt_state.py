@@ -12,7 +12,7 @@ from app.rules.monsters import ALL_MONSTERS
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 # What the server keeps count of and the story has no use for.
-_INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent"}
+_INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent", "reckless"}
 
 
 def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:

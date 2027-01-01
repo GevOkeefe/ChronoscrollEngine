@@ -294,8 +294,10 @@ class MagicMixin:
         hidden = attacker is not None and (
             self.unseen(attacker) or self.under(attacker.id, "aims")
         )
+        reckless = any(e.id == target_id and e.reckless for e in self.state.encounter.enemies)
+        open_to = hidden or reckless or self.under(target_id, "exposed")
         return _combine(
-            "advantage" if hidden or self.under(target_id, "exposed") else "none",
+            "advantage" if open_to else "none",
             "disadvantage" if self.under(target_id, "veiled") else "none",
         )
 
@@ -543,7 +545,9 @@ class MagicMixin:
         return [chosen, *others][:effect.count + effect.more_per_slot * extra]
 
     def _resists(self, enemy: Enemy, effect: SpellEffect, dc: int) -> bool:
-        saved, total, note = self.enemy_save(enemy, effect.save, dc)
+        brave = effect.condition == "frightened" and MONSTERS[enemy.monster].traits.brave
+        saved, total, note = self.enemy_save(
+            enemy, effect.save, dc, "advantage" if brave else "none")
         self.record(
             f"{enemy.name} {effect.save} save {total} vs DC {dc}: "
             f"{'success' if saved else 'failure'}{note}", FAILED if saved else PASSED,

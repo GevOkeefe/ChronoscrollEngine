@@ -247,7 +247,15 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Casters:** a mage counters spells of level 2 or higher, vanishes with Greater Invisibility and casts Cone of Cold; Ice Storm,
       Blight and Flame Strike for stronger ones.
 - [x] **Fight size limit left as it is.** In the simulation, results of the largest fights moved by 0-5 points either way.
-- [ ] *(later)* Charge and Pounce, possible now that creatures "close in" in their first turn. They make many animals stronger.
+- [x] **Charge and Pounce** (`rules/ferocity.py`, `game/ferocity.py`): 25 creatures, in the turn in which they close in. Also Reckless,
+      Blood Frenzy, Rampage, Brave, burning bodies and Death Burst. In the simulation of the largest fights, parties are unchanged and
+      single characters win about 1 point less often.
+- [x] **Fights that did not begin** when the model wrote "a small creature" without naming it: the one the player attacks now joins.
+- [ ] *(later)* In 1 of 12 openings with the small local model no fight began: the reply named the creature, but the model left out
+      the call twice. The server could then add the creature itself.
+- [ ] *(watch)* From that simulation: four magma mephits against four of level 2 (46% lost, 36% before; their breath does most of it), a
+      minotaur against one of level 5 (63%, 49% before), two warhorses against two of level 2 (24%, 14% before).
+- [ ] *(later)* Traits about surprise and distraction: a spy's Sneak Attack, a bugbear's and doppelganger's Surprise Attack.
 - [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

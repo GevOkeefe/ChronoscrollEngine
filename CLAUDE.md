@@ -41,6 +41,7 @@ backend/app/
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
                         archery: who shoots and webs, powers: what frightens or disables,
+                        ferocity: charges, rampages, burning bodies and bursts,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
@@ -54,6 +55,7 @@ backend/app/
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
                         riders (what a monster's hit does besides damage, and its traits),
                         powers (what frightens or disables without a hit),
+                        ferocity (charges, and what bursts when it dies),
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,
                         features (class features and their choices, as data), choosing (making a

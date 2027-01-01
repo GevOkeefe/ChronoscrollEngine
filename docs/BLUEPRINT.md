@@ -470,6 +470,8 @@ fights hand to hand) who shoots this turn, and `stays_back` answers the same que
 ordinary attacks marked `ranged`, so reactions and curses about missiles need no code of their own. `rules/powers.py` reads the
 powers that frighten or disable, and `game/powers.py` plays them as afflictions. One that lasts "until the end of its next
 turn" counts `beats`: how often its creature's turn may still begin or end. `Enemy.spent` lists what is used up or recharging.
+The same `engaged` flag gives a charge its meaning: it happens in the turn that sets it. `rules/ferocity.py` reads charges and
+bursts, `game/ferocity.py` plays them together with rampages and burning bodies, which answer a blow struck hand to hand.
 
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still

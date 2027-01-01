@@ -63,7 +63,9 @@ class WardsMixin:
             # Of the attacks of a sapped creature only the next roll suffers.
             "disadvantage" if "guarded" in effects or enemy.sapped else "none",
             "advantage" if "reckless" in effects else "none",
-            "advantage" if traits.pack_tactics and backed else "none",
+            "advantage" if traits.pack_tactics and backed or attack.melee and (
+                enemy.reckless or traits.blood_frenzy and target.hp < target.max_hp
+            ) else "none",
             *([] if companion else self.exposure(target, attack.melee)),
         )
         enemy.sapped = False
@@ -123,7 +125,9 @@ class WardsMixin:
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
             lines.append(self.record(f"{name_of(active)} strikes back: {hurt}", PASSED))
-        return lines + self.apply_rider(enemy, attack.rider, target, damage)
+            lines += self.burst(enemy, target)
+        lines += self.apply_rider(enemy, attack.rider, target, damage)
+        return lines + self.apply_rider(enemy, attack.also, target, damage)
 
     def harm(
         self, target: Character, parts: list[tuple[int, str]], critical: bool = False,

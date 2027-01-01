@@ -214,12 +214,18 @@ class DmActionsMixin:
             return self.log[-1]
         if (webbed := self.throw_web(enemy, target, advantage)) is not None:
             return " ".join([*told, *webbed])
+        closes_in = not enemy.engaged
         attacks, afar = self.choose_attacks(enemy)
+        if closes_in and not afar:
+            attacks = self.charge(enemy, attacks)
+        if monster.traits.reckless and not afar:
+            enemy.reckless = True
+            self.record(f"{enemy.name} attacks recklessly")
         if self.under(enemy.id, "one_attack"):
             attacks = attacks[:1]
         # Eyes that turn to stone do so up close.
         stared = [] if afar else self.gaze(enemy, monster.gaze, target)
-        messages = [*told, *stared]
+        messages, stood = [*told, *stared], target.hp > 0
         for index, attack in enumerate(attacks):
             # A creature turns away once its target is down, and may itself fall.
             if index and target.hp == 0 or enemy.hp == 0:
@@ -231,11 +237,15 @@ class DmActionsMixin:
                 isinstance(target, Companion) or stone or self.suffering(target, "curse")
             ):
                 attack = attack.instead
-            using = f" ({attack.name})" if len(attacks) > 1 or afar else ""
+            how = " from afar" if afar else f" in a {attack.rushing}" if attack.rushing else ""
+            using = f" ({attack.name})" if len(attacks) > 1 or how else ""
             messages += self.strike(
-                enemy, attack, target, advantage, " from afar" * afar + using,
+                enemy, attack, target, advantage, how + using,
                 spell=afar and attack.spell,
             )
+        if not afar:
+            charged = bool(attacks and attacks[0].rushing)
+            messages += self.press_on(enemy, target, charged, stood, advantage)
         return " ".join(messages)
 
     def _breath_ready(self, enemy: Enemy, breath: Breath) -> bool:

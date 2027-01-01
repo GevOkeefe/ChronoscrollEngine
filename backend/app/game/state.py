@@ -65,6 +65,7 @@ class Enemy(BaseModel):
     engaged: bool = False  # it fights hand to hand and does not go back to its bow
     reacted: bool = False  # its reaction is spent until its next turn
     spent: list[str] = Field(default_factory=list)  # powers used up, or still recharging
+    reckless: bool = False  # easy to hit until its next turn
     large: bool = False  # a duergar that has grown
     stunned_by: str = ""  # the monk whose next turn must end before it can act again
     stunned_turns: int = 0  # how many of the monk's turns have still to end

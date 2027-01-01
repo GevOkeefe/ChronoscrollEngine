@@ -3,7 +3,8 @@
 The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, damage
 defences, weapon-like attacks (with Multiattack), what a hit does beyond its damage, a few
 traits (both in `riders.py`), its spells (`casting.py`), powers that frighten or disable
-(`powers.py`), what it shoots or throws, its web and damaging breath weapons. Legendary
+(`powers.py`), what it shoots or throws, its web, its charge and its end (`ferocity.py`) and damaging
+breath weapons. Legendary
 actions, reactions and other traits are not played out by the engine; the rulebook shows them.
 """
 
@@ -12,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from app.rules import srd
 from app.rules.casting import Casting, read_casting
+from app.rules.ferocity import Burst, Charge, read_burst, read_charge, same_weapon
 from app.rules.powers import Power, read_power
 from app.rules.riders import (
     DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits, read_web,
@@ -45,6 +47,8 @@ class Attack:
     spell: bool = False  # only for what is shot: a devil's hurled flame
     rider: Rider | None = None
     instead: "Attack | None" = None  # for whoever already suffers what this one brings
+    also: Rider | None = None  # what a charge adds
+    rushing: str = ""  # charge | pounce, for the log
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,13 @@ class Breath:
 class Web:
     attack: Attack
     recharge: int  # a d6 of at least this restores it
+
+
+@dataclass(frozen=True)
+class Rush:
+    charge: Charge
+    attack: Attack
+    follow: Attack | None  # once more, on someone prone
 
 
 @dataclass(frozen=True)
@@ -99,6 +110,9 @@ class Monster:
     web: Web | None = None
     power: Power | None = None
     grows: bool = False  # a duergar: once a fight, twice the size and the weapon dice
+    rush: Rush | None = None
+    rampage: Attack | None = None  # on somebody else, once its victim is down
+    burst: Burst | None = None
     subtype: str = ""  # demon, goblinoid, ...
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
@@ -124,18 +138,39 @@ def _damage(action: dict) -> tuple[tuple[str, str], ...]:
     return tuple(parts)
 
 
-def _turn_attacks(record: dict) -> tuple[Attack, ...]:
-    actions = record.get("actions", [])
-    usable = {
+def _usable(record: dict) -> dict[str, Attack]:
+    """Its attacks by name, one of each."""
+    return {
         a["name"].lower(): Attack(
             a["name"], a["attack_bonus"], _damage(a),
             melee="melee" in a.get("desc", "").split(":")[0].lower(),
             ranged=a.get("desc", "").lower().startswith("ranged weapon attack"),
             rider=read_rider(a.get("desc", "")),
         )
-        for a in actions
+        for a in record.get("actions", [])
         if "attack_bonus" in a and (_damage(a) or read_harm(a.get("desc", "")))
     }
+
+
+def _rush(record: dict) -> Rush | None:
+    charge, usable = read_charge(record), _usable(record).values()
+    if charge is None:
+        return None
+    attack, follow = (
+        next((a for a in usable if name and same_weapon(name, a.name)), None)
+        for name in (charge.weapon, charge.follow)
+    )
+    return Rush(charge, attack, follow) if attack else None
+
+
+def _rampage(record: dict) -> Attack | None:
+    if not any(a["name"] == "Rampage" for a in record.get("special_abilities", [])):
+        return None
+    return _usable(record).get("bite")
+
+
+def _turn_attacks(record: dict) -> tuple[Attack, ...]:
+    actions, usable = record.get("actions", []), _usable(record)
     if not usable:
         return ()
     multi = next((a for a in actions if "multiattack_type" in a), None)
@@ -305,6 +340,9 @@ def _monster(record: dict) -> Monster:
         web=_web(record),
         power=read_power(record),
         grows=any(a["name"] == "Enlarge" for a in record.get("actions", [])),
+        rush=_rush(record),
+        rampage=_rampage(record),
+        burst=read_burst(record),
         subtype=record.get("subtype", ""),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),

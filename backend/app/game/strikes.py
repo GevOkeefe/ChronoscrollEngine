@@ -99,7 +99,7 @@ class StrikesMixin:
         slayer = actor.chose("prey", "colossus_slayer") and not strikes_only
         savage = actor.feat == "savage_attacker" and weapon is not None
         for full in strikes:
-            if target.hp <= 0:
+            if target.hp <= 0 or actor.hp <= 0:  # its flames may fell the attacker
                 break
             vexed = actor.id in target.vexed_by
             bold = "reckless" in actor.effects and strike.ability == "str" and not strike.ranged
@@ -127,6 +127,7 @@ class StrikesMixin:
                 if mastery == "graze" and modifier > 0:
                     grazed = self._hurt_enemy(target, modifier, harm)
                     messages.append(self.record(f"{prefix}, miss, but it grazes. {grazed}", FAILED))
+                    messages += self.contact(target, actor, weapon, hit=False)
                 else:
                     messages.append(self.record(f"{prefix}, miss", FAILED))
                 continue
@@ -175,18 +176,22 @@ class StrikesMixin:
                 stunning = False
             if flurry and target.hp > 0 and actor.has("open_hand"):
                 messages += self.sweep(target)
-            if mastery == "cleave" and not cleaved:
+            if not strike.ranged:
+                messages += self.contact(target, actor, weapon)
+            if mastery == "cleave" and not cleaved and actor.hp:
                 cleaved = True
                 if other := self._another(target):
                     messages.append(self._cleave(
                         other, strike, bonus, crit_range, harm, magical, low_dice
                     ))
+                    messages += self.contact(other, actor, weapon, hit=False)
             if target.hp > 0 and mastery:
                 effect = self._apply_mastery(mastery, target, modifier)
                 if effect:
                     messages.append(self.record(effect))
-        if not strikes_only:
+        if not strikes_only and actor.hp:
             messages += self._follow_up(target, weapon, strike, stunning)
+        if not strikes_only:
             messages += self.reap(standing)
         self.action_used = True
         return " ".join(messages)

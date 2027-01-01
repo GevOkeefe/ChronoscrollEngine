@@ -67,6 +67,10 @@ class Traits:
     regeneration: int = 0
     regeneration_stopped_by: frozenset[str] = frozenset()
     magic_resistance: bool = False
+    reckless: bool = False  # advantage on its blows, and on those against it
+    blood_frenzy: bool = False  # advantage against the wounded
+    brave: bool = False  # advantage on saves against fear
+    searing: tuple[str, str] | None = None  # dice and type, for whoever strikes it up close
 
 
 def read_harm(text: str) -> Rider | None:
@@ -147,6 +151,10 @@ def read_rider(text: str) -> Rider | None:
     )
 
 
+_SEARING = re.compile(
+    r"hits it with a melee attack while within 5 \w+\.? of it takes \d+ \((\d+d\d+)\) (\w+) damage")
+
+
 def read_traits(record: dict) -> Traits:
     texts = {a["name"].split(" (")[0]: a["desc"] for a in record.get("special_abilities", [])}
 
@@ -166,4 +174,8 @@ def read_traits(record: dict) -> Traits:
             kind for kind in DAMAGE_TYPES if stopped and kind in stopped[1]
         ),
         magic_resistance="Magic Resistance" in texts,
+        reckless="Reckless" in texts,
+        blood_frenzy="Blood Frenzy" in texts,
+        brave="Brave" in texts,
+        searing=next(((s[1], s[2]) for t in texts.values() if (s := _SEARING.search(t))), None),
     )
