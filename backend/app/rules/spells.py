@@ -7,6 +7,7 @@ utility (the engine spends the slot and the DM narrates the effect).
 
 import re
 from dataclasses import dataclass, replace
+from functools import cache
 
 from app.rules import srd
 from app.rules.spell_effects import CHOICES, EFFECTS
@@ -51,6 +52,16 @@ def _spell(level: int, name: str, codes: str, kind: str = "utility", dice: str =
     key = name.lower().replace("'", "").replace(" ", "_")
     return Spell(key, name, level, tuple(_CLASS_CODES[c] for c in codes), kind, dice, up,
                  save, half, area, mod)
+
+
+@cache
+def _schools() -> dict[str, str]:
+    return {key_for(r["name"]): r["school"]["index"] for r in srd.load("Spells")}
+
+
+def school(key: str) -> str:
+    """The school of magic, or "" for a spell the rulebook data does not have."""
+    return _schools().get(key, "")
 
 
 SPELLS: dict[str, Spell] = {s.key: s for s in (

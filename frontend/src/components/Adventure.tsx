@@ -191,7 +191,10 @@ export function ActionBar(
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
-  const spells = [...character.spells, ...character.feat_spells];
+  const atWill = character.at_will ?? [];
+  const spells = [...new Set([...character.spells, ...character.feat_spells, ...atWill])];
+  const talents = character.talents ?? [];
+  const left = (key: string) => (character.resources ?? []).find((r) => r.key === key)?.left ?? 0;
   const skills = [...Object.keys(rules.skills), ...ABILITIES];
 
   const pick = (key: string, options: string[]) =>
@@ -244,10 +247,17 @@ export function ActionBar(
   const slots = Object.entries(character.spell_slots)
     .filter(([level, p]) => spellInfo && Number(level) >= spellInfo.level && p.max > p.used)
     .map(([level]) => level);
-  // Slot "0" asks for Magic Initiate's free casting.
-  if (spellInfo?.level && !character.feat_cast_used && character.feat_spells.includes(spell)) {
+  // An invocation alone does not teach the spell: no slot can be spent on it.
+  const invoked = active === "cast" && atWill.includes(spell);
+  if (invoked && !character.spells.includes(spell) && !character.feat_spells.includes(spell)) {
+    slots.length = 0;
+  }
+  // Slot "0" asks for a casting at will, or for Magic Initiate's free one.
+  if (spellInfo?.level && (invoked
+    || (!character.feat_cast_used && character.feat_spells.includes(spell)))) {
     slots.unshift("0");
   }
+  const onSelf = invoked && pick("slot", slots) === "0";
   const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "")
     || spellInfo?.aim === "ally" || spellInfo?.aim === "other";
   const friendly = (active === "use_item" && !itemCast) || (casting && allyKind);
@@ -256,9 +266,7 @@ export function ActionBar(
     || (spellInfo?.kind === "hinder" && enemies.length === 0 && !spellInfo.bonus_action);
   // Area spells, spells on oneself and story effects need no target.
   const untargeted = active === "use_item" && !itemCast ? Boolean(item?.charges)
-    : spellInfo?.area || spellInfo?.aim === "self" || inStory;
-  // In a fight these leave the action free, and are cast at once.
-  const quick = (active === "cast" || Boolean(scroll)) && Boolean(turnOf && spellInfo?.bonus_action);
+    : spellInfo?.area || spellInfo?.aim === "self" || inStory || onSelf;
   // Spare the Dying needs someone dying, Revivify someone dead.
   const required = casting
     ? { stabilize: "dying", revive: "dead" }[spellInfo?.kind ?? ""]
@@ -274,15 +282,41 @@ export function ActionBar(
     ? choice.target
     : friendly && targetIds.includes(character.id) ? character.id : (targetIds[0] ?? "");
 
+  // What a sorcerer can do to this spell, and pay for.
+  const slotLevel = spellInfo?.level ? Number(pick("slot", slots)) || spellInfo.level : 0;
+  const harms = ["attack", "save", "auto"].includes(spellInfo?.kind ?? "");
+  const others = targetOptions.filter((t) => t.id !== target);
+  const twists: [string, string][] = active !== "cast" ? [] : ([
+    ["empowered", 1, harms],
+    ["heightened", 3, spellInfo?.kind === "save" || (spellInfo?.kind === "hinder" && !inStory)],
+    ["quickened", 2, Boolean(turnOf) && !spellInfo?.bonus_action && !spellInfo?.reaction],
+    ["twinned", Math.max(1, slotLevel), !untargeted && !required && others.length > 0],
+  ] as [string, number, boolean][])
+    .filter(([key, cost, fits]) => fits && cost <= left("sorcery")
+      && character.features?.metamagic?.includes(key))
+    .map(([key, cost]) => [key, `${label(key)} (${cost} point${cost === 1 ? "" : "s"})`]);
+  const twist = twists.some(([key]) => key === choice.metamagic) ? choice.metamagic : "";
+  const second = others.some((t) => t.id === choice.second) ? choice.second : others[0]?.id;
+  // In a fight these leave the action free, and are done at once.
+  const potionQuick = active === "use_item" && item?.item_type === "potion"
+    && Boolean(turnOf) && talents.includes("fast_hands");
+  const fastPotion = potionQuick && choice.hands === "bonus";
+  const quick = fastPotion || ((active === "cast" || Boolean(scroll))
+    && Boolean(turnOf && (spellInfo?.bonus_action || twist === "quickened")));
+
   const strikes = [...weapons.map((w) => w.name), "Unarmed"];
   // A paladin of level 2 or more may spend a slot on Divine Smite.
   const smiteSlots = character.class_name === "paladin" && character.level >= 2
     ? Object.entries(character.spell_slots).filter(([, p]) => p.max > p.used).map(([l]) => l)
     : [];
+  const aimed = weapons.find((w) => w.name === pick("weapon", strikes));
+  const melee = aimed?.properties.ability !== "dex";
+  const canReckless = talents.includes("reckless") && melee;
+  const canStun = talents.includes("stunning_strike") && melee && left("ki") > 0;
   const smite = smiteSlots.includes(choice.smite) ? Number(choice.smite) : 0;
 
   // Charges of a magic weapon, spent on the first hit.
-  const weaponCharges = weapons.find((w) => w.name === pick("weapon", strikes))?.charges;
+  const weaponCharges = aimed?.charges;
   const onHit = Math.min(weaponCharges?.on_hit ?? 0, weaponCharges?.left ?? 0);
   const chargesFor = (from: number, to: number): string[] =>
     Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => String(from + i));
@@ -302,6 +336,8 @@ export function ActionBar(
         return {
           type: "attack", target_id: target, item: pick("weapon", strikes),
           ...(smite > 0 && { smite }), ...(hitCharges > 0 && { charges: hitCharges }),
+          ...(canReckless && choice.reckless === "yes" && { reckless: true }),
+          ...(canStun && choice.stunning === "yes" && { stunning: true }),
         };
       case "cast":
         return {
@@ -309,6 +345,8 @@ export function ActionBar(
           slot_level: spellInfo?.level ? Number(pick("slot", slots)) : 0,
           target_id: untargeted ? undefined : target,
           ...(effect && { choice: effect.key }),
+          ...(twist && twist !== "quickened" && { metamagic: twist }),
+          ...(twist === "twinned" && { second_target_id: second }),
         };
       case "use_item":
         return {
@@ -332,8 +370,11 @@ export function ActionBar(
       await send(() => api("/character/spells/quick", {
         token: seat.token,
         body: {
-          spell, slot_level: intent.slot_level ?? 0, target_id: intent.target_id ?? "",
-          ...(scroll && { item: item?.name }),
+          ...(!fastPotion && { spell }),
+          slot_level: intent.slot_level ?? 0, target_id: intent.target_id ?? "",
+          ...((scroll || fastPotion) && { item: item?.name }),
+          ...(twist === "quickened" && { quickened: true }),
+          ...(effect && { choice: effect.key }),
         },
       }));
       return;
@@ -442,6 +483,12 @@ export function ActionBar(
               ["0", "No smite"],
               ...smiteSlots.map((l): [string, string] => [l, `Smite (level ${l} slot)`]),
             ])}
+            {canReckless && select("reckless", "Reckless Attack", [
+              ["no", "Not reckless"], ["yes", "Reckless (advantage for both sides)"],
+            ])}
+            {canStun && select("stunning", "Stunning Strike", [
+              ["no", "No stunning strike"], ["yes", "Stunning strike (1 ki)"],
+            ])}
             {onHit > 0 && select("hitCharges", "Charges", [
               ["0", "No charge"],
               ...chargesFor(1, onHit).map((n): [string, string] => [n, `${charges(n)} on a hit`]),
@@ -451,17 +498,21 @@ export function ActionBar(
         {active === "cast" && (
           <>
             {select("spell", "Spell", spells.map((s) => [s, rules.spells[s]?.name ?? s]))}
-            {spellInfo?.level > 0 && select("slot", "Spell slot", slots.map((s) => [s, s === "0" ? "Free (feat)" : `Level ${s} slot`]))}
+            {spellInfo?.level > 0 && select("slot", "Spell slot", slots.map((s) => [s, s === "0" ? (invoked ? "At will" : "Free (feat)") : `Level ${s} slot`]))}
             {effectSelect}
             {!untargeted ? targetSelect : (
               <span>
                 {inStory ? "Story effect"
-                  : spellInfo.aim === "self" ? "On yourself"
+                  : spellInfo.aim === "self" || onSelf ? "On yourself"
                     : spellInfo.aim === "enemy" ? "Against all enemies"
                       : spellInfo.aim === "ally" ? "On the whole party"
                       : spellInfo.kind === "heal" ? "Heals the party" : "Hits all enemies"}
               </span>
             )}
+            {twists.length > 0
+              && select("metamagic", "Metamagic", [["", "No metamagic"], ...twists], twist)}
+            {twist === "twinned"
+              && select("second", "Second target", others.map((t) => [t.id, t.name]), second)}
             {spellInfo?.effect && !inStory && <small>{spellInfo.effect}</small>}
           </>
         )}
@@ -477,6 +528,9 @@ export function ActionBar(
               <span>{!itemCast || inStory ? "Story effect" : spellInfo?.aim === "self" ? "On yourself"
                 : allyKind ? "On the party" : "Against all enemies"}</span>
             )}
+            {potionQuick && select("hands", "Fast Hands", [
+              ["action", "As your action"], ["bonus", "As a bonus action"],
+            ])}
             {!itemCast && item?.works && <small>{item.works}</small>}
             {effect && !inStory && <small>{effect.effect}</small>}
           </>
@@ -500,7 +554,7 @@ export function ActionBar(
       {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
       <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…")
-          : quick ? "Cast (bonus action)" : "Take action"}
+          : fastPotion ? "Use (bonus action)" : quick ? "Cast (bonus action)" : "Take action"}
       </button>
     </form>
   );

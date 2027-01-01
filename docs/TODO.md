@@ -224,6 +224,19 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] The damage of a Potion of Poison on later turns (in a fight).
 - [ ] *(later)* Flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
 
+## Step 13: Class features that work, levels 1-5
+
+- [x] **Features without a choice** (`rules/features.py`, `game/talents.py`, `game/strikes.py`): Reckless Attack, Danger
+      Sense, Jack of All Trades, Song of Rest, Destroy Undead, monk weapons, Stunning Strike, Hide, Uncanny Dodge.
+- [x] **Features to choose**, for new and existing characters (`components/FeatureChoices.tsx`): fighting styles,
+      Expertise, favored enemy and terrain, metamagic, invocations, pact boons. A choice is final.
+- [x] **Real features of the 12 official subclasses** in place of their old bonus (the user's choice).
+- [x] **Fight size limit left as it is.** In a simulation of the largest fights, one character alone wins about 5 points more
+      often on average (a rogue of level 5: 41% before, 72% now), parties of four 0-2 points.
+- [ ] *(later)* Creatures that shoot: they always use their first attack, so Deflect Missiles and the Shield of Missile
+      Attraction never see an arrow. The rulebook data has the bows.
+- [ ] *(later)* Swapping an invocation at a new level; Giant Killer; invocations that cast Bane, Slow and Bestow Curse.
+
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.

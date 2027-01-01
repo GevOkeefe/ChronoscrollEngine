@@ -1,0 +1,87 @@
+"""One blow with a weapon or a fist: everything about it that is known before the dice.
+
+The engine rolls it and the sheet shows it, so that both say the same.
+"""
+
+from dataclasses import dataclass
+
+from app.rules.character import Character, Item
+from app.rules.equipment import weapon_traits
+from app.rules.gear import NOTHING, Power
+
+MONK_DIE = "1d6"
+
+
+@dataclass(frozen=True)
+class Blow:
+    name: str
+    ability: str
+    dice: str
+    modifier: int  # of the ability, added to the damage
+    bonus: int  # anything else added to the damage
+    to_hit: int
+    ranged: bool
+    agile: bool  # finesse or ranged: fit for a Sneak Attack
+    mastery: str
+    power: Power
+    claws: int
+    rerolls: bool  # Great Weapon Fighting
+    monk: bool  # it brings a monk's extra unarmed strike
+    pact: bool  # a pact weapon
+
+
+def _held_in_two_hands(character: Character, traits: frozenset[str]) -> bool:
+    shield = any(i.worn and i.place == "shield" for i in character.items)
+    return "two-handed" in traits or "versatile" in traits and not shield
+
+
+def blow(character: Character, weapon: Item | None) -> Blow:
+    props = weapon.properties if weapon else {}
+    power = character.weapon_power(weapon) if weapon else NOTHING
+    traits = weapon_traits(str(props.get("weapon", "")))
+    claws = 0 if weapon else character.worn.claws  # of a Demon Armor
+    ranged = props.get("ability") == "dex"
+    ability = "finesse" if power.finesse else props.get("ability", "str")
+    agile = ability in ("finesse", "dex")
+    bare = not any(i.worn and i.place in ("armor", "shield") for i in character.items)
+    monk = character.has("martial_arts") and bare and (weapon is None or "monk" in traits)
+    dice = props.get("damage", MONK_DIE) if weapon else (
+        "1d8" if claws else MONK_DIE if character.class_name == "monk" else "1")
+    if monk and dice == "1d4":
+        dice = MONK_DIE
+    if ability == "finesse" or monk or weapon is None and character.class_name == "monk":
+        ability = "dex" if character.modifier("dex") >= character.modifier("str") else "str"
+    modifier = character.modifier(ability)
+    proficient = weapon is None or character.is_proficient(weapon, power)
+    mastery = props.get("mastery", "") if props.get("weapon") in character.masteries else ""
+    to_hit = modifier + power.bonus + claws
+    to_hit += character.proficiency_bonus if proficient else 0
+    bonus = character.subclass_bonus("damage_bonus") + power.bonus + 2 * power.archer + claws
+    melee = weapon is not None and not ranged
+    if weapon:
+        to_hit += int(character.effects.get("sacred", 0))
+    if ranged and character.chose("style", "archery"):
+        to_hit += 2
+    if (
+        melee and character.chose("style", "dueling") and "two-handed" not in traits
+        and mastery != "nick"  # that one has a second weapon in the other hand
+    ):
+        bonus += 2
+    if "raging" in character.effects and ability == "str" and not ranged:
+        bonus += 2
+    return Blow(
+        name=weapon.name if weapon else "Unarmed strike", ability=ability, dice=dice,
+        modifier=modifier, bonus=bonus, to_hit=to_hit, ranged=ranged, agile=agile,
+        mastery=mastery, power=power, claws=claws, monk=monk,
+        rerolls=melee and character.chose("style", "great_weapon")
+        and _held_in_two_hands(character, traits),
+        pact=melee and character.chose("boon", "blade"),
+    )
+
+
+def strikes_per_action(character: Character, weapon: Item | None) -> int:
+    """How many strikes one Attack action gives, before a monk's fist or a second weapon."""
+    if character.rules.extra_attack and character.level >= 5:
+        return 2
+    thirsty = character.chose("invocations", "thirsting_blade")
+    return 2 if thirsty and weapon and blow(character, weapon).pact else 1

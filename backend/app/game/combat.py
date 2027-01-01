@@ -12,6 +12,8 @@ from app.rules.character import Character
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 
+# What a character took on for a round: a defense, an open guard, a hiding place.
+UNTIL_NEXT_TURN = ("guarded", "located", "reckless", "hidden")
 TAKES_TURNS = ("ok", "dying")  # the dying make a death saving throw on their turn
 
 
@@ -22,7 +24,8 @@ def active_id(turn: TurnContext) -> str | None:
 
 def _roll_character(turn: TurnContext, character: Character, surprised: bool) -> Combatant:
     hindered = (
-        surprised or not character.hp or bool(INCAPACITATING & set(character.conditions))
+        surprised or not character.hp or character.exhaustion > 0
+        or bool(INCAPACITATING & set(character.conditions))
     )
     alert = "initiative" in character.worn.keen or turn.adept(character, "dex")
     mode: Advantage = "none" if hindered == alert else "advantage" if alert else "disadvantage"
@@ -160,6 +163,7 @@ def _advance(turn: TurnContext) -> None:
         turn.end_enemy_turn(finished)
         if character := turn.state.characters.get(finished):
             turn.end_character_turn(character)
+            turn.outlast_stuns(finished)
     for _ in range(len(encounter.order)):
         encounter.current += 1
         if encounter.current >= len(encounter.order):
@@ -174,13 +178,14 @@ def _advance(turn: TurnContext) -> None:
                 encounter.bonus_spell = False
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
                 character.effects = {  # a defense lasts until its owner's turn
-                    k: v for k, v in character.effects.items() if k not in ("guarded", "located")
+                    k: v for k, v in character.effects.items() if k not in UNTIL_NEXT_TURN
                 }
                 turn.record(f"It is {character.name}'s turn")
                 turn.loosen()
                 turn.stand_up(character)
                 turn.start_turn(character)
                 return
+            turn.outlast_stuns(entry.id)
             if character:  # nobody to give orders, so their companions fend alone
                 companions.take_turn(turn, character.id)
                 if not turn.living_enemies():

@@ -1,0 +1,71 @@
+"""The state of the game as the AI Dungeon Master is told it."""
+
+import json
+
+from app.game import magic
+from app.game.ailments import told
+from app.game.engine import TurnContext
+from app.rules import features
+from app.rules.character import Character
+from app.rules.monsters import ALL_MONSTERS
+from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
+
+
+def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
+    """Full detail for the acting character; just enough about everyone else."""
+    entry = {
+        "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
+        "race": f"{RACES[c.race].label} ({RACES[c.race].subraces[c.subrace].label})",
+        "alignment": ALIGNMENTS[c.alignment],
+        **({"gender": c.gender} if c.gender else {}),
+        "languages": [LANGUAGES[key] for key in c.languages],
+        "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
+        "conditions": c.conditions, **({"suffers": harm} if harm else {}),
+    }
+    if acting:
+        entry |= {
+            "subclass": c.subclass_rules.label if c.subclass_rules else "",
+            "background": BACKGROUNDS[c.background].label,
+            "feat": FEATS[c.feat].label,
+            "armor_class": armor_class,
+            "gold_gp": c.gold_cp / 100,
+            "spell_slots": {lvl: p.remaining for lvl, p in c.spell_slots.items()},
+            "known_spells": [*c.spells, *c.feat_spells],
+            "features": features.told(c),
+            "items": [
+                f"{i.name}{f' x{i.quantity}' if i.quantity > 1 else ''}"
+                f"{(' (held)' if i.place == 'held' else ' (worn)') if i.worn else ''}"
+                f"{' (cursed)' if i.curse_known else ''}"
+                for i in c.items
+            ],
+        }
+    # Empty values cost tokens and tell the model nothing.
+    return {key: value for key, value in entry.items() if value not in ("", [], {})}
+
+
+def state_json(turn: TurnContext) -> str:
+    state = {
+        "acting_character_id": turn.actor_id,
+        "characters": [
+            _character_state(c, c.id == turn.actor_id, turn.armor_class(c), told(turn.state, c.id))
+            for c in turn.state.characters.values()
+        ],
+        "enemies": [
+            {k: v for k, v in e.model_dump(exclude={"stunned_by", "stunned_turns"}).items()
+             if v not in (False, [])}
+            | {"armor_class": turn.enemy_armor_class(e)}
+            | ({"stunned": True} if e.stunned_by else {})
+            for e in turn.living_enemies()
+        ],
+    }
+    if turn.state.spells:
+        state["active_spells"] = magic.told(turn.state)
+    if turn.state.companions:
+        characters = turn.state.characters
+        state["companions"] = [
+            {"name": c.name, "creature": ALL_MONSTERS[c.monster].name, "kind": c.kind,
+             "owner": characters[c.owner_id].name, "hp": c.hp}
+            for c in turn.state.companions
+        ]
+    text = json.dumps(state, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace(">", "\\u003e")

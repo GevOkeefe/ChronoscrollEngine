@@ -16,6 +16,7 @@ from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
 from app.game.ledger import apply_story_changes
+from app.game.prompt_state import state_json
 from app.game.reply_length import prompt_line, reply_cap
 from app.game.story import (  # noqa: F401 (some re-exported for callers)
     HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, polish,
@@ -25,11 +26,10 @@ from app.llm.base import (
     CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
     ToolSpec,
 )
-from app.rules.character import Character, RuleError
+from app.rules.character import RuleError
 from app.rules.data import CONDITIONS, MONSTERS, SKILLS
 from app.rules.dice import Advantage
-from app.rules.monsters import ALL_MONSTERS, examples, max_challenge
-from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
+from app.rules.monsters import examples, max_challenge
 
 MAX_ROUNDS = 6
 MAX_CALLS_PER_ROUND = 8
@@ -378,63 +378,6 @@ class DMOutcome:
     cached_tokens: int = 0
 
 
-def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
-    """Full detail for the acting character; just enough about everyone else."""
-    entry = {
-        "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
-        "race": f"{RACES[c.race].label} ({RACES[c.race].subraces[c.subrace].label})",
-        "alignment": ALIGNMENTS[c.alignment],
-        **({"gender": c.gender} if c.gender else {}),
-        "languages": [LANGUAGES[key] for key in c.languages],
-        "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
-        "conditions": c.conditions, **({"suffers": harm} if harm else {}),
-    }
-    if acting:
-        entry |= {
-            "subclass": c.subclass_rules.label if c.subclass_rules else "",
-            "background": BACKGROUNDS[c.background].label,
-            "feat": FEATS[c.feat].label,
-            "armor_class": armor_class,
-            "gold_gp": c.gold_cp / 100,
-            "spell_slots": {lvl: p.remaining for lvl, p in c.spell_slots.items()},
-            "known_spells": [*c.spells, *c.feat_spells],
-            "items": [
-                f"{i.name}{f' x{i.quantity}' if i.quantity > 1 else ''}"
-                f"{(' (held)' if i.place == 'held' else ' (worn)') if i.worn else ''}"
-                f"{' (cursed)' if i.curse_known else ''}"
-                for i in c.items
-            ],
-        }
-    # Empty values cost tokens and tell the model nothing.
-    return {key: value for key, value in entry.items() if value not in ("", [], {})}
-
-
-def _state_json(turn: TurnContext) -> str:
-    state = {
-        "acting_character_id": turn.actor_id,
-        "characters": [
-            _character_state(c, c.id == turn.actor_id, turn.armor_class(c), told(turn.state, c.id))
-            for c in turn.state.characters.values()
-        ],
-        "enemies": [
-            {k: v for k, v in e.model_dump().items() if v not in (False, [])}
-            | {"armor_class": turn.enemy_armor_class(e)}
-            for e in turn.living_enemies()
-        ],
-    }
-    if turn.state.spells:
-        state["active_spells"] = magic.told(turn.state)
-    if turn.state.companions:
-        characters = turn.state.characters
-        state["companions"] = [
-            {"name": c.name, "creature": ALL_MONSTERS[c.monster].name, "kind": c.kind,
-             "owner": characters[c.owner_id].name, "hp": c.hp}
-            for c in turn.state.companions
-        ]
-    text = json.dumps(state, separators=(",", ":"))
-    return text.replace("<", "\\u003c").replace(">", "\\u003e")
-
-
 def build_prompt(context: DMContext, action: str, include_story: bool = True) -> str:
     turn = context.turn
     results = "\n".join(f"- {fence(line)}" for line in turn.log) or "- none"
@@ -470,7 +413,7 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
             f"Loot pile, found but not yet taken: {fence(', '.join(waiting))}."
         )
     sections += [
-        f"<game_state>\n{_state_json(turn)}\n</game_state>",
+        f"<game_state>\n{state_json(turn)}\n</game_state>",
         f"Acting character: {fence(turn.actor.name)}\n"
         f"<player_action>\n{fence(action)}\n</player_action>",
         f"<engine_results>\n{results}\n</engine_results>",

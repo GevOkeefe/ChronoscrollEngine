@@ -78,20 +78,78 @@ languages), **Combat** (attacks and class abilities), **Spells**, **Features** a
 
 | Class | Resource (comes back on) | What using it does here |
 |---|---|---|
-| Barbarian | Rage, 2 then 3 (long rest) | +2 damage with Strength melee attacks and half physical damage until the fight ends |
+| Barbarian | Rage, 2 then 3 (long rest) | Until the fight ends: +2 damage with Strength melee attacks, advantage on Strength checks and saves, half physical damage, but no spells. Not in heavy armor |
 | Bard | Bardic Inspiration (long; short from level 5) | An ally adds 1d6 (1d8 at 5) to their next check, save or weapon attack |
-| Cleric | Channel Divinity from 2 (short) | Turn Undead: those failing a save lose their next turn |
+| Cleric | Channel Divinity from 2 (short) | Turn Undead: those failing a save lose their next turn; from level 5 those of challenge 1/2 or less are destroyed |
 | Druid | Wild Shape from 2 (short) | Temporary HP of four times your level (no change of statistics) |
 | Fighter | Second Wind (short), Action Surge from 2 (short) | Heal 1d10 + level; take one more action |
-| Monk | Ki from 2 (short) | Flurry of Blows (two strikes) or Patient Defense |
-| Paladin | Lay on Hands, 5 × level (long); spell slots from 2 | Heal any amount from the pool, or spend 5 to end one disease or poison; no disease takes hold from level 3; Divine Smite spends a slot with an attack |
-| Sorcerer | Sorcery points from 2 (long) | Recover a used slot, or turn a slot into points |
+| Monk | Ki from 2 (short) | Flurry of Blows (two strikes), Patient Defense, or from 5 a Stunning Strike |
+| Paladin | Lay on Hands, 5 × level (long); spell slots from 2 | Heal any amount from the pool, or spend 5 to end one disease or poison; no disease takes hold from level 3; Divine Smite spends a slot with an attack (1d8 more against undead and fiends) |
+| Sorcerer | Sorcery points from 2 (long) | Recover a used slot, turn a slot into points, or from 3 pay for metamagic |
 | Wizard | Arcane Recovery (long) | Recover used slots totalling half your level |
 
 Rangers, rogues and warlocks have no separate counter (warlock slots return on a short
 rest). In a fight you may use one **bonus action** each turn, **before** your action,
-because your action ends the turn. Counts follow the 2014
-class tables; the effects are simplified, and other class features are not played out.
+because your action ends the turn. Counts follow the 2014 class tables.
+
+### Features that always work
+
+| Class | What the server does |
+|---|---|
+| Barbarian | From 2 **Danger Sense** (advantage on DEX saves) and **Reckless Attack**, chosen next to the weapon: advantage on your Strength melee attacks, and on attacks against you until your next turn. From 5 your speed is 10 feet higher |
+| Bard | From 2 **Jack of All Trades** (half your proficiency bonus on other checks and on initiative) and **Song of Rest** (whoever spends hit dice on a short rest regains 1d6 more) |
+| Fighter, paladin, ranger, barbarian, monk | Two attacks with one action from 5 |
+| Monk | Fists and monk weapons use DEX and deal at least 1d6. Without armor or shield, one unarmed strike more as your bonus action, if you have not spent it. From 5 **Stunning Strike**, chosen next to the weapon (1 ki, CON save). From 3 **Deflect Missiles**, see below |
+| Rogue | Sneak Attack. From 2 **Hide** as a bonus action: a Stealth check against the sharpest passive Perception among the enemies. Until your next attack, spell or turn, your attack has advantage and attacks against you disadvantage. From 5 **Uncanny Dodge**: your reaction halves the first hit of each round |
+
+- **Reactions** such as Uncanny Dodge and Protection are taken by the server the first time they help. You
+  have one a round, shared with Shield and Counterspell.
+- Creatures here always use their first kind of attack, and none of those is a pure ranged one. So Deflect
+  Missiles has nothing to do yet, unless a later version lets creatures shoot.
+
+### Features you choose
+
+When there is something to choose, the panel **Choose your features** opens above the sheet: right after
+creation, after a new level, and once for characters made before these features existed. It explains
+each option. You can play on and choose later, but not during a fight, and **a choice is final**.
+
+| Choice | Who | Options |
+|---|---|---|
+| Fighting Style | Fighter 1, paladin and ranger 2 | Archery, Defense, Dueling, Great Weapon Fighting, Protection, Two-Weapon Fighting, as the class allows |
+| Expertise | Rogue 1, bard 3 | Two of your skills: the proficiency bonus counts twice |
+| Favored enemy and terrain | Ranger 1 | Told to the Dungeon Master, who can give advantage for them |
+| Metamagic, two | Sorcerer 3 | Empowered, Heightened, Quickened, Twinned; one for each casting, chosen next to the spell |
+| Pact Boon | Warlock 3 | Blade (any melee weapon, and it is magical), Chain (an imp, quasit, pseudodragon or sprite as familiar), Tome (three cantrips from any class) |
+| Invocations, two and a third at 5 | Warlock 2 | Agonizing Blast, Armor of Shadows, Beast Speech, Beguiling Influence, Devil's Sight, Eldritch Sight, Fiendish Vigor, Mask of Many Faces, Misty Visions, and Thirsting Blade (level 5, Pact of the Blade) |
+
+- **Two-Weapon Fighting** works with a Nick weapon you have mastered: its second strike adds your modifier.
+- **At will:** spells of an invocation cost no slot and are cast on yourself.
+- **Empowered Spell** rolls the lowest damage dice again, if they show half or less.
+- **Twinned Spell** needs a spell with one target; Magic Missile, Scorching Ray and Eldritch Blast are not such spells.
+
+### Official subclasses
+
+Each has the small bonus this game always gave it until the level that brings its real features. Then
+those take its place, for existing characters too. Spells a character already knows are never taken away.
+
+| Subclass | Real features |
+|---|---|
+| Berserker | 3: **Frenzy**, a melee attack as a bonus action from the turn after the rage began. After the fight you are exhausted |
+| College of Lore | 3: **Cutting Words** (a switch under **Combat**, off at first): an inspiration die is taken off a creature's attack where it could spoil the hit |
+| Life Domain | 1: heavy armor, domain spells, and healing spells heal 2 + the spell's level more. 2: **Preserve Life** shares five times your level in HP among those below half |
+| Circle of the Land | 2: one more cantrip and **Natural Recovery** of spell slots. 3: you choose a land, which brings its spells at 3 and 5 |
+| Champion | Critical hits on 19 and 20 (here from level 1) |
+| Open Hand | 3: a Flurry of Blows hit knocks the target down unless it makes a DEX save |
+| Oath of Devotion | 3: oath spells and a Channel Divinity for **Sacred Weapon** (Charisma modifier to hit, magical, for the fight) or **Turn the Unholy** |
+| Hunter | 3: your choice of **Colossus Slayer** (1d8 more once a turn against the hurt) or **Horde Breaker** (one more attack on another enemy) |
+| Thief | 3: **Fast Hands**, a potion as a bonus action |
+| Draconic Bloodline | 1: Armor Class 13 + DEX without armor, and a dragon ancestor you choose |
+| The Fiend | 1: bringing down an enemy gives temporary HP (Charisma modifier + level) |
+| School of Evocation | 2: evocation spells are copied into the spellbook at half the cost. Its +2 spell damage stays |
+
+**Exhaustion** here comes only from Frenzy, one level a fight. Level 1: disadvantage on checks and
+initiative. Level 2: half speed. Level 3: disadvantage on attacks and saves, and no more Frenzy. A long
+rest takes one level away.
 
 ## A human Dungeon Master
 
@@ -363,7 +421,7 @@ enemies in the combat strip show who is under what, and the dice log says what e
 - **Counterspell** has a switch of its own (also off at first). It is cast when a creature casts a
   spell that is not a cantrip, with your lowest slot of level 3 or more. A spell cast at a higher
   level than your slot takes an ability check against 10 + its level. You have one reaction a
-  round, for either spell, and one Counterspell answers each spell.
+  round, for either spell or a [class feature](#features-that-always-work), and one Counterspell answers each spell.
 - **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
   they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
   hours (Mage Armor, Aid) with a long rest.
@@ -932,10 +990,15 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
 
 ## Limits
 
-- Levels 1-5, spell levels up to 3. Class and subclass features are simplified (for example, rage
-  gives +2 to Strength attacks and halves physical damage, and nothing else).
+- Levels 1-5, spell levels up to 3. Class features follow the 2014 rules with these simplifications:
+  - Left out, because there are no positions or they are pure story: Divine Sense, Primeval Awareness, Step of
+    the Wind, Slow Fall, Second-Story Work, the other uses of Cunning Action (Dash, Disengage), the rest
+    of the Open Hand Technique, Repelling Blast, and Careful, Distant, Extended and Subtle Spell.
+  - Also left out: Giant Killer, invocations that cast Bane, Slow or Bestow Curse, and swapping an
+    invocation at a new level. A rage lasts for the whole fight, and Wild Shape gives only temporary HP.
+  - A Fast Hands potion may be magical (the book allows only ordinary objects). Destroyed undead give XP.
 - Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
-  opportunity attacks or reactions other than Shield and Counterspell. The push and slow masteries are narrated only.
+  opportunity attacks or reactions other than Shield, Counterspell and those of class features. The push and slow masteries are narrated only.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](#spells-that-last) only.
 - Magic items that fly, teleport, summon or grant wishes are left to the story. Untrained armor is

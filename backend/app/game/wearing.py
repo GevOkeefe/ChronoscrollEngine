@@ -11,11 +11,21 @@ from app.game.state import FAILED, PASSED, ActiveSpell, Enemy
 from app.rules import items
 from app.rules.character import Character, Item, RuleError
 from app.rules.data import MONSTERS
+from app.rules.dice import Again
 from app.rules.gear import NOTHING, Cast, Power, scroll_power
 from app.rules.potions import Potion, potion
-from app.rules.spells import SPELLS
+from app.rules.spells import SPELLS, Spell, school
 
 COPY_GP = 50  # for each level of a spell copied into a spellbook
+
+
+def copy_price(character: Character, spell: Spell) -> int:
+    """Gold pieces to copy a spell; an evoker pays half for evocation."""
+    price = COPY_GP * spell.level
+    cheap = character.has("evocation_savant") and school(spell.key) == "evocation"
+    return price // 2 if cheap else price
+
+
 SLOT_RETURNED = 3  # the highest slot a Pearl of Power gives back
 # A player who says in their own words that they put something on or take it off.
 _ON = r"put on|don(?!['’]?t)|wear|equip|strap on|slip on|pull on|attune to"
@@ -38,6 +48,8 @@ class Source:
     pay: Callable[[], None]
     own: bool = True
     choice: str = ""  # for a spell that offers several effects
+    second: str = ""  # whom a Twinned Spell reaches besides
+    again: Again | None = None  # the dice an Empowered Spell may roll again
 
 
 class _Fizzled(Exception):
@@ -146,6 +158,17 @@ class WearingMixin:
         line = self.record(f"{actor.name} uses {item.name}: {target.name} regains {healed} HP")
         return line + self.close_wounds(target)
 
+    def use_quickly(self, item_ref: str, target_id: str | None) -> None:
+        """A thief's Fast Hands: a potion as the bonus action."""
+        self._need("fast_hands", "Fast Hands")
+        encounter = self.state.encounter
+        if self.actor.find_item(item_ref).item_type != "potion":
+            raise RuleError("Fast Hands are for potions")
+        if encounter.bonus_used:
+            raise RuleError("You have already used your bonus action this turn")
+        self.use_item(item_ref, target_id)
+        encounter.bonus_used = True
+
     def _drink(self, item: Item, known: Potion, target: Character) -> str:
         """A potion that does more than heal. What would be wasted is refused."""
         actor, effect = self.actor, known.effect
@@ -178,6 +201,7 @@ class WearingMixin:
     ) -> str:
         """Cast the spell on a scroll: no slot, and the scroll is gone."""
         actor, encounter = self.actor, self.state.encounter
+        self.calm()
         if reason := actor.scroll_blocker(item):
             raise RuleError(reason)
         spell = SPELLS[item.gear.scroll]
@@ -226,7 +250,7 @@ class WearingMixin:
         if reason := actor.copy_blocker(item):
             raise RuleError(reason)
         spell = SPELLS[item.gear.scroll]
-        price, dc = COPY_GP * spell.level, 10 + spell.level
+        price, dc = copy_price(actor, spell), 10 + spell.level
         if actor.gold_cp < price * 100:
             raise RuleError(f"Copying {spell.name} takes {price} gp for ink and materials")
         actor.gold_cp -= price * 100
@@ -292,6 +316,7 @@ class WearingMixin:
         self, item: Item, target_id: str | None, spell_key: str | None, charges: int
     ) -> str:
         actor, known = self.actor, item.gear.charges
+        self.calm()
         casts: tuple[Cast, ...] = known.casts
         cast = casts[0] if not spell_key else next(
             (c for c in casts if c.spell == spell_key), None

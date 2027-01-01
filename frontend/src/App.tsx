@@ -16,6 +16,7 @@ import { Chat } from "./components/Chat";
 import { useConfirm } from "./components/Confirm";
 import { CombatStrip } from "./components/CombatStrip";
 import { Companions } from "./components/Companions";
+import { FeatureChoices } from "./components/FeatureChoices";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
 import { LootPanel } from "./components/LootPanel";
@@ -247,7 +248,8 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         <Notifications
           notices={notices}
           onShow={(panel) => setView(
-            panel === "Your action" || panel === "Level up" ? "story" : "party",
+            panel === "Your action" || panel === "Level up"
+              || panel === "Choose your features" ? "story" : "party",
           )}
         />
       )}
@@ -257,6 +259,15 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             key={mine.level}
             character={mine}
             rules={rules}
+            token={seat.token}
+            disabled={offline || snapshot.encounter.enemies.some((e) => e.hp > 0)}
+          />
+        </div>
+      )}
+      {Boolean(mine?.choices?.length) && mine && (
+        <div className="level-up-area">
+          <FeatureChoices
+            character={mine}
             token={seat.token}
             disabled={offline || snapshot.encounter.enemies.some((e) => e.hp > 0)}
           />
@@ -346,6 +357,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             onAutoCounterspell={offline ? undefined : (counterspell) => run(() =>
               api("/character/reactions", {
                 token: seat.token, method: "PATCH", body: { counterspell },
+              }))}
+            onAutoCuttingWords={offline ? undefined : (cutting_words) => run(() =>
+              api("/character/reactions", {
+                token: seat.token, method: "PATCH", body: { cutting_words },
               }))}
             play={{
               characters: snapshot.characters,

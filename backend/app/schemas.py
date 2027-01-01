@@ -174,13 +174,22 @@ class Reactions(_Body):
 
     shield: bool | None = None
     counterspell: bool | None = None
+    cutting_words: bool | None = None
+
+
+class ChooseFeatures(_Body):
+    feature: _text(40)
+    picks: list[_text(40)] = Field(min_length=1, max_length=5)
 
 
 class QuickCast(_Body):
-    spell: _text(40)
+    # Left out with an item: a thief uses a potion.
+    spell: Annotated[str, StringConstraints(max_length=40)] = ""
     slot_level: int = Field(default=0, ge=0, le=9)
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
     item: Annotated[str, StringConstraints(max_length=60)] = ""  # a scroll to read it from
+    quickened: bool = False  # a sorcerer's Quickened Spell
+    choice: Annotated[str, StringConstraints(max_length=40)] = ""
 
 
 Username = Annotated[str, StringConstraints(

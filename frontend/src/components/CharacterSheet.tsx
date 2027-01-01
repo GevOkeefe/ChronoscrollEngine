@@ -89,6 +89,11 @@ export interface Play {
 /** One class ability, with whatever must be chosen before using it. */
 /** Effects that other lines of the sheet tell: Aid's by its spell, the last three by their harm. */
 const TOLD_ELSEWHERE = ["aided", "located", "drained", "weakened", "unhealing"];
+/** Effects that are bad news, and those with a number worth showing. */
+const BAD_EFFECTS = ["berserk", "exhausted", "reckless"];
+const effectText = (key: string, value: string) => label(key) + (
+  key === "inspired" ? ` (${value})` : key === "exhausted" ? ` (level ${value})`
+    : key === "sacred" ? ` weapon (+${value} to hit)` : "");
 
 function AbilityCard({ ability: a, character: c, play }: {
   ability: ClassAbility;
@@ -105,7 +110,7 @@ function AbilityCard({ ability: a, character: c, play }: {
     : a.target === "enemy" ? play.enemies
       : play.characters.filter((x) => a.key !== "inspire" || x.id !== c.id);
   const chosen = targets.some((t) => t.id === target) ? target : (targets[0]?.id ?? "");
-  const empty = a.key !== "convert_slot" && !pool?.left;
+  const empty = Boolean(a.resource) && a.key !== "convert_slot" && !pool?.left;
   const blocked = !play || play.disabled || empty
     || (a.fight_only && play.enemies.length === 0)
     || (Boolean(a.target) && !chosen) || (cures && cure && (pool?.left ?? 0) < 5);
@@ -169,7 +174,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield, onAutoCounterspell, onWear,
+  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onWear,
 }: {
   character: Character;
   rules: Rules;
@@ -183,6 +188,8 @@ export function CharacterSheet({
   onAutoShield?: (on: boolean) => void;
   /** The same for Counterspell, when a creature casts. */
   onAutoCounterspell?: (on: boolean) => void;
+  /** And for a bard's Cutting Words, when a creature hits. */
+  onAutoCuttingWords?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   onCopy?: (itemId: string) => void;
@@ -206,7 +213,8 @@ export function CharacterSheet({
       + `an Arcana check against DC ${item.copy.dc}. The gold and the scroll are gone even if it fails.`;
     if (await confirm(question, "Copy it")) onCopy?.(item.id);
   };
-  const spells = [...new Set([...c.spells, ...c.feat_spells])]
+  const atWill = c.at_will ?? [];
+  const spells = [...new Set([...c.spells, ...c.feat_spells, ...atWill])]
     .map((key) => ({ key, spell: rules.spells[key] }))
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0));
   const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
@@ -279,8 +287,8 @@ export function CharacterSheet({
               <span className="chip bad">Conditions: {c.conditions.map(label).join(", ")}</span>
             )}
             {effects.map(([key, value]) => (
-              <span key={key} className={`chip ${key === "berserk" ? "bad" : "good"}`}>
-                {label(key)}{key === "inspired" ? ` (${value})` : ""}
+              <span key={key} className={`chip ${BAD_EFFECTS.includes(key) ? "bad" : "good"}`}>
+                {effectText(key, value)}
               </span>
             ))}
           </p>
@@ -433,6 +441,7 @@ export function CharacterSheet({
                 <strong>{a.name}</strong>
                 <span title="Attack bonus">{signed(a.to_hit)} to hit</span>
                 <span title="Damage">{a.damage}</span>
+                {(a.strikes ?? 1) > (c.attacks_per_action ?? 1) && <small>twice per action</small>}
                 {a.mastery && (
                   <small className="proficient" title={rules.masteries[a.mastery]}>
                     {label(a.mastery)}
@@ -456,6 +465,13 @@ export function CharacterSheet({
                 <AbilityCard key={a.key} ability={a} character={c} play={play} />
               ))}
             </ul>
+          )}
+          {onAutoCuttingWords && c.class_name === "bard" && c.subclass === "lore" && c.level >= 3 && (
+            <label className="check">
+              <input type="checkbox" checked={Boolean(c.auto_cutting_words)}
+                onChange={(e) => onAutoCuttingWords(e.target.checked)} />{" "}
+              Use Cutting Words when a die could spoil a creature&apos;s hit (spends an inspiration)
+            </label>
           )}
           {play && play.enemies.length > 0 && (
             <small>In a fight: one bonus action each turn, used before your action.</small>
@@ -499,6 +515,7 @@ export function CharacterSheet({
               <li key={key}>
                 <span>{spell?.name ?? key}</span>
                 <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
+                {atWill.includes(key) && <span className="tag">at will</span>}
                 {spell?.kind && spell.kind !== "utility" && (
                   <span className="tag" title={spell.effect}>{spellHint(spell)}</span>
                 )}

@@ -3,7 +3,7 @@
 import pytest
 
 from app.rules.creation import Choices, create_character, spell_options
-from app.rules.data import ABILITIES, CLASSES, SKILLS
+from app.rules.data import ABILITIES, CLASSES, SKILLS, SUBCLASSES
 from app.rules.equipment import SHOP, STARTING_BUDGET_CP
 from app.rules.presets import PRESETS
 from app.rules.spells import SPELLS
@@ -64,7 +64,7 @@ def test_every_suggestion_builds_a_character(key, level):
         assert key in SPELLS[spell].classes, spell
 
     choices = auto_choices(key, level)
-    cantrips, levelled = spell_options(rules, level)
+    cantrips, levelled = spell_options(rules, level, SUBCLASSES[choices["subclass"]])
     picked = []
     if rules.caster:
         picked = [

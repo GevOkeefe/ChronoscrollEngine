@@ -22,7 +22,8 @@ def _fight(character, enemy="ogre", rolls=()):
 
 
 def test_every_ability_spends_a_known_resource():
-    assert {a.resource for a in ABILITIES.values()} == set(RESOURCES)
+    # A few cost nothing but the bonus action.
+    assert {a.resource for a in ABILITIES.values()} == {"", *RESOURCES}
     assert {r.class_name for r in RESOURCES.values()} <= set(CLASSES)
 
 

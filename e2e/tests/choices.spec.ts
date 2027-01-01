@@ -75,7 +75,7 @@ test("a wizard copies a scroll into the spellbook", async ({ page: host, seat })
   await player.getByRole("tab", { name: "Bag" }).click();
   await player.getByRole("button", { name: "Copy into spellbook: Spell Scroll (Gust of Wind)" }).click();
   const question = player.getByRole("alertdialog");
-  await expect(question).toContainText("costs 100 gp");
+  await expect(question).toContainText("costs 50 gp"); // an Evoker pays half for evocation
   await expect(question).toContainText("DC 12");
   await expectTidy(player, "asking before copying");
   await question.getByRole("button", { name: "Copy it" }).click();

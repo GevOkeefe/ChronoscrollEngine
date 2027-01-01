@@ -30,7 +30,11 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
     options.includes(pick[key]) ? pick[key] : (options[0] ?? "");
   const spell = chosen("spell", spells);
   const summon = rules.summons?.[spell];
-  const form = chosen("form", summon?.forms.map((f) => f.key) ?? []);
+  const forms = [
+    ...(summon?.forms ?? []),
+    ...(character.features?.boon?.includes("chain") ? summon?.pact_forms ?? [] : []),
+  ];
+  const form = chosen("form", forms.map((f) => f.key));
   const owner = chosen("owner", snapshot.characters.map((c) => c.id));
   const creature = chosen("creature", (rules.allies ?? []).map((a) => a.key));
 
@@ -115,7 +119,7 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
           <summary>Summon with a spell</summary>
           {select("spell", "Summoning spell", spell,
             spells.map((s) => [s, rules.spells[s]?.name ?? s]))}
-          {select("form", "Creature to summon", form, summon.forms.map((f) => [f.key, f.name]))}
+          {select("form", "Creature to summon", form, forms.map((f) => [f.key, f.name]))}
           {nameField("summonName")}
           <small>{summon.note}</small>
           <button

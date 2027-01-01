@@ -8,9 +8,10 @@ from app.rules.character import (
     Character, Item, RuleError, SlotPool, calculate_modifier,
 )
 from app.rules.data import (
-    ABILITIES, CLASSES, MAX_LEVEL, SKILLS, SUBCLASSES, ClassRules, max_spell_level,
-    spell_slots,
+    ABILITIES, CLASSES, MAX_LEVEL, SKILLS, SUBCLASSES, ClassRules, Subclass,
+    max_spell_level, spell_slots,
 )
+from app.rules.choosing import settle
 from app.rules.dice import RandomSource, roll_dice
 from app.rules.progression import XP_THRESHOLDS
 from app.rules.equipment import SHOP, STARTING_BUDGET_CP
@@ -84,10 +85,14 @@ def _pick(chosen: list[str], allowed, count: int, label: str) -> list[str]:
     return list(chosen)
 
 
-def spell_options(rules: ClassRules, level: int) -> tuple[list[str], list[str]]:
-    """The cantrips and levelled spells a class may pick from at this level."""
+def spell_options(
+    rules: ClassRules, level: int, subclass: Subclass | None = None
+) -> tuple[list[str], list[str]]:
+    """The cantrips and levelled spells a class may pick from at this level: none of those
+    that the subclass teaches anyway."""
     highest = max_spell_level(rules.caster, level)
-    mine = [s for s in SPELLS.values() if rules.key in s.classes]
+    taught = subclass.known_spells(level, highest) if subclass else []
+    mine = [s for s in SPELLS.values() if rules.key in s.classes and s.key not in taught]
     return (
         [s.key for s in mine if s.level == 0],
         [s.key for s in mine if 0 < s.level <= highest],
@@ -119,14 +124,16 @@ def _feat_magic(feat: Feat, choices: Choices, known: list[str]) -> tuple[list[st
     return picked, choices.feat_ability
 
 
-def _buy(rules: ClassRules, purchases: list[Purchase]) -> tuple[list[Item], int]:
+def _buy(
+    rules: ClassRules, training: tuple[str, ...], purchases: list[Purchase]
+) -> tuple[list[Item], int]:
     """Spend the starting budget; whatever is left over is kept as coin."""
     spent = 0
     items: dict[str, Item] = {}
     for purchase in purchases:
         stock = _lookup(SHOP, purchase.item, "item")
         armor = stock.properties.get("armor")
-        if armor and armor not in rules.armor:
+        if armor and armor not in training:
             raise RuleError(f"A {rules.label} is not trained to use {stock.name}")
         spent += stock.cost_cp * purchase.quantity
         if stock.key in items:
@@ -187,7 +194,7 @@ def create_character(
     masteries = _pick(choices.masteries, proficient_weapons, rules.mastery_count,
                       "weapon masteries")
 
-    cantrips, levelled = spell_options(rules, level)
+    cantrips, levelled = spell_options(rules, level, subclass)
     cantrip_count = rules.cantrips[level - 1] if rules.caster else 0
     spell_count = rules.prepared[level - 1] if rules.caster else 0
     chosen_cantrips = [s for s in choices.spells if s in SPELLS and SPELLS[s].level == 0]
@@ -197,7 +204,7 @@ def create_character(
         *_pick(chosen_levelled, levelled, spell_count, "spells"),
     ]
     highest = max_spell_level(rules.caster, level)
-    spells += [s for s in subclass.spells if s not in spells and SPELLS[s].level <= highest]
+    spells += subclass.known_spells(level, highest)
 
     feat = FEATS[background.feat]
     feat_skills = _pick(
@@ -207,7 +214,7 @@ def create_character(
     )
     feat_spells, feat_ability = _feat_magic(feat, choices, known=spells)
 
-    items, copper = _buy(rules, choices.purchases)
+    items, copper = _buy(rules, (*rules.armor, *subclass.armor), choices.purchases)
     con = calculate_modifier("con", abilities["con"])
     per_level = subrace.hp_per_level + subclass.hp_per_level
     hp = max(1, rules.hit_die + con) + (level - 1) * max(1, rules.hit_die // 2 + 1 + con)
@@ -244,6 +251,7 @@ def create_character(
         },
         items=items,
     )
+    settle(character)
     character.dress()
     character.refit(0)
     return character

@@ -61,6 +61,8 @@ class Enemy(BaseModel):
     seared: bool = False  # damage that stops its next regeneration
     slots_used: dict[str, int] = Field(default_factory=dict)  # by spell level
     casts_used: dict[str, int] = Field(default_factory=dict)  # innate spells with a daily limit
+    stunned_by: str = ""  # the monk whose next turn must end before it can act again
+    stunned_turns: int = 0  # how many of the monk's turns have still to end
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
 
 
@@ -245,6 +247,10 @@ class Intent(BaseModel):
     slot_level: int = Field(default=0, ge=0, le=9)
     smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
     charges: int = Field(default=0, ge=0, le=50)  # of a magic item; 0 is as few as it takes
+    reckless: bool = False  # a barbarian's Reckless Attack
+    stunning: bool = False  # a monk's Stunning Strike, on the first hit
+    metamagic: Literal["empowered", "heightened", "twinned"] | None = None
+    second_target_id: str | None = Field(default=None, max_length=60, pattern=_PRINTABLE)
 
 
 def _required(value: str | None, label: str) -> str:

@@ -70,7 +70,7 @@ export interface Character {
   initiative?: number;
   speed?: number;
   passive_perception?: number;
-  attacks?: { name: string; to_hit: number; damage: string; mastery: string }[];
+  attacks?: { name: string; to_hit: number; damage: string; mastery: string; strikes?: number }[];
   attacks_per_action?: number;
   spellcasting?: { ability: string; save_dc: number; attack: number } | null;
   proficiencies?: { armor: string[]; weapons: string; saves: string[] };
@@ -129,6 +129,19 @@ export interface Character {
   /** The server may cast Shield when it stops a hit. */
   auto_shield?: boolean;
   auto_counterspell?: boolean;
+  /** And spend an inspiration die where it spoils an attack. */
+  auto_cutting_words?: boolean;
+  /** What was chosen among the class features, by choice. */
+  features?: Record<string, string[]>;
+  /** What is still to be chosen. */
+  choices?: {
+    key: string; label: string; about: string; count: number;
+    options: { key: string; label: string; text: string }[];
+  }[];
+  /** Spells cast on oneself without a slot. */
+  at_will?: string[];
+  /** Extras the player adds to an action: reckless, stunning_strike, fast_hands. */
+  talents?: string[];
   armor_class: number;
   hit_die: number;
   hit_dice_remaining: number;
@@ -374,6 +387,10 @@ export interface Rules {
   subclasses: Record<string, {
     key: string; label: string; class_name: string; feature: string; skills: string[];
     spells: string[];
+    /** Training in armor besides the class's. */
+    armor?: string[];
+    /** The spells it has brought by each level. */
+    taught?: string[][];
   }>;
   races: Record<string, Origin & { subraces: Record<string, Origin> }>;
   backgrounds: Record<string, {
@@ -406,6 +423,8 @@ export interface Rules {
   }>;
   summons?: Record<string, {
     note: string; in_combat: boolean; forms: { key: string; name: string }[];
+    /** More of them for a warlock of the Chain. */
+    pact_forms?: { key: string; name: string }[];
   }>;
   allies?: { key: string; name: string }[];
   monsters?: Record<string, string>;
@@ -447,6 +466,10 @@ export interface Intent {
   choice?: string;
   slot_level?: number;
   smite?: number;
+  reckless?: boolean;
+  stunning?: boolean;
+  metamagic?: string;
+  second_target_id?: string;
   charges?: number;
 }
 

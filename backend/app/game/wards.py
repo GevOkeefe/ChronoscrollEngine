@@ -1,9 +1,10 @@
 """What stands between a creature's attack and a character's hit points.
 
 Spells such as Shield, Mirror Image and Sanctuary act after an attack is announced or
-rolled, and some spells pass damage on. The order is: Sanctuary, images, the roll, Shield,
-the damage, halving, concentration, the share of a Warding Bond, what strikes back, and
-what the hit does besides (`afflictions.py`).
+rolled, and some spells pass damage on. The order is: Sanctuary, images, a protector's
+shield, the roll, Shield or Cutting Words, the damage, Uncanny Dodge or Deflect Missiles,
+halving, concentration, the share of a Warding Bond, what strikes back, and what the hit does
+besides (`afflictions.py`). The reactions of classes are in `talents.py`.
 """
 
 from app.game.magic import name_of
@@ -47,31 +48,37 @@ class WardsMixin:
 
     def strike(
         self, enemy: Enemy, attack: Attack, target: Character | Companion,
-        advantage: Advantage, using: str = "",
+        advantage: Advantage, using: str = "", spell: bool = False,
     ) -> list[str]:
-        """One attack by a creature, from the roll to everything that follows from it."""
-        if not using:
+        """One attack by a creature, from the roll to everything that follows from it.
+        `using` names the attack or the spell, for the log."""
+        if not spell:
             target = self.draw_shot(attack, target)
         companion = isinstance(target, Companion)
         effects = {} if companion else target.effects
         traits = MONSTERS[enemy.monster].traits
         backed = (traits.pack_tactics or traits.martial_advantage) and self.has_backing(enemy)
         mode = _combine(
-            advantage, self.enemy_attack_mode(enemy, target.id, spell=bool(using)),
+            advantage, self.enemy_attack_mode(enemy, target.id, spell=spell),
             # Of the attacks of a sapped creature only the next roll suffers.
             "disadvantage" if "guarded" in effects or enemy.sapped else "none",
+            "advantage" if "reckless" in effects else "none",
             "advantage" if traits.pack_tactics and backed else "none",
             *([] if companion else self.exposure(target, attack.melee)),
         )
         enemy.sapped = False
         if not companion and self._drawn_to_image(enemy, attack, target, mode):
             return []
+        mode = self.protect(enemy, target, mode)
         roll = self._to_hit(attack.to_hit, mode, enemy.id)
         armor = target.armor_class if companion else self.armor_class(target)
         critical = roll.natural == 20
         hit = critical or roll.natural != 1 and roll.total >= armor
         if hit and not critical and not companion and self._raise_shield(target, roll.total):
             hit, armor = False, self.armor_class(target)
+        elif hit and not critical:
+            roll = self.cut_short(enemy, roll, armor)
+            hit = roll.total >= armor
         # Struck up close, the paralyzed and the sleeping cannot turn the blow aside.
         if hit and attack.melee and not companion and NUMB & set(target.conditions):
             critical = True
@@ -89,7 +96,7 @@ class WardsMixin:
             extra = self._damage_roll([traits.martial_advantage], critical)
             self.record(f"{enemy.name} presses the advantage of numbers: {extra} more damage")
             parts.append((extra, attack.damage[0][1]))
-        if not using and self.under(enemy.id, "shrunk"):
+        if not spell and self.under(enemy.id, "shrunk"):
             less, (amount, kind) = self._roll("1d4").total, parts[0]
             parts[0] = max(1, amount - less), kind
             self.record(f"{enemy.name} is reduced: {less} less damage")
@@ -103,10 +110,11 @@ class WardsMixin:
             ]
         if weak:
             parts = [(amount // 2, kind) for amount, kind in parts]
+        parts = self.lessen(target, parts, missile=attack.ranged and not spell)
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
         harm, damage = self.harm(
-            target, parts, critical, magical=bool(using),
-            halved=attack.ranged and not using and target.worn.missile_guard,
+            target, parts, critical, magical=spell,
+            halved=attack.ranged and not spell and target.worn.missile_guard,
         )
         lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
         for active in thorns:

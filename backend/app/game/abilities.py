@@ -3,8 +3,9 @@
 from app.game.engine import INCAPACITATING, TurnContext
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
-from app.rules.resources import ABILITIES, SLOT_COST, maximum, remaining
+from app.rules.resources import ABILITIES, SLOT_COST, can_use, remaining, spend
 
+DESTROYED = 0.5  # the challenge up to which a level 5 cleric destroys undead
 CURE_COST = 5  # points of Lay on Hands to end a disease or a poison
 
 
@@ -14,7 +15,7 @@ def use(
 ) -> bool:
     """Use the acting character's ability. Returns True if it takes their action."""
     actor, ability = turn.actor, ABILITIES.get(key)
-    if ability is None or not maximum(actor, ability.resource):
+    if ability is None or not can_use(actor, ability):
         raise RuleError(f"{actor.name} has no such ability")
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to do that")
@@ -34,22 +35,27 @@ def use(
     elif key == "convert_slot":
         # Points gained are capped at what has been spent.
         cost = -min(max(0, slot), actor.resources_used.get(ability.resource, 0))
+    elif not ability.resource:
+        cost = 0
     else:
         cost = 1
     if key == "convert_slot":
         if not cost:
             raise RuleError("Your sorcery points are already full, or choose a slot")
-    elif cost < 1:
+    elif ability.resource and cost < 1:
         raise RuleError("Choose how much to spend")
-    elif remaining(actor, ability.resource) < cost:
+    elif cost and remaining(actor, ability.resource) < cost:
         raise RuleError(f"Not enough {ability.name} left")
 
     ally = turn.character(target_id) if target_id and ability.target == "ally" else actor
     if key == "rage":
-        if "raging" in actor.effects:
-            raise RuleError(f"{actor.name} is already raging")
-        actor.effects = {**actor.effects, "raging": "yes"}
-        turn.record(f"{actor.name} flies into a rage")
+        turn.rage()
+    elif key == "reckless":
+        turn.go_reckless()
+    elif key == "frenzy":
+        turn.frenzy(target_id)
+    elif key == "hide":
+        turn.hide()
     elif key == "inspire":
         if ally.id == actor.id or ally.status == "dead":
             raise RuleError("Choose a living companion to inspire")
@@ -57,7 +63,15 @@ def use(
         ally.effects = {**ally.effects, "inspired": die}
         turn.record(f"{actor.name} inspires {ally.name} (a {die} on their next roll)")
     elif key == "turn_undead":
-        _turn_undead(turn, actor)
+        _turn_away(turn, actor, ("undead",))
+    elif key == "turn_unholy":
+        _turn_away(turn, actor, ("fiend", "undead"))
+    elif key == "sacred_weapon":
+        gift = max(1, actor.modifier("cha"))
+        actor.effects = {**actor.effects, "sacred": str(gift)}
+        turn.record(f"{actor.name}'s weapon shines with holy light (+{gift} to hit)")
+    elif key == "preserve_life":
+        turn.preserve_life()
     elif key == "wild_shape":
         actor.gain_temp_hp(4 * actor.level)
         turn.record(f"{actor.name} takes a beast's shape and its resilience")
@@ -94,34 +108,43 @@ def use(
     elif key == "convert_slot":
         actor.spend_slot(slot)
         turn.record(f"{actor.name} turns a level {slot} slot into {-cost} sorcery points")
-    elif key == "arcane_recovery":
-        _recover_slots(turn, actor, fighting)
+    elif key in ("arcane_recovery", "natural_recovery"):
+        _recover_slots(turn, actor, ability.name, fighting)
 
-    used = actor.resources_used.get(ability.resource, 0) + cost
-    actor.resources_used = {**actor.resources_used, ability.resource: max(0, used)}
+    if ability.resource:
+        spend(actor, ability.resource, cost)
     if fighting and ability.action == "bonus":
         encounter.bonus_used = True
     return ability.action == "action"
 
 
-def _turn_undead(turn: TurnContext, actor: Character) -> None:
-    undead = [e for e in turn.living_enemies() if MONSTERS[e.monster].kind == "undead"]
-    if not undead:
-        raise RuleError("There are no undead to turn")
-    dc = 8 + actor.proficiency_bonus + actor.modifier("wis")
-    turn.record(f"{actor.name} presents a holy symbol to turn the undead")
-    for enemy in undead:
+def _turn_away(turn: TurnContext, actor: Character, kinds: tuple[str, ...]) -> None:
+    """Turn Undead and Turn the Unholy."""
+    unholy = [e for e in turn.living_enemies() if MONSTERS[e.monster].kind in kinds]
+    named = " or ".join("fiends" if kind == "fiend" else kind for kind in kinds)
+    if not unholy:
+        raise RuleError(f"There are no {named} to turn")
+    dc = 8 + actor.proficiency_bonus + actor.modifier(actor.rules.caster_ability)
+    turn.record(f"{actor.name} presents a holy symbol to turn the {named}")
+    for enemy in unholy:
         saved, total, note = turn.enemy_save(enemy, "wis", dc)
         enemy.turned = not saved
         turn.record(
             f"{enemy.name} {'is turned' if enemy.turned else 'resists'} "
             f"({total} vs DC {dc}){note}"
         )
+        monster = MONSTERS[enemy.monster]
+        if (
+            enemy.turned and actor.has("destroy_undead") and monster.kind == "undead"
+            and monster.challenge <= DESTROYED
+        ):
+            # Nothing clings on here: this is no damage.
+            turn.record(turn._hurt_enemy(enemy, enemy.hp, critical=True))
 
 
-def _recover_slots(turn: TurnContext, actor: Character, fighting: bool) -> None:
+def _recover_slots(turn: TurnContext, actor: Character, name: str, fighting: bool) -> None:
     if fighting:
-        raise RuleError("Arcane Recovery needs a quiet moment")
+        raise RuleError(f"{name} needs a quiet moment")
     budget, back = (actor.level + 1) // 2, []
     for level in sorted(map(int, actor.spell_slots), reverse=True):
         pool = actor.spell_slots[str(level)]

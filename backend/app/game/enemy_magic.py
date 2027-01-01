@@ -225,7 +225,7 @@ class EnemyMagicMixin:
             dice = self._spell_dice(spell, level, casting.level)
             if spell.kind == "attack":
                 blow = Attack(spell.name, casting.to_hit, ((dice, spell.damage_type),))
-                self.strike(enemy, blow, target, advantage, f" ({spell.name})")
+                self.strike(enemy, blow, target, advantage, f" ({spell.name})", spell=True)
             else:
                 targets = [target]
                 if spell.area:

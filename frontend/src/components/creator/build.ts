@@ -53,7 +53,9 @@ export function buildOf(rules: Rules, draft: Draft) {
   const automatic = [...new Set([...race.languages, ...subrace.languages, ...cls.languages])];
   const highest = cls.max_spell_level[draft.level - 1];
   const spells = Object.values(rules.spells);
-  const classSpells = spells.filter((s) => s.classes.includes(draft.className));
+  const taught = subclass.taught?.[draft.level - 1] ?? [];
+  const classSpells = spells.filter((s) =>
+    s.classes.includes(draft.className) && !taught.includes(s.key));
   const spellOption = (s: (typeof spells)[number]): Option => ({
     key: s.key,
     label: s.level ? `${s.name} (level ${s.level})` : s.name,
@@ -99,7 +101,7 @@ export function buildOf(rules: Rules, draft: Draft) {
   // The feat may not repeat a skill or spell the character already has.
   const taken = new Set([
     ...valid("skills", own.skills), ...valid("cantrips", own.cantrips),
-    ...valid("spells", own.spells), ...subclass.spells,
+    ...valid("spells", own.spells), ...taught,
   ]);
   const featOptions = (level: number) => spells
     .filter((s) => s.classes.includes(feat.spell_list) && s.level === level && !taken.has(s.key))
@@ -122,7 +124,7 @@ export function buildOf(rules: Rules, draft: Draft) {
 
   const usable = (key: string) => {
     const armor = rules.shop[key].properties.armor;
-    return !armor || cls.armor.includes(String(armor));
+    return !armor || [...cls.armor, ...(subclass.armor ?? [])].includes(String(armor));
   };
   const purchases = Object.entries(draft.cart)
     .filter(([key, quantity]) => quantity > 0 && usable(key))

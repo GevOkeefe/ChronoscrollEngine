@@ -306,13 +306,21 @@ async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager
 @router.post("/character/spells/quick")
 async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager) -> dict:
     return await manager.cast_quickly(
-        player, body.spell, body.slot_level, body.target_id, body.item
+        player, body.spell, body.slot_level, body.target_id, body.item, body.quickened,
+        body.choice,
     )
 
 
 @router.patch("/character/reactions")
 async def set_reactions(body: schemas.Reactions, player: Player, manager: Manager) -> dict:
-    return await manager.set_reactions(player, body.shield, body.counterspell)
+    return await manager.set_reactions(
+        player, body.shield, body.counterspell, body.cutting_words
+    )
+
+
+@router.post("/character/features")
+async def choose_features(body: schemas.ChooseFeatures, player: Player, manager: Manager) -> dict:
+    return await manager.choose_features(player, body.feature, body.picks)
 
 
 @router.delete("/session/{session_id}/concentration")

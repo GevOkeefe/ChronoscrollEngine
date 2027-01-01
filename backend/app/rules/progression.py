@@ -1,6 +1,7 @@
 """Experience points and level advancement (D&D Beyond free rules, levels 1-5)."""
 
 from app.rules.character import Character, RuleError, SlotPool, calculate_modifier
+from app.rules.choosing import settle
 from app.rules.data import ABILITIES, MAX_LEVEL, max_spell_level, spell_slots
 from app.rules.origins import RACES
 from app.rules.spells import SPELLS
@@ -35,7 +36,9 @@ def level_up_choices(character: Character) -> dict:
     rules, old = character.rules, character.level
     new = old + 1
     highest = max_spell_level(rules.caster, new)
-    known = {*character.spells, *character.feat_spells}
+    subclass = character.subclass_rules
+    taught = subclass.known_spells(new, highest) if subclass else []
+    known = {*character.spells, *character.feat_spells, *taught}
     mine = [s for s in SPELLS.values() if rules.key in s.classes and s.key not in known]
     cantrips = [s.key for s in mine if s.level == 0]
     levelled = [s.key for s in mine if 0 < s.level <= highest]
@@ -126,13 +129,7 @@ def level_up(
         for slot, count in spell_slots(rules.caster, character.level).items()
     }
     character.spells = [*character.spells, *spells]
-    if subclass:
-        highest = max_spell_level(rules.caster, character.level)
-        character.spells = [
-            *character.spells,
-            *(s for s in subclass.spells
-              if s not in character.spells and SPELLS[s].level <= highest),
-        ]
+    settle(character)
     raised = _raise_abilities(character, abilities)
     gain += raised["hp"]
     character.refit(lent)

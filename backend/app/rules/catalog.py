@@ -43,6 +43,13 @@ def rules_catalog() -> dict:
         classes[key]["max_spell_level"] = [
             max_spell_level(rules.caster, level) for level in range(1, MAX_LEVEL + 1)
         ]
+    subclasses = _table(SUBCLASSES)
+    for key, subclass in SUBCLASSES.items():
+        caster = CLASSES[subclass.class_name].caster
+        subclasses[key]["taught"] = [  # the spells it brings by each level
+            subclass.known_spells(level, max_spell_level(caster, level))
+            for level in range(1, MAX_LEVEL + 1)
+        ]
     return {
         **character_notes(),
         "abilities": ABILITIES,
@@ -53,7 +60,7 @@ def rules_catalog() -> dict:
         "max_level": MAX_LEVEL,
         "max_roll_sets": MAX_ROLL_SETS,
         "classes": classes,
-        "subclasses": _table(SUBCLASSES),
+        "subclasses": subclasses,
         "races": _table(RACES),
         "backgrounds": _table(BACKGROUNDS),
         "feats": _table(FEATS),
@@ -77,6 +84,7 @@ def rules_catalog() -> dict:
                 "note": summon.note,
                 "in_combat": summon.in_combat,
                 "forms": [_creature(form) for form in summon.forms],
+                "pact_forms": [_creature(form) for form in summon.pact_forms],
             }
             for key, summon in SUMMONS.items()
         },

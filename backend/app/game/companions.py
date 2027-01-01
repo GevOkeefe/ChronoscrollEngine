@@ -24,6 +24,7 @@ _FAMILIARS = (
     "bat", "cat", "crab", "frog", "hawk", "lizard", "octopus", "owl", "poisonous-snake",
     "quipper", "rat", "raven", "sea-horse", "spider", "weasel",
 )
+_PACT_FAMILIARS = ("imp", "quasit", "pseudodragon", "sprite")  # of the Pact of the Chain
 _STEEDS = ("warhorse", "pony", "camel", "elk", "mastiff")
 
 
@@ -34,12 +35,13 @@ class Summon:
     uses_slot: bool
     in_combat: bool  # False: the casting takes too long for a fight
     note: str
+    pact_forms: tuple[str, ...] = ()  # more of them, for a warlock of the Chain
 
 
 SUMMONS: dict[str, Summon] = {
     "find_familiar": Summon(
         "familiar", _FAMILIARS, False, False,
-        "Cast as a ritual (no spell slot); consumes 10 gp of materials.",
+        "Cast as a ritual (no spell slot); consumes 10 gp of materials.", _PACT_FAMILIARS,
     ),
     "find_steed": Summon("steed", _STEEDS, True, False, "Uses a level 2 slot."),
     "animate_dead": Summon(
@@ -98,11 +100,13 @@ def summon(turn: TurnContext, spell_key: str, form: str, name: str = "") -> str:
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to cast a spell")
     turn.act_freely()
+    turn.calm()
     from_feat = spell_key in actor.feat_spells
     if rules is None or (spell_key not in actor.spells and not from_feat):
         raise RuleError(f"{actor.name} does not know that summoning spell")
     spell = SPELLS[spell_key]
-    if form not in rules.forms:
+    pact = rules.pact_forms if actor.chose("boon", "chain") else ()
+    if form not in (*rules.forms, *pact):
         raise RuleError(f"{spell.name} cannot summon that creature")
     fighting = bool(turn.living_enemies())
     if fighting and not rules.in_combat:

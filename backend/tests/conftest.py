@@ -6,7 +6,7 @@ import pytest
 
 from app.llm.base import JsonReply, ModelInfo, Step
 from app.rules.creation import spell_options
-from app.rules.data import ABILITIES, CLASSES, SKILLS, SUBCLASSES
+from app.rules.data import ABILITIES, CLASSES, SKILLS, SUBCLASSES, max_spell_level
 from app.rules.origins import BACKGROUNDS, FEATS, LANGUAGES, RACES, SECRET_LANGUAGES
 from app.rules.spells import SPELLS
 from app.rules.equipment import SHOP
@@ -42,7 +42,7 @@ def auto_choices(
     granted = {*origin.skills, *line.skills, *past.skills, *SUBCLASSES[subclass].skills}
     automatic = {*origin.languages, *line.languages, *rules.languages}
     extra = origin.extra_languages + line.extra_languages + past.extra_languages
-    cantrips, levelled = spell_options(rules, level)
+    cantrips, levelled = spell_options(rules, level, SUBCLASSES[subclass])
     cantrip_count = rules.cantrips[level - 1] if rules.caster else 0
     spell_count = rules.prepared[level - 1] if rules.caster else 0
     weapons = [i.key for i in SHOP.values()
@@ -50,7 +50,8 @@ def auto_choices(
     chosen_skills = [s for s in rules.skill_options if s not in granted][:rules.skill_count]
     chosen_spells = [*cantrips[:cantrip_count], *levelled[:spell_count]]
     feat = FEATS[past.feat]
-    taken = {*chosen_spells, *SUBCLASSES[subclass].spells}
+    taken = {*chosen_spells, *SUBCLASSES[subclass].known_spells(
+        level, max_spell_level(rules.caster, level))}
     feat_list = [s for s in SPELLS.values()
                  if feat.spell_list in s.classes and s.key not in taken]
     return {

@@ -8,6 +8,7 @@ import re
 # Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
 _SKIPPED = re.compile(
     r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:"
+    r"|^Colossus Slayer:|^\w+ Spell \(\d+ sorcery"
     r"|^The last charge of |^The spell can affect \d+ hit points|^Mirror Image: d20|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
@@ -31,6 +32,17 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r" medicine check to stanch the wound vs DC \d+: .*?, success", " binds the wound"),
     (r" medicine check to stanch the wound vs DC \d+: .*?, failure", " cannot stop the blood"),
     (r"^Infernal wound: ", "The wound bleeds: "),
+    # Class features.
+    (r" tries to hide: .*, success$", " slips out of sight"),
+    (r" tries to hide: .*, failure$", " looks for a place to hide and is seen"),
+    (r"^Stunning Strike: (.+?) con save .*, success$", r"\1 shakes off the stunning blow"),
+    (r"^Stunning Strike: (.+?) con save .*, failure: it is stunned$", r"\1 is stunned"),
+    (r" (keeps its footing|is knocked down) \(dex save .*$", r" \1"),
+    (r"( mocks [^:]+): \d+ off its attack$", r"\1"),
+    (r" deflects the missile: \d+ less damage$", " deflects the missile"),
+    (r" rolls with the blow: half damage$", " rolls with the blow"),
+    (r" is exhausted \(level \d\)$", " is exhausted"),
+    (r" shines with holy light \(\+\d+ to hit\)$", " shines with holy light"),
     # Saving throws and checks.
     (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
     (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),

@@ -11,8 +11,10 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from app.rules import gear
-from app.rules.data import ABILITIES, CLASSES, CONDITIONS, SKILLS, SUBCLASSES
+from app.rules import features, gear
+from app.rules.data import (
+    ABILITIES, CLASSES, CONDITIONS, SKILLS, SUBCLASSES, max_spell_level,
+)
 from app.rules.dice import Advantage, D20Result, RandomSource, roll_d20, roll_dice
 from app.rules.origins import BACKGROUNDS
 from app.rules.spells import SPELLS, SUMMONING_SPELLS
@@ -90,6 +92,8 @@ class Item(BaseModel):
 
 # The effects that only the afflictions behind them may change; see `Character.suffer`.
 HARM = ("drained", "weakened", "unhealing")
+# The effects that rests and the end of a fight do not simply wipe away.
+LASTING = (*HARM, "exhausted")
 
 
 class SlotPool(BaseModel):
@@ -114,6 +118,7 @@ class Character(BaseModel):
     temp_from: str = ""  # the spell that lends the temporary hit points, if they end with it
     auto_shield: bool = False  # the server may cast Shield when it stops a hit
     auto_counterspell: bool = False  # and Counterspell when a creature casts
+    auto_cutting_words: bool = False  # and spend inspiration on a creature's attack
     armor_class: int
     hit_dice_remaining: int
     spell_slots: dict[str, SlotPool] = Field(default_factory=dict)
@@ -137,9 +142,11 @@ class Character(BaseModel):
     feat_ability: str = ""
     feat_cast_used: bool = False  # Magic Initiate's free casting, back on a long rest
     resources_used: dict[str, int] = Field(default_factory=dict)  # rage, ki and so on
+    features: dict[str, list[str]] = Field(default_factory=dict)  # what was chosen, by choice
     # Lasting effects: raging, guarded, inspired (the value is the die), aided (the hit
     # points the Aid spell lends), strength (the score a potion gives, see `magic.settle`);
-    # spells and potions otherwise live on the game state.
+    # spells and potions otherwise live on the game state. From class features: reckless and
+    # hidden (until the next turn), sacred (a bonus to hit), frenzied, and exhausted (levels).
     # Harm that lasts leaves three numbers here, always worked out from the afflictions
     # (`game/ailments.py`): drained (maximum hit points), weakened (Strength) and unhealing.
     effects: dict[str, str] = Field(default_factory=dict)
@@ -161,6 +168,44 @@ class Character(BaseModel):
     @property
     def subclass_rules(self):
         return SUBCLASSES.get(self.subclass)
+
+    def has(self, feature: str) -> bool:
+        """Whether class, subclass and level have brought this feature."""
+        return features.has(self, feature)
+
+    def picked(self, choice: str) -> list[str]:
+        return features.chosen(self, choice)
+
+    def chose(self, choice: str, option: str) -> bool:
+        return option in self.picked(choice)
+
+    def subclass_bonus(self, name: str) -> int:
+        """A subclass's plain bonus, until its real features take over."""
+        subclass = self.subclass_rules
+        return getattr(subclass, name) if subclass and self.level < subclass.until else 0
+
+    def subclass_spells(self) -> list[str]:
+        subclass = self.subclass_rules
+        highest = max_spell_level(self.rules.caster, self.level)
+        return subclass.known_spells(self.level, highest) if subclass else []
+
+    @property
+    def armor_training(self) -> tuple[str, ...]:
+        subclass = self.subclass_rules
+        return (*self.rules.armor, *(subclass.armor if subclass else ()))
+
+    @property
+    def at_will(self) -> list[str]:
+        """Spells an invocation lets the character cast without a slot, on themselves."""
+        return [s for key, s in features.AT_WILL.items() if self.chose("invocations", key)]
+
+    @property
+    def exhaustion(self) -> int:
+        return int(self.effects.get("exhausted", 0))
+
+    def tire(self, levels: int) -> None:
+        """More exhaustion, or with a negative number less."""
+        self._set_harm("exhausted", str(max(0, self.exhaustion + levels) or ""))
 
     @property
     def feat(self) -> str:
@@ -208,8 +253,16 @@ class Character(BaseModel):
     def skill_modifier(self, skill: str) -> int:
         if skill not in SKILLS:
             raise RuleError(f"Unknown skill: {skill}")
-        bonus = self.proficiency_bonus if skill in self.skills else 0
+        if skill in self.skills:
+            bonus = self.proficiency_bonus * (2 if self.chose("expertise", skill) else 1)
+        else:
+            bonus = self.knack
         return self.modifier(SKILLS[skill]) + bonus + self.worn.checks
+
+    @property
+    def knack(self) -> int:
+        """A bard's Jack of All Trades, for any check without proficiency."""
+        return self.proficiency_bonus // 2 if self.has("jack") else 0
 
     def save_modifier(self, ability: str) -> int:
         bonus = self.proficiency_bonus if ability in self.rules.saving_throws else 0
@@ -234,7 +287,7 @@ class Character(BaseModel):
                 raise RuleError("Saving throws use an ability")
             modifier = self.save_modifier(name)
         elif name in ABILITIES:
-            modifier = self.modifier(name) + self.worn.checks
+            modifier = self.modifier(name) + self.knack + self.worn.checks
         else:
             modifier = self.skill_modifier(name)
             swayed = self.bent(name)
@@ -401,11 +454,13 @@ class Character(BaseModel):
             cap = armor.get("dex_cap")
             # Heavy armor ignores Dexterity, good or bad.
             added = 0 if cap == 0 else dex if cap is None else min(dex, cap)
-            total = armor["base"] + added
+            total = armor["base"] + added + self.chose("style", "defense")
         else:
             total = 10 + dex
             if self.rules.unarmored_ability:
                 total += max(0, self.modifier(self.rules.unarmored_ability))
+            if self.has("draconic_resilience"):
+                base = max(base, 13)
             total = max(total, base + dex, worn.bare_base + dex)
             total += 0 if shield else worn.bare_ac
         subclass = self.subclass_rules
@@ -443,7 +498,7 @@ class Character(BaseModel):
     @property
     def initiative(self) -> int:
         """An ability check, so a Luckstone helps."""
-        alert = self.proficiency_bonus if self.feat == "alert" else 0
+        alert = self.proficiency_bonus if self.feat == "alert" else self.knack
         return self.modifier("dex") + alert + self.worn.checks
 
     def weapon_power(self, weapon: Item) -> gear.Power:
@@ -491,7 +546,8 @@ class Character(BaseModel):
         if weapon.gear.magic == "sun blade":  # as if it were a shortsword too
             return self.rules.is_proficient(weapon.properties) or self.rules.is_proficient(
                 {**weapon.properties, "ability": "finesse"})
-        return power.archer or self.rules.is_proficient(weapon.properties)
+        pact = self.chose("boon", "blade") and weapon.properties.get("ability") != "dex"
+        return power.archer or pact or self.rules.is_proficient(weapon.properties)
 
     def attuned(self) -> list[Item]:
         return [i for i in self.items if i.worn and i.gear.attunes]
@@ -508,7 +564,7 @@ class Character(BaseModel):
         if not place:
             return f"{item.name} is not something to wear"
         kind = item.properties.get("armor")
-        if place in ("armor", "shield") and kind not in self.rules.armor:
+        if place in ("armor", "shield") and kind not in self.armor_training:
             if not known.any_training:
                 return f"A {self.rules.label.lower()} is not trained to use {item.name}"
         if not self._fits(known.by):
@@ -604,13 +660,16 @@ class Character(BaseModel):
         healed = self.heal_character(max(0, roll.total + self.modifier("con")), "natural")
         return f"Hit die {roll.total}: {self.name} regains {healed} HP"
 
-    def short_rest(self, hit_dice: int = 0, rng: RandomSource | None = None) -> list[str]:
+    def short_rest(
+        self, hit_dice: int = 0, rng: RandomSource | None = None, song: bool = False
+    ) -> list[str]:
+        """`song`: a bard plays, which helps those who spend hit dice."""
         if self.hp == 0:
             raise RuleError("A character needs at least 1 HP to rest")
         if not 0 <= hit_dice <= self.hit_dice_remaining:
             raise RuleError(f"Only {self.hit_dice_remaining} hit dice remaining")
         log = [f"{self.name} takes a short rest"]
-        self._recover(("ki", "second_wind", "action_surge", "channel", "wild_shape")
+        self._recover(("ki", "second_wind", "action_surge", "channel", "oath", "wild_shape")
                       + (("inspiration",) if self.level >= 5 else ()))
         if self.rules.caster == "pact":
             for pool in self.spell_slots.values():
@@ -620,6 +679,10 @@ class Character(BaseModel):
             if self.hp == self.max_hp or self.unhealing:
                 break
             log.append(self.spend_hit_die(rng))
+            if song:
+                song = False
+                healed = self.heal_character(roll_dice("1d6", rng).total, "natural")
+                log.append(f"Song of Rest: {self.name} regains {healed} HP")
         if hit_dice == 0 and self.hp < self.max_hp:
             log.append(
                 f"{self.name} spends no hit dice and stays at {self.hp}/{self.max_hp} HP"
@@ -637,7 +700,8 @@ class Character(BaseModel):
             pool.used = 0
         self.feat_cast_used = False
         self.resources_used = {}
-        self.effects = {k: v for k, v in self.effects.items() if k in HARM}
+        self.effects = {k: v for k, v in self.effects.items() if k in LASTING}
+        self.tire(-1)
         self.hit_dice_remaining = self.level  # all spent hit dice return
         self.death_successes = self.death_failures = 0
         if self.unhealing:
@@ -649,7 +713,7 @@ class Character(BaseModel):
         self.resources_used = {
             k: v for k, v in self.resources_used.items() if k not in keys
         }
-        self.effects = {k: v for k, v in self.effects.items() if k in ("aided", *HARM)}
+        self.effects = {k: v for k, v in self.effects.items() if k in ("aided", *LASTING)}
 
     def change_gold(self, copper: int) -> None:
         if self.gold_cp + copper < 0:

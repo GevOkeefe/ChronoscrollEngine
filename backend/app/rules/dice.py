@@ -47,7 +47,23 @@ class RollResult:
         return asdict(self)
 
 
-def roll_dice(notation: str, rng: RandomSource | None = None) -> RollResult:
+@dataclass
+class Again:
+    """Low dice that may be rolled once more, the lowest first. Used up as they are."""
+
+    left: int
+    most: int = 0  # the highest number that still counts as low; 0: half the die's sides
+
+    def over(self, rolls: list[int], sides: int, rng: RandomSource) -> None:
+        for index in sorted(range(len(rolls)), key=lambda i: rolls[i]):
+            if self.left and rolls[index] <= (self.most or sides // 2):
+                rolls[index] = rng.randint(1, sides)
+                self.left -= 1
+
+
+def roll_dice(
+    notation: str, rng: RandomSource | None = None, again: Again | None = None
+) -> RollResult:
     """Roll notation such as "2d6+3" or "1d20-1+1d4".
 
     Returns the integer total together with every individual die.
@@ -85,6 +101,8 @@ def roll_dice(notation: str, rng: RandomSource | None = None) -> RollResult:
         if not 2 <= sides <= MAX_SIDES:
             raise DiceError(f"Die sides must be between 2 and {MAX_SIDES}")
         rolls = [rng.randint(1, sides) for _ in range(count)]
+        if again:
+            again.over(rolls, sides, rng)
         term = f"{count}d{sides}"
         terms.append(TermResult(term, sign, rolls, sign * sum(rolls)))
         parts.append(f"{sign_text} {term} {rolls}")

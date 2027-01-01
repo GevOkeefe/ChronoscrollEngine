@@ -20,7 +20,8 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
    game state. Routes validate and authorize, then delegate to it; they do not mutate state.
 3. **No endpoint edits a character.** Ability scores come from server rolls at creation. Afterwards
    scores, HP, items and gold change only through game actions the server resolves: turns, rests,
-   level-ups, class abilities, loot, dropping an item, the ledger and the human DM's toolbox.
+   level-ups, one-time choices of class features, class abilities, loot, dropping an item, the ledger and
+   the human DM's toolbox.
 4. **Validate model output.** Tool arguments are checked and rejected when invalid; `referee.py`
    and `ledger.py` guard against invented items, creatures and money. Never trust model text.
 5. **Game rules are 2014 SRD data in `backend/app/var/srd`** (plus a little 2024 equipment), levels
@@ -40,8 +41,9 @@ backend/app/
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
-                        scrolls, charges, magic weapons, and curses: cursed items) with state (limits, GameState and its models), dm (AI
-                        prompt, tools, model loop), combat, abilities, companions, encounter, rest,
+                        scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
+                        attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
+                        prompt, tools, model loop), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper,
@@ -51,7 +53,9 @@ backend/app/
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
                         riders (what a monster's hit does besides damage, and its traits),
                         casting (which spells a monster knows), gear (where things are worn
-                        and what each magic item does, looked up by name), potions
+                        and what each magic item does, looked up by name), potions,
+                        features (class features and their choices, as data), choosing (making a
+                        choice), blows (one weapon strike, for the engine and the sheet alike)
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py

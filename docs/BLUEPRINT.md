@@ -457,12 +457,20 @@ entries whose caster or targets are gone whenever a game is loaded. Bonus-action
 `POST /api/character/spells/quick` (no model call), and
 `DELETE /api/session/{id}/concentration` lets a spell go. `game/wards.py` settles a creature's attack
 in a fixed order: Sanctuary, images, the roll, Shield, damage, halving, a shared wound, what strikes
-back. Shield is the one reaction: the server casts it if the player has allowed it
+back. Shield is a reaction: the server casts it if the player has allowed it
 (`characters.auto_shield`, migration 0020, `PATCH /api/character/reactions`).
 What a hit does besides damage is parsed once from the SRD wording (`rules/riders.py`; wording it
 does not understand gives nothing) and applied by `game/afflictions.py`. `characters.conditions`
 stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
 caused some of them and what ends them: a repeated save, an escape DC, the fight or a rest.
+
+Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
+chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
+open, makes a choice (`POST /api/character/features`, once, never in a fight) and, in `settle`, grants what
+subclass and choices teach; `settle` also runs whenever a game is loaded, so older characters catch up.
+`rules/blows.py` works out one weapon strike for both the sheet and `game/strikes.py`, so the two
+cannot disagree. `game/talents.py` holds the rest: Hide, Frenzy, stuns, metamagic, and the reactions the
+server takes by itself (Protection, Cutting Words, Uncanny Dodge), which share one a round with Shield.
 
 Harm that lasts (drained life or Strength, stone, wounds, diseases, curses) is an affliction with its `harm` set, read by
 `riders.read_harm` and applied by `game/ailments.py`. The afflictions are the only record of what was taken: `weigh` adds
@@ -607,7 +615,7 @@ There are no optimistic updates: the screen shows only what the server has commi
 | One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
 | Trusted-network security model | Hashed bearer tokens, accounts, local-only game creation, input validation, optional HTTPS with a self-made certificate | A public certificate and a security review before any public exposure |
 | Snapshot size grows with party and history | Capped at 50 turns and 6 players: about 66 KB of turns (1.3 KB each, measured) plus the sheets | Not worth deltas on a home network; compress first if it ever matters |
-| Rules coverage | 12 classes, levels 1-5, simplified features, 47 lasting spells with concentration, the other utility spells narrated | Movement, other reactions, higher levels, fuller class features |
+| Rules coverage | 12 classes, levels 1-5, their features with choices, 47 lasting spells with concentration, the other utility spells narrated | Movement, opportunity attacks, higher levels |
 | Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
 
 ## Verification

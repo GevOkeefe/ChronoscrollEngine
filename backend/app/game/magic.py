@@ -173,6 +173,8 @@ class MagicMixin:
 
     def under(self, target_id: str, trait: str) -> bool:
         """Whether some spell gives this creature the trait, such as "exposed"."""
+        if trait in ("loses_turn", "exposed") and self.stunned(target_id):
+            return True
         return any(getattr(effect, trait) for _, effect in self.spells_on(target_id))
 
     def armor_class(self, character: Character, extra: int = 0) -> int:
@@ -231,6 +233,15 @@ class MagicMixin:
             a.hinders for a in self.suffering(character, "curse")
         ):
             advantage = _combine(advantage, "disadvantage")
+        if self.weary(character) != "none" or character.exhaustion and not save:
+            advantage = _combine(advantage, "disadvantage")
+        if "raging" in character.effects and SKILLS.get(name, name) == "str":
+            advantage = _combine(advantage, "advantage")
+        if (
+            save and name == "dex" and character.has("danger_sense")
+            and not {"blinded", *INCAPACITATING} & set(character.conditions)
+        ):
+            advantage = _combine(advantage, "advantage")
         if save and self._hates(character, foe):
             advantage = _combine(advantage, "disadvantage")
         if save and name in ("str", "dex") and (held := HELPLESS & set(character.conditions)):
@@ -253,8 +264,14 @@ class MagicMixin:
         magical: bool = True,
     ) -> tuple[bool, int, str]:
         """A creature's saving throw: whether it held, the total, and a note on spells."""
-        if ability in ("str", "dex") and self.under(enemy.id, "helpless"):
-            return False, 0, " (helpless)"
+        if ability in ("str", "dex"):
+            if self.under(enemy.id, "helpless"):
+                return False, 0, " (helpless)"
+            if enemy.stunned_by:
+                return False, 0, " (stunned)"
+        if enemy.id == self.heightened:
+            self.heightened = ""
+            advantage = _combine(advantage, "disadvantage")
         resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance
         weak = ability == "dex" and self.under(enemy.id, "snared") or any(
             e.weak_save == ability for _, e in self.spells_on(enemy.id)
@@ -274,7 +291,7 @@ class MagicMixin:
     def attack_mode(self, target_id: str, attacker: Character | None = None) -> Advantage:
         """How spells sway an attack by the party's side on a creature."""
         hidden = attacker is not None and (
-            self.under(attacker.id, "hidden") or self.under(attacker.id, "aims")
+            self.unseen(attacker) or self.under(attacker.id, "aims")
         )
         return _combine(
             "advantage" if hidden or self.under(target_id, "exposed") else "none",
@@ -292,7 +309,7 @@ class MagicMixin:
         )
         if target := self.state.characters.get(target_id):
             worn = target.worn
-            veiled = veiled or spell and worn.spell_ward or (
+            veiled = veiled or "hidden" in target.effects or spell and worn.spell_ward or (
                 worn.displaced and "located" not in target.effects
                 and not (INCAPACITATING | {"restrained"}) & set(target.conditions)
             )
@@ -355,10 +372,13 @@ class MagicMixin:
                 targets[0].cursed_by() or self.suffering(targets[0], "curse")
             ):
                 return None
+        if source.second:
+            targets = [*targets, self.enemy(source.second) if effect.aim == "enemy"
+                       else self.character(source.second)]
         power = self._power(effect, extra, source.modifier)
         if effect.thorns and actor.temp_hp >= power:
             raise RuleError(f"{actor.name} already has as many temporary hit points")
-        hidden = self.under(actor.id, "hidden")  # before the casting gives them away
+        hidden = self.unseen(actor)  # before the casting gives them away
         source.pay()
         messages = [self.record(f"{actor.name} casts {spell.name}{source.text}")]
         if effect.concentration and (old := concentration_of(self.state, actor.id)):
@@ -442,7 +462,7 @@ class MagicMixin:
         """A spell attack that decides whether a lasting spell takes hold."""
         mode = _combine(
             "advantage" if hidden or enemy.prone else "none", self.attack_mode(enemy.id),
-            self.cursed_aim(enemy),
+            self.cursed_aim(enemy), self.weary(self.actor),
         )
         hit, _, text = self.aim_at(enemy, to_hit, mode, roller=self.actor_id)
         self.record(
@@ -609,7 +629,9 @@ class MagicMixin:
         return (f". {enemy.name} comes to its senses" if roused else "") + shaken
 
     def reveal(self, character: Character) -> None:
-        """Attacking or casting a spell ends invisibility."""
+        """Attacking or casting a spell ends invisibility, and gives away who hides."""
+        if "hidden" in character.effects:
+            character.effects = {k: v for k, v in character.effects.items() if k != "hidden"}
         for active in list(self.state.spells):
             if effect_of(active).hidden and character.id in active.targets:
                 self._release(active, character.id)

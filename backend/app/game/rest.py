@@ -62,6 +62,11 @@ def _hit_dice(proposal: RestProposal, character: Character) -> int:
     return min(plan.hit_dice if plan else 0, character.hit_dice_remaining)
 
 
+def _song(turn: TurnContext, resting: list[Character]) -> bool:
+    """Whether a bard among them is awake enough to play a Song of Rest."""
+    return any(c.has("song_of_rest") and c.hp > 0 and not turn.is_stone(c) for c in resting)
+
+
 def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
     """Play the rest out on the scratch state. Returns False if it was interrupted."""
     check_can_rest(turn)
@@ -104,9 +109,12 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
             )
             turn.end_lasting("hour")
             turn.end_afflictions("hour")
+            song = _song(turn, resting)
             for character in resting:
                 if character.hp > 0:
-                    for line in character.short_rest(_hit_dice(proposal, character), turn.rng):
+                    for line in character.short_rest(
+                        _hit_dice(proposal, character), turn.rng, song
+                    ):
                         turn.record(line)
         else:
             turn.record(f"The {kind} rest is interrupted; no one gains its benefits")
@@ -126,7 +134,8 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
             lines = character.long_rest()
             turn.recharge(character)
         else:
-            lines = character.short_rest(_hit_dice(proposal, character), turn.rng)
+            lines = character.short_rest(
+                _hit_dice(proposal, character), turn.rng, _song(turn, resting))
         for line in lines:
             turn.record(line)
     companions.after_rest(turn, kind == "long")

@@ -18,20 +18,24 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     ActiveSpell, Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
+from app.game.strikes import StrikesMixin
+from app.game.talents import TalentsMixin, points_of
 from app.game.wards import WardsMixin
 from app.game.wearing import Source, WearingMixin
-from app.rules import items
-from app.rules.character import HARM, Character, RuleError
+from app.rules.character import LASTING, Character, RuleError
 from app.rules.data import MONSTERS
-from app.rules.dice import Advantage, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice
+from app.rules.dice import (
+    Advantage, Again, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice,
+)
 from app.rules.monsters import ALL_MONSTERS
+from app.rules.resources import spend
 from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
-    CursesMixin, AilmentsMixin,
+    CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -61,6 +65,7 @@ class TurnContext(
         self.shopping = False
         # A person is running the game: the limits that restrain the AI do not apply.
         self.human_dm = False
+        self.heightened = ""  # the enemy whose next save a Heightened Spell makes harder
         # Words for things only a player has claimed are there (singular, lower case).
         self.imagined: set[str] = set()
 
@@ -134,10 +139,11 @@ class TurnContext(
         self.loosen()
         self.turn_or_shake_off()
         self.end_afflictions("fight")
+        self.exhaust_frenzied()
         for character in self.state.characters.values():  # rage ends with the fight
             self.stand_up(character)
             character.effects = {
-                k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength", *HARM)
+                k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength", *LASTING)
             }
         self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
         for companion in self.state.companions:
@@ -191,6 +197,9 @@ class TurnContext(
         """A monster's turn: it gets to its feet and attacks."""
         enemy = self.enemy(enemy_id)
         self.loosen()
+        if enemy.stunned_by:
+            self.record(f"{enemy.name} is stunned and does nothing")
+            return
         if self.under(enemy.id, "loses_turn"):
             tags = [e.tag for _, e in self.spells_on(enemy.id) if e.loses_turn]
             self.record(f"{enemy.name} is {tags[0]} and does nothing")
@@ -279,12 +288,12 @@ class TurnContext(
         elif intent.type == "attack":
             self.attack(
                 _required(intent.target_id, "target"), intent.item, smite=intent.smite,
-                charges=intent.charges,
+                charges=intent.charges, reckless=intent.reckless, stunning=intent.stunning,
             )
         elif intent.type == "cast":
             self.cast(
                 _required(intent.spell, "spell"), intent.slot_level, intent.target_id,
-                intent.choice or "",
+                intent.choice or "", intent.metamagic or "", intent.second_target_id or "",
             )
         elif intent.type == "escape":
             self.break_free()
@@ -298,219 +307,26 @@ class TurnContext(
                 choice=intent.choice or "",
             )
 
-    def flurry(self, target_id: str) -> None:
-        """Two unarmed strikes made as a bonus action; the action is still to come."""
-        used = self.action_used
-        self.action_used = False
-        self.attack(target_id, UNARMED, strikes_only=2)
-        self.action_used = used
-
-    def attack(
-        self, target_id: str, item_ref: str | None, advantage: Advantage = "none",
-        smite: int = 0, strikes_only: int = 0, charges: int = 0,
-    ) -> str:
-        self._use_action()
-        self._require_initiative()
-        actor = self.actor
-        if smite and (actor.class_name != "paladin" or actor.level < 2):
-            raise RuleError(f"{actor.name} cannot smite")
-        if smite and not actor.spell_slots.get(str(smite), None):
-            raise RuleError(f"No level {smite} spell slot to smite with")
-        target = self.enemy(target_id)
-        weapon = None
-        if item_ref and item_ref.strip().lower() != UNARMED:
-            weapon = actor.find_item(item_ref)
-            if weapon.item_type != "weapon":
-                raise RuleError(f"{weapon.name} is not a weapon")
-        elif not item_ref:
-            weapon = self.berserk_with(actor) or next(
-                (i for i in actor.items if i.item_type == "weapon"), None)
-        self.act_freely(weapon)
-        self.check_strike(weapon, charges)
-        power = self.weapon_power(weapon)
-
-        props = weapon.properties if weapon else {}
-        # A weapon the data does not know deals untyped damage.
-        harm = power.blade or items.damage_type(
-            str(props.get("weapon", weapon.name)).replace("_", " ")
-        ) if weapon else "bludgeoning"
-        claws = weapon is None and actor.worn.claws  # of a Demon Armor
-        if claws:
-            harm = "slashing"
-        monk = actor.class_name == "monk"
-        name = weapon.name if weapon else "Unarmed strike"
-        ability = "finesse" if power.finesse else props.get("ability", "str")
-        agile = ability in ("finesse", "dex")
-        if ability == "finesse" or (monk and weapon is None):
-            ability = "dex" if actor.modifier("dex") >= actor.modifier("str") else "str"
-        dice = props.get("damage", "1d6") if weapon else (
-            "1d8" if claws else "1d6" if monk else "1")
-        modifier = actor.modifier(ability)
-        proficient = weapon is None or actor.is_proficient(weapon, power)
-        to_hit = modifier + power.bonus + claws + (actor.proficiency_bonus if proficient else 0)
-        mastery = props.get("mastery") if props.get("weapon") in actor.masteries else None
-        subclass = actor.subclass_rules
-        crit_range = subclass.crit_range if subclass else 20
-        bonus = (subclass.damage_bonus if subclass else 0) + power.bonus + 2 * power.archer + claws
-        # Finesse weapons and fists are melee whichever ability is used.
-        ranged = props.get("ability") == "dex"
-        if weapon:
-            bonus += self.weapon_bonus(actor)
-        magical = claws or bool(weapon and (weapon.gear.magic or self.weapon_bonus(actor)))
-        if "raging" in actor.effects and ability == "str" and not ranged:
-            bonus += 2
-
-        # Each entry says whether that strike adds the ability modifier.
-        strikes = [True]
-        if actor.rules.extra_attack and actor.level >= 5:
-            strikes.append(True)
-        if monk and weapon is None:
-            strikes.append(True)
-        if mastery == "nick":
-            strikes.append(False)
-        strikes += [True] * sum(e.extra_strikes for _, e in self.spells_on(actor.id))
-        if strikes_only:
-            strikes = [True] * strikes_only
-        else:
-            self.carry_marks(target)
-
-        messages = []
-        sneaked = cleaved = False
-        savage = actor.feat == "savage_attacker" and weapon is not None
-        for full in strikes:
-            if target.hp <= 0:
-                break
-            vexed = actor.id in target.vexed_by
-            mode = _combine(
-                advantage, "advantage" if vexed or target.prone else "none",
-                "disadvantage" if HINDERS_ATTACKS & set(actor.conditions) else "none",
-                self.attack_mode(target.id, actor), self.cursed_aim(target, weapon),
-            )
-            if vexed:
-                target.vexed_by = [i for i in target.vexed_by if i != actor.id]
-            inspired = actor.take_inspiration(self.rng)
-            hit, critical, roll_text = self.aim_at(
-                target, to_hit + inspired, mode, crit_range,
-                roller=actor.id, weapon=weapon is not None,
-            )
-            # Struck up close, a held or sleeping creature cannot turn the blow aside.
-            critical = critical or hit and not ranged and self.under(target.id, "helpless")
-            if inspired:
-                self.record(f"{actor.name}'s inspiration adds {inspired} to the attack")
-            prefix = f"{actor.name} attacks {target.name} with {name}: {roll_text}"
-            self.reveal(actor)
-            self.spend(actor, "aims", "turns_away")
-            if not hit:
-                if mastery == "graze" and modifier > 0:
-                    grazed = self._hurt_enemy(target, modifier, harm)
-                    messages.append(self.record(f"{prefix}, miss, but it grazes. {grazed}", FAILED))
-                else:
-                    messages.append(self.record(f"{prefix}, miss", FAILED))
-                continue
-            rolled = self._damage_roll([dice], critical)
-            if savage:  # once per turn, on the first hit
-                savage = False
-                again = self._damage_roll([dice], critical)
-                messages.append(self.record(
-                    f"Savage Attacker: weapon dice {rolled} and {again}, "
-                    f"keeping {max(rolled, again)}"
-                ))
-                rolled = max(rolled, again)
-            # Sneak Attack: advantage, or an ally in the fight to distract the target
-            # (positions are not modelled) and no disadvantage.
-            distracted = mode == "advantage" or (mode == "none" and any(
-                c.id != actor.id and c.hp > 0 and not INCAPACITATING & set(c.conditions)
-                for c in self.state.characters.values()
-            ))
-            if actor.class_name == "rogue" and agile and distracted and not sneaked:
-                rolled += self._damage_roll([f"{(actor.level + 1) // 2}d6"], critical)
-                sneaked = True
-            added = modifier if full else min(modifier, 0)
-            damage = max(0, added + bonus + rolled)
-            if ability == "str" and self.under(actor.id, "enfeebled"):
-                damage //= 2
-            messages.append(self.record(
-                f"{prefix}, {'critical hit' if critical else 'hit'}. "
-                f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
-            ))
-            if weapon:
-                messages += self.gear_damage(target, weapon, power, critical, harm)
-                if charges and target.hp > 0:
-                    messages += self.spend_on_hit(target, weapon, charges, critical)
-                    charges = 0
-            messages += self.extra_damage(target, critical, harm)
-            if smite and target.hp > 0:  # spent on the first hit that leaves a target
-                actor.spend_slot(smite)
-                holy = self._damage_roll([f"{1 + smite}d8"], critical)
-                messages.append(self.record(
-                    "Divine Smite flares: "
-                    f"{self._hurt_enemy(target, holy, 'radiant', magical=True, critical=critical)}"
-                ))
-                smite = 0
-            if mastery == "cleave" and not cleaved:
-                cleaved = True
-                other = next((e for e in self.living_enemies() if e.id != target.id), None)
-                if other:
-                    messages.append(
-                        self._cleave(other, to_hit, dice, bonus, crit_range, harm, magical)
-                    )
-            if target.hp > 0 and mastery:
-                effect = self._apply_mastery(mastery, target, modifier)
-                if effect:
-                    messages.append(self.record(effect))
-        self.action_used = True
-        return " ".join(messages)
-
-    def _cleave(
-        self, target: Enemy, to_hit: int, dice: str, bonus: int, crit_range: int,
-        harm: str | None, magical: bool,
-    ) -> str:
-        hit, critical, roll_text = self.aim_at(
-            target, to_hit, self.attack_mode(target.id), crit_range,
-            roller=self.actor_id, weapon=True,
-        )
-        critical = critical or hit and self.under(target.id, "helpless")
-        if not hit:
-            return self.record(
-                f"The swing cleaves toward {target.name}: {roll_text}, miss", FAILED
-            )
-        damage = max(0, bonus + self._damage_roll([dice], critical))
-        return self.record(
-            f"The swing cleaves into {target.name}: {roll_text}. "
-            f"{self._hurt_enemy(target, damage, harm, magical, critical)}", PASSED,
-        )
-
-    def _apply_mastery(self, mastery: str, target: Enemy, modifier: int) -> str:
-        actor = self.actor
-        if mastery == "vex":
-            target.vexed_by = [*target.vexed_by, actor.id]
-            return f"{target.name} is vexed"
-        if mastery == "sap":
-            target.sapped = True
-            return f"{target.name} is sapped"
-        immune = "prone" in MONSTERS[target.monster].condition_immunities
-        if mastery == "topple" and not target.prone and not immune:
-            dc = 8 + actor.proficiency_bonus + modifier
-            saved, total, note = self.enemy_save(target, "con", dc, magical=False)
-            if saved:
-                return f"{target.name} keeps its footing ({total} vs DC {dc}){note}"
-            target.prone = True
-            return f"{target.name} is toppled prone ({total} vs DC {dc}){note}"
-        if mastery == "push":
-            return f"{target.name} is pushed back"
-        if mastery == "slow":
-            return f"{target.name} is slowed"
-        return ""
-
     def cast(
-        self, spell_key: str, slot_level: int, target_id: str | None, choice: str = ""
+        self, spell_key: str, slot_level: int, target_id: str | None, choice: str = "",
+        metamagic: str = "", second_id: str = "",
     ) -> str:
+        """Cast a spell the character knows. `metamagic`: one way to bend it, perhaps toward
+        a second target."""
         self._use_action()
         self.act_freely()
+        self.calm()
         actor = self.actor
         spell = SPELLS.get(spell_key)
         from_feat = spell_key in actor.feat_spells
-        if spell is None or (spell_key not in actor.spells and not from_feat):
+        known = spell_key in actor.spells or from_feat
+        # An invocation works without a slot, but only on the warlock.
+        at_will = spell_key in actor.at_will and (not known or slot_level == 0) and (
+            not target_id or self.character(target_id) is actor
+        )
+        if spell is not None and spell_key in actor.at_will and not (known or at_will):
+            raise RuleError(f"{actor.name} can cast {spell.name} only on themselves")
+        if spell is None or not (known or at_will):
             raise RuleError(f"{actor.name} does not know the spell {spell_key!r}")
         if spell_key in SUMMONING_SPELLS:
             raise RuleError(f"Cast {spell.name} from the Companions panel")
@@ -521,16 +337,18 @@ class TurnContext(
             )
         # In a fight some spells take the bonus action, and then only a cantrip may follow.
         encounter, lasting = self.state.encounter, EFFECTS.get(spell_key)
-        quick = bool(lasting and lasting.bonus_action and self.living_enemies())
+        quick = metamagic == "quickened" or bool(
+            lasting and lasting.bonus_action and self.living_enemies())
         if quick and encounter.bonus_used:
             raise RuleError("You have already used your bonus action this turn")
         if encounter.bonus_spell and spell.level:
             raise RuleError("After a bonus-action spell only a cantrip can be cast this turn")
         # Asking for no particular slot uses the feat's free casting if it is left.
-        free = from_feat and spell.level > 0 and slot_level == 0 and not actor.feat_cast_used
+        free = from_feat and spell.level > 0 and slot_level == 0 and not (
+            actor.feat_cast_used or at_will)
         if spell.level == 0:
             slot_level = 0
-        elif free:
+        elif free or at_will:
             slot_level = spell.level
         elif slot_level < spell.level:
             # Use the lowest slot that can hold the spell (pact slots are higher).
@@ -538,12 +356,21 @@ class TurnContext(
         slot_text = f" (level {slot_level} slot)" if spell.level else ""
         if free:
             slot_text = " (Magic Initiate, no slot)"
+        elif at_will:
+            slot_text = " (at will)"
+        points, other = self.twist(
+            spell, metamagic, slot_level, target_id, second_id, choice
+        ) if metamagic else (0, "")
 
         def pay() -> None:
             if free:
                 actor.feat_cast_used = True
-            elif spell.level:
+            elif spell.level and not at_will:
                 actor.spend_slot(slot_level)
+            if metamagic:
+                spend(actor, "sorcery", points)
+                self.record(f"{metamagic.capitalize()} Spell ({points_of(points)})")
+                self.heightened = other if metamagic == "heightened" else ""
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
             self._show_hand(spell, choice)
@@ -552,7 +379,8 @@ class TurnContext(
         return self._work(spell, Source(
             level=slot_level, text=slot_text, modifier=actor.modifier(ability),
             dc=actor.spell_dc(ability), to_hit=actor.spell_attack(ability), pay=pay,
-            choice=choice,
+            choice=choice, second=other if metamagic == "twinned" else "",
+            again=Again(max(1, actor.modifier("cha"))) if metamagic == "empowered" else None,
         ), target_id)
 
     def _show_hand(self, spell: Spell, choice: str = "") -> None:
@@ -565,6 +393,12 @@ class TurnContext(
 
     def _work(self, spell: Spell, source: Source, target_id: str | None) -> str:
         """What a spell does once it is known where its power comes from."""
+        standing = [e.id for e in self.living_enemies()]
+        told = self._play_out(spell, source, target_id)
+        self.heightened = ""
+        return ". ".join([told, *self.reap(standing)])
+
+    def _play_out(self, spell: Spell, source: Source, target_id: str | None) -> str:
         actor, lasting = self.actor, EFFECTS.get(spell.key)
         pay, slot_text = source.pay, source.text
         if lasting:
@@ -610,12 +444,23 @@ class TurnContext(
                 raise RuleError("There are no enemies to target")
         else:
             targets = [self.enemy(_required(target_id, "target"))]
+        if source.second:
+            targets.append(
+                self.character(source.second) if spell.kind == "heal"
+                else self.enemy(source.second)
+            )
         hidden = self.attack_mode("", actor)  # before the casting gives them away
         pay()
 
-        subclass = actor.subclass_rules if source.own else None
-        healing_bonus = subclass.healing_bonus if subclass else 0
-        damage_bonus = subclass.spell_damage_bonus if subclass else 0
+        healing_bonus = damage_bonus = 0
+        if source.own:
+            healing_bonus = actor.subclass_bonus("healing_bonus")
+            damage_bonus = actor.subclass_bonus("spell_damage_bonus")
+            if actor.has("disciple") and spell.level:
+                healing_bonus += 2 + source.level
+            if spell.key == "eldritch_blast" and actor.chose("invocations", "agonizing_blast"):
+                beams = 2 if actor.level >= 5 else 1  # rolled as one attack
+                damage_bonus += beams * max(0, actor.modifier("cha"))
         notation = self._spell_dice(spell, source.level, actor.level)
         messages = [self.record(f"{actor.name} casts {spell.name}{slot_text}")]
         shared_damage = None
@@ -633,7 +478,7 @@ class TurnContext(
                     f"The shield stops every dart at {target.name}", FAILED
                 ))
             elif spell.kind == "auto":
-                total = self._roll(notation).total + damage_bonus
+                total = self._roll(notation, source.again).total + damage_bonus
                 messages.append(self.record(
                     self._hurt_enemy(target, total, spell.damage_type, magical=True)
                 ))
@@ -641,7 +486,7 @@ class TurnContext(
             elif spell.kind == "attack":
                 mode = _combine(
                     "advantage" if target.prone else "none", hidden, self.attack_mode(target.id),
-                    self.cursed_aim(target),
+                    self.cursed_aim(target), self.weary(actor),
                 )
                 hit, critical, roll_text = self.aim_at(
                     target, source.to_hit, mode, roller=actor.id
@@ -650,7 +495,7 @@ class TurnContext(
                 if not hit:
                     messages.append(self.record(f"{roll_text}, misses {target.name}", FAILED))
                     continue
-                damage = self._damage_roll([notation], critical) + damage_bonus
+                damage = self._damage_roll([notation], critical, source.again) + damage_bonus
                 harmed = self._hurt_enemy(
                     target, damage, spell.damage_type, magical=True, critical=critical
                 )
@@ -660,7 +505,7 @@ class TurnContext(
                 dc = source.dc
                 saved, total, note = self.enemy_save(target, spell.save_ability, dc)
                 if shared_damage is None:
-                    shared_damage = self._roll(notation).total + damage_bonus
+                    shared_damage = self._roll(notation, source.again).total + damage_bonus
                 damage = shared_damage
                 if saved:
                     damage = shared_damage // 2 if spell.half_on_save else 0
@@ -677,15 +522,15 @@ class TurnContext(
 
     # --- dice helpers -----------------------------------------------------
 
-    def _roll(self, notation: str) -> RollResult:
-        return roll_dice(notation, self.rng)
+    def _roll(self, notation: str, again: Again | None = None) -> RollResult:
+        return roll_dice(notation, self.rng, again)
 
     roll = _roll  # for the modules around the engine
 
-    def _bounded_roll(self, notation: str) -> RollResult:
+    def _bounded_roll(self, notation: str, again: Again | None = None) -> RollResult:
         """Roll notation that came from a model or a player-edited item."""
         try:
-            result = self._roll(notation)
+            result = self._roll(notation, again)
         except DiceError as exc:
             raise RuleError(str(exc)) from exc
         ceiling = abs(result.modifier) + sum(
@@ -711,13 +556,15 @@ class TurnContext(
         hit = critical or (roll.natural != 1 and roll.total >= armor_class)
         return hit, critical, f"{roll.breakdown} vs AC {armor_class}"
 
-    def _damage_roll(self, notations: list[str], critical: bool) -> int:
+    def _damage_roll(
+        self, notations: list[str], critical: bool, again: Again | None = None
+    ) -> int:
         total = 0
         for notation in notations:
-            result = self._bounded_roll(notation)
+            result = self._bounded_roll(notation, again)
             total += result.total
             if critical:  # roll the dice, not the flat modifier, a second time
-                total += sum(self._roll(t.term).total for t in result.terms)
+                total += sum(self._roll(t.term, again).total for t in result.terms)
         return total
 
     @staticmethod

@@ -14,11 +14,13 @@ from app.game.engine import (
 from app.game.journal import Journal
 from app.game.ailments import weigh
 from app.game.loot import search_blocker
-from app.game.wearing import COPY_GP
+from app.game.wearing import copy_price
 from app.models import (
     CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
 )
+from app.rules import features
 from app.rules.character import Character, Item
+from app.rules.choosing import pending, settle
 from app.rules import gear
 from app.rules.data import ABILITIES, SKILLS
 from app.rules.items import description
@@ -34,11 +36,11 @@ SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "temp_from",
-    "armor_class", "auto_shield", "auto_counterspell",
+    "armor_class", "auto_shield", "auto_counterspell", "auto_cutting_words",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
-    "resources_used", "effects",
+    "resources_used", "effects", "features",
 )
 
 
@@ -109,6 +111,11 @@ def tidy(state: GameState) -> None:
     state.encounter.afflictions = [
         a for a in state.encounter.afflictions if a.target_id in state.characters
     ]
+    for enemy in state.encounter.enemies:  # nobody is left to end it
+        if enemy.stunned_by and enemy.stunned_by not in state.characters:
+            enemy.stunned_by, enemy.stunned_turns = "", 0
+    for character in state.characters.values():  # one from before a feature existed
+        settle(character)
     weigh(state)  # someone from another game leaves its harm behind
     state.companions = [c for c in state.companions if c.owner_id in state.characters]
     if state.rest:
@@ -193,7 +200,7 @@ def _carried(character: Character, item: Item) -> dict:
         "scroll": known.scroll,
         "cannot_read": character.scroll_blocker(item) if known.scroll else "",
         "copy": {
-            "price_gp": COPY_GP * SPELLS[known.scroll].level,
+            "price_gp": copy_price(character, SPELLS[known.scroll]),
             "dc": 10 + SPELLS[known.scroll].level,
         } if known.scroll and not character.copy_blocker(item) else None,
         "charges": {
@@ -242,7 +249,13 @@ def character_view(character: Character) -> dict:
         "alignment_label": ALIGNMENTS[character.alignment],
         "language_labels": [LANGUAGES[key] for key in character.languages],
         "spell_names": [SPELLS[key].name for key in character.spells],
-        "traits": traits,
+        "traits": [*traits, *features.described(character)],
+        "choices": pending(character) if character.status != "dead" else [],
+        "at_will": character.at_will,
+        # What the player adds to an action by ticking a box.
+        "talents": [
+            f for f in ("reckless", "stunning_strike", "fast_hands") if character.has(f)
+        ],
         "caster": rules.caster,
         "resources": resource_view(character),
         "abilities_available": ability_view(character),

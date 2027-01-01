@@ -292,6 +292,9 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 
 /* --- banners ----------------------------------------------------------- */
 .level-up-area { padding: 0.4rem 1rem; max-height: 45vh; overflow-y: auto; flex-shrink: 0; }
+.feature-choices .picker label { align-content: start; }
+.feature-choices .picker small { flex-basis: 100%; }
+.feature-choices button { margin-top: 0.6rem; }
 .notices:empty { display: none; }
 .notices { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.45rem 1rem 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; border: 1px solid var(--accent); border-radius: 9px; padding: 0.4rem 0.9rem; font-weight: 600; background: linear-gradient(90deg, var(--notice-from), var(--notice-to)); box-shadow: 0 0 14px #e0ac4a33; }

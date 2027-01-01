@@ -6,7 +6,7 @@ import pytest
 
 from app.game import abilities, combat, prose
 from app.game.ailments import told, weigh
-from app.game.dm import _state_json
+from app.game.prompt_state import state_json
 from app.game.engine import GameState, Intent, RestProposal, TurnContext
 from app.game.repository import tidy
 from app.game.rest import resolve_night
@@ -373,7 +373,7 @@ def test_a_lamia_touches_whoever_is_not_cursed_yet():
 def test_lycanthropy_shows_and_changes_no_dice():
     turn = acts(fight("werewolf-wolf"), HIT, 1, 1)
     assert told(turn.state, "c1") == ["werewolf lycanthropy"]
-    assert turn.actor.effects == {} and '"suffers":["werewolf lycanthropy"]' in _state_json(turn)
+    assert turn.actor.effects == {} and '"suffers":["werewolf lycanthropy"]' in state_json(turn)
 
 
 # --- cures ---------------------------------------------------------------------------------

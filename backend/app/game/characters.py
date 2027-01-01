@@ -8,6 +8,7 @@ from app.game.common import AuthPlayer, GameError
 from app.game.engine import GameState, TurnContext
 from app.models import CharacterRow, PlayerRow, SessionRow, new_id
 from app.rules.character import Character, RuleError
+from app.rules.choosing import choose
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
 from app.rules.progression import level_up
 
@@ -103,10 +104,23 @@ class CharactersMixin:
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
+    async def choose_features(self, player: AuthPlayer, feature: str, picks: list[str]) -> dict:
+        """Make one of the choices a class offers. It is made once and never changed."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if any(e.hp > 0 for e in state.encounter.enemies):
+                raise GameError("Finish the fight before choosing", 409)
+            choose(character, feature, picks)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
     async def set_reactions(
-        self, player: AuthPlayer, shield: bool | None, counterspell: bool | None
+        self, player: AuthPlayer, shield: bool | None, counterspell: bool | None,
+        cutting_words: bool | None = None,
     ) -> dict:
-        """Whether the server may cast Shield or Counterspell for the player's character."""
+        """Whether the server may spend Shield, Counterspell or Cutting Words for the
+        player's character."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
@@ -114,6 +128,10 @@ class CharactersMixin:
                 raise GameError(f"{character.name} does not know Shield")
             if counterspell and "counterspell" not in character.spells:
                 raise GameError(f"{character.name} does not know Counterspell")
+            if cutting_words and not character.has("cutting_words"):
+                raise GameError(f"{character.name} does not know Cutting Words")
+            if cutting_words is not None:
+                character.auto_cutting_words = cutting_words
             if shield is not None:
                 character.auto_shield = shield
             if counterspell is not None:

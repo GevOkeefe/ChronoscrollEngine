@@ -65,6 +65,7 @@ class Monster:
     attacks: tuple[Attack, ...]  # everything it does with one turn
     save_modifiers: dict[str, int]
     initiative: int
+    perception: int  # passive
     intelligence: int
     temperament: str  # talks | beast | mindless
     xp: int
@@ -235,6 +236,7 @@ def _monster(record: dict) -> Monster:
         attacks=_turn_attacks(record),
         save_modifiers=saves,
         initiative=modifiers["dex"],
+        perception=record["senses"]["passive_perception"],
         intelligence=record["intelligence"],
         temperament=_temperament(record),
         xp=record["xp"],

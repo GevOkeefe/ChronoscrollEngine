@@ -41,6 +41,13 @@ export function noticesFor(snapshot: Snapshot, characterId: string): Notice[] {
       panel: "Level up",
     });
   }
+  if (me.choices?.length && !snapshot.encounter.enemies.some((e) => e.hp > 0)) {
+    notices.push({
+      id: "features",
+      text: "You have class features to choose.",
+      panel: "Choose your features",
+    });
+  }
   if (activeTurnId(snapshot) === me.id) {
     notices.push({
       id: "turn",

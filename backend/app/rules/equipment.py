@@ -1,6 +1,8 @@
 """The starting shop. Prices are in copper pieces (100 cp = 1 gp)."""
 
+import re
 from dataclasses import dataclass, field
+from functools import cache
 
 from app.rules import srd
 
@@ -36,6 +38,21 @@ def _armor(name: str, cost: int, kind: str, base: int, dex_cap: int | None) -> S
 
 def _gear(name: str, cost: int) -> ShopItem:
     return ShopItem(_key(name), name, "gear", cost)
+
+
+@cache
+def _traits() -> dict[frozenset[str], frozenset[str]]:
+    """By the words of a weapon's name: the rulebook writes "Crossbow, light"."""
+    return {
+        frozenset(re.findall(r"[a-z]+", record["name"].lower())):
+            frozenset(p["index"] for p in record["properties"])
+        for record in srd.load("Equipment") if "weapon_category" in record
+    }
+
+
+def weapon_traits(key: str) -> frozenset[str]:
+    """The rulebook's properties of a weapon, such as "two-handed" or "monk"."""
+    return _traits().get(frozenset(key.split("_")), frozenset())
 
 
 _WEAPONS = (

@@ -18,19 +18,21 @@ class Resource:
     level: int  # the level it is gained at
     recharge: str  # short | long
     points: bool = False  # shown as a number rather than single uses
+    subclass: str = ""
 
 
 @dataclass(frozen=True)
 class Ability:
     key: str
     name: str
-    resource: str
+    resource: str  # "": nothing is used up
     action: str  # action | bonus | free
     description: str
     target: str = ""  # "" | ally | enemy
     needs_slot: bool = False
     needs_amount: bool = False
     fight_only: bool = False
+    feature: str = ""  # the class feature it needs, see `features.py`
 
 
 RESOURCES = {r.key: r for r in (
@@ -42,18 +44,39 @@ RESOURCES = {r.key: r for r in (
     Resource("action_surge", "Action Surge", "fighter", 2, "short"),
     Resource("ki", "Ki points", "monk", 2, "short", points=True),
     Resource("lay_on_hands", "Lay on Hands", "paladin", 1, "long", points=True),
+    Resource("oath", "Channel Divinity", "paladin", 3, "short", subclass="devotion"),
+    Resource("natural_recovery", "Natural Recovery", "druid", 2, "long", subclass="land"),
     Resource("sorcery", "Sorcery points", "sorcerer", 2, "long", points=True),
     Resource("arcane_recovery", "Arcane Recovery", "wizard", 1, "long"),
 )}
 
 ABILITIES = {a.key: a for a in (
     Ability("rage", "Rage", "rage", "bonus",
-            "Until the fight ends: +2 damage with Strength melee attacks, and half "
-            "damage from bludgeoning, piercing and slashing.", fight_only=True),
+            "Until the fight ends: +2 damage with Strength melee attacks, advantage on "
+            "Strength checks and saves, and half damage from bludgeoning, piercing and "
+            "slashing. No spells while it lasts.", fight_only=True),
+    # For others it is a part of the attack; before a frenzy it must be said first.
+    Ability("reckless", "Reckless Attack", "", "free",
+            "Before a Frenzy strike: advantage on your Strength attacks this turn, and on "
+            "attacks against you until your next.", fight_only=True, feature="frenzy"),
+    Ability("frenzy", "Frenzy", "", "bonus",
+            "In a rage, from the turn after it began: one more melee attack. You are "
+            "exhausted when the fight is over.", target="enemy", fight_only=True,
+            feature="frenzy"),
     Ability("inspire", "Bardic Inspiration", "inspiration", "bonus",
             "An ally adds a die to their next check, save or attack roll.", target="ally"),
     Ability("turn_undead", "Turn Undead", "channel", "action",
-            "Undead that fail a Wisdom save lose their next turn.", fight_only=True),
+            "Undead that fail a Wisdom save lose their next turn. From level 5 weak ones are "
+            "destroyed.", fight_only=True),
+    Ability("preserve_life", "Preserve Life", "channel", "action",
+            "Share out five times your level in hit points among the badly hurt, up to half "
+            "of each one's maximum.", feature="preserve_life"),
+    Ability("sacred_weapon", "Sacred Weapon", "oath", "action",
+            "Until the fight ends, your weapon attacks add your Charisma modifier to hit and "
+            "are magical.", fight_only=True, feature="sacred_weapon"),
+    Ability("turn_unholy", "Turn the Unholy", "oath", "action",
+            "Fiends and undead that fail a Wisdom save lose their next turn.", fight_only=True,
+            feature="turn_unholy"),
     Ability("wild_shape", "Wild Shape", "wild_shape", "action",
             "Take a beast's resilience: temporary HP equal to four times your level."),
     Ability("second_wind", "Second Wind", "second_wind", "bonus",
@@ -65,6 +88,10 @@ ABILITIES = {a.key: a for a in (
     Ability("patient_defense", "Patient Defense", "ki", "bonus",
             "Spend 1 ki: attacks against you have disadvantage until your next turn.",
             fight_only=True),
+    Ability("hide", "Hide", "", "bonus",
+            "Stealth against the enemies' passive Perception: your next attack before your "
+            "next turn has advantage, and attacks against you disadvantage.",
+            fight_only=True, feature="hide"),
     Ability("lay_on_hands", "Lay on Hands", "lay_on_hands", "action",
             "Heal someone by any amount left in your pool, or spend 5 to end a "
             "disease or poison.", target="ally",
@@ -78,12 +105,18 @@ ABILITIES = {a.key: a for a in (
     Ability("arcane_recovery", "Arcane Recovery", "arcane_recovery", "free",
             "Outside a fight, recover used slots adding up to half your level "
             "(rounded up)."),
+    Ability("natural_recovery", "Natural Recovery", "natural_recovery", "free",
+            "Outside a fight, recover used slots adding up to half your level "
+            "(rounded up)."),
 )}
 
 
 def maximum(character: Character, key: str) -> int:
     resource, level = RESOURCES[key], character.level
-    if character.class_name != resource.class_name or level < resource.level:
+    if (
+        character.class_name != resource.class_name or level < resource.level
+        or resource.subclass not in ("", character.subclass)
+    ):
         return 0
     if key == "rage":
         return 2 if level < 3 else 3
@@ -120,5 +153,18 @@ def resource_view(character: Character) -> list[dict]:
     ]
 
 
+def can_use(character: Character, ability: Ability) -> bool:
+    """Whether the character has this ability at all, spent or not."""
+    return (
+        (not ability.feature or character.has(ability.feature))
+        and (not ability.resource or maximum(character, ability.resource) > 0)
+    )
+
+
+def spend(character: Character, key: str, amount: int = 1) -> None:
+    used = character.resources_used.get(key, 0) + amount
+    character.resources_used = {**character.resources_used, key: max(0, used)}
+
+
 def ability_view(character: Character) -> list[dict]:
-    return [asdict(a) for a in ABILITIES.values() if maximum(character, a.resource)]
+    return [asdict(a) for a in ABILITIES.values() if can_use(character, a)]

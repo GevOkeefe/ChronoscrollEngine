@@ -3,7 +3,7 @@
 import pytest
 
 from app.game import combat, magic, prose, rest
-from app.game.dm import _state_json
+from app.game.prompt_state import state_json
 from app.game.engine import Intent, RestProposal
 from app.game.repository import tidy
 from app.llm.base import LLMError
@@ -560,9 +560,9 @@ def test_spells_end_when_their_caster_leaves():
 
 def test_the_dungeon_master_is_told_and_the_story_has_no_rules_in_it():
     turn = caster("cleric", enemies=("bandit",), rolls=(1,))
-    assert "active_spells" not in _state_json(turn)
+    assert "active_spells" not in state_json(turn)
     turn.cast("hold_person", 2, "bandit-1")
-    assert "Hold Person by Ada on Bandit 1: a humanoid loses its turns" in _state_json(turn)
+    assert "Hold Person by Ada on Bandit 1: a humanoid loses its turns" in state_json(turn)
     story = prose.tell(turn.log)
     assert "is held." in story and "critical" not in story and not any(
         c.isdigit() for c in story.replace("Bandit 1", "").replace("level 2", "")), story

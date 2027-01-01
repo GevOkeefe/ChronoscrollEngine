@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from app.rules.monsters import MONSTERS as MONSTERS
 from app.rules.monsters import Monster as Monster
+from app.rules.spells import SPELLS
 
 ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
 
@@ -194,49 +195,82 @@ class Subclass:
     healing_bonus: int = 0  # added to healing spells
     spell_damage_bonus: int = 0
     skills: tuple[str, ...] = ()
-    spells: tuple[str, ...] = ()
+    spells: tuple[str, ...] = ()  # as soon as the character can cast them
+    # Domain, circle and oath spells: each level of the class that brings some.
+    spells_at: tuple[tuple[int, tuple[str, ...]], ...] = ()
+    armor: tuple[str, ...] = ()  # training besides what the class gives
+    # The level whose real features (`features.py`) take the place of the bonuses to damage
+    # and healing, and of `spells`.
+    until: int = 99
+
+    def known_spells(self, level: int, highest: int) -> list[str]:
+        """What the subclass teaches by this level, if the best slot is `highest`."""
+        early = self.spells if level < self.until else ()
+        return [
+            *(s for s in early if SPELLS[s].level <= highest),
+            *(s for gained, spells in self.spells_at if level >= gained for s in spells),
+        ]
 
 
 SUBCLASSES: dict[str, Subclass] = {s.key: s for s in (
-    Subclass("berserker", "Path of the Berserker", "barbarian", "+2 weapon damage.",
-             damage_bonus=2),
+    Subclass("berserker", "Path of the Berserker", "barbarian",
+             "+2 weapon damage; from level 3 Frenzy, an extra attack each turn of a rage.",
+             damage_bonus=2, until=3),
     Subclass("stoneblood", "Path of the Stoneblood", "barbarian", "+1 HP per level.",
              hp_per_level=1),
-    Subclass("lore", "College of Lore", "bard", "Extra knowledge skills.",
+    Subclass("lore", "College of Lore", "bard",
+             "Extra knowledge skills; from level 3 Cutting Words spoil a creature's attack.",
              skills=("arcana", "history", "investigation")),
     Subclass("emberchord", "College of Emberchord", "bard", "+2 spell damage.",
              spell_damage_bonus=2),
-    Subclass("life", "Life Domain", "cleric", "+3 to healing spells.", healing_bonus=3),
+    Subclass("life", "Life Domain", "cleric",
+             "Stronger healing spells, heavy armor and domain spells; from level 2 Preserve "
+             "Life heals the whole party.", armor=("heavy",),
+             spells_at=((1, ("bless", "cure_wounds")),
+                        (3, ("lesser_restoration", "spiritual_weapon")),
+                        (5, ("beacon_of_hope", "revivify")))),
     Subclass("tides", "Tide Domain", "cleric", "Storm spells: Thunderwave, Shatter.",
              spells=("thunderwave", "shatter")),
-    Subclass("land", "Circle of the Land", "druid", "Extra spells: Misty Step, Sleep.",
-             spells=("misty_step", "sleep")),
+    Subclass("land", "Circle of the Land", "druid",
+             "The Sleep spell; from level 2 a cantrip and Natural Recovery, from level 3 the "
+             "spells of a land you choose.", spells=("sleep",), until=2),
     Subclass("thornwarden", "Circle of Thorns", "druid", "+1 Armor Class.", ac_bonus=1),
     Subclass("champion", "Champion", "fighter", "Critical hits on 19-20.", crit_range=19),
     Subclass("bulwark", "Bulwark", "fighter", "+1 Armor Class.", ac_bonus=1),
-    Subclass("open_hand", "Warrior of the Open Hand", "monk", "+2 strike damage.",
-             damage_bonus=2),
+    Subclass("open_hand", "Warrior of the Open Hand", "monk",
+             "+2 damage; from level 3 a Flurry of Blows knocks enemies down.",
+             damage_bonus=2, until=3),
     Subclass("still_water", "Warrior of Still Water", "monk", "+1 Armor Class.",
              ac_bonus=1),
-    Subclass("devotion", "Oath of Devotion", "paladin", "+2 to healing spells.",
-             healing_bonus=2),
+    Subclass("devotion", "Oath of Devotion", "paladin",
+             "+2 to healing spells; from level 3 Sacred Weapon, Turn the Unholy and oath spells.",
+             healing_bonus=2, until=3,
+             spells_at=((3, ("protection_from_evil", "sanctuary")),
+                        (5, ("lesser_restoration", "zone_of_truth")))),
     Subclass("ashen_vow", "Oath of the Ashen Vow", "paladin", "+2 weapon damage.",
              damage_bonus=2),
-    Subclass("hunter", "Hunter", "ranger", "+2 weapon damage.", damage_bonus=2),
+    Subclass("hunter", "Hunter", "ranger",
+             "+2 weapon damage; from level 3 Colossus Slayer or Horde Breaker.",
+             damage_bonus=2, until=3),
     Subclass("pathfinder", "Pathfinder", "ranger", "Extra wilderness skills.",
              skills=("perception", "stealth", "survival")),
-    Subclass("thief", "Thief", "rogue", "Extra larceny skills.",
+    Subclass("thief", "Thief", "rogue",
+             "Extra larceny skills; from level 3 Fast Hands give potions as a bonus action.",
              skills=("investigation", "sleight_of_hand")),
     Subclass("duskblade", "Duskblade", "rogue", "Critical hits on 19-20.", crit_range=19),
-    Subclass("draconic", "Draconic Sorcery", "sorcerer", "+1 HP per level.",
+    Subclass("draconic", "Draconic Sorcery", "sorcerer",
+             "+1 HP per level, Armor Class 13 + Dexterity without armor, a dragon ancestor.",
              hp_per_level=1),
     Subclass("stormborn", "Stormborn Sorcery", "sorcerer", "+2 spell damage.",
              spell_damage_bonus=2),
-    Subclass("fiend", "Fiend Patron", "warlock", "Fire spells: Burning Hands, Scorching Ray.",
+    Subclass("fiend", "Fiend Patron", "warlock",
+             "Fire spells: Burning Hands, Scorching Ray. Temporary HP for each enemy you fell.",
              spells=("burning_hands", "scorching_ray")),
     Subclass("veiled_moon", "Patron of the Veiled Moon", "warlock",
              "Moon spells: Faerie Fire, Moonbeam.", spells=("faerie_fire", "moonbeam")),
-    Subclass("evoker", "Evoker", "wizard", "+2 spell damage.", spell_damage_bonus=2),
+    Subclass("evoker", "Evoker", "wizard",
+             "+2 spell damage; from level 2 evocation spells are copied at half the cost.",
+             spell_damage_bonus=2),
     Subclass("warding", "School of Warding", "wizard", "+1 Armor Class.", ac_bonus=1),
 )}
 
