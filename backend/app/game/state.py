@@ -128,6 +128,11 @@ class Encounter(BaseModel):
     extra_actions: int = 0  # from Action Surge
     reacted: list[str] = Field(default_factory=list)  # characters, until their next turn
     braved: list[str] = Field(default_factory=list)  # "character:power" that no longer works
+    # Before a fight, see `game/ambush.py`: who is sneaking, with the roll, and for how many
+    # more story actions. Then the characters and creatures it took by surprise.
+    stealth: dict[str, int] = Field(default_factory=dict)
+    stealth_left: int = 0
+    surprised: list[str] = Field(default_factory=list)
 
     @property
     def active_id(self) -> str | None:

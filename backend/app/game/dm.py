@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.game import companions, magic, prose, referee
 from app.game.ailments import told
+from app.game.ambush import named
 from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
@@ -62,6 +63,7 @@ SPAWN_PROMPT = (
     "Add nothing the narration does not mention. Write no story."
 )
 _SPAWN_CALLS = 3
+KNOWN_FOR = 3  # turns of the story in which a creature counts as seen, so it cannot ambush
 _NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
@@ -291,7 +293,7 @@ _TOOLS = {t.name: t for t in (
     _Tool("spawn_enemy", "Add monsters to the encounter. monster is a creature such as "
           "goblin or brown bear; count is how many of that kind; name may be empty.",
           SpawnEnemyArgs,
-          lambda c, a: c.spawn_group(a.monster, a.name or None, a.count)),
+          lambda c, a: c.bring_in(a.monster, a.name or None, a.count)),
     _Tool("damage_character", "Damage from a trap, fall or other hazard, as dice such as 2d6.",
           DamageCharacterArgs,
           lambda c, a: c.damage_character(a.character_id, a.dice, a.reason)),
@@ -594,14 +596,6 @@ async def _converse(
     return without_leaks("\n\n".join(texts))
 
 
-def _named(kind: str) -> str:
-    """A pattern for one or many of a kind: wolf, wolves."""
-    kind = kind.lower()
-    if kind.endswith("f"):
-        return re.escape(kind[:-1]) + "(?:f|ves)"
-    return re.escape(kind) + "(?:e?s)?"
-
-
 def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
     """SRD creatures the narration brought in although the engine knows of none.
 
@@ -623,7 +617,7 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
         kind = monster.name.lower()
         if key in known or kind.split()[-1] in turn.imagined or key in turn.imagined:
             continue
-        pattern = _named(kind)
+        pattern = named(kind)
         if re.search(_TOLD_BEFORE + pattern + r"\b", narrative, re.IGNORECASE):
             found.append(monster.name)
         if re.search(rf"\b{pattern}\b", action, re.IGNORECASE) and any(
@@ -638,7 +632,7 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
 
 def _stands_there(narrative: str, kind: str) -> bool:
     """Whether some sentence speaks of the creature, and none says that it is not there."""
-    about = re.compile(rf"\b(?:{_named(kind.split()[-1])}|(?:{_NAMELESS})s?)\b", re.IGNORECASE)
+    about = re.compile(rf"\b(?:{named(kind.split()[-1])}|(?:{_NAMELESS})s?)\b", re.IGNORECASE)
     sentences = [s for s in re.split(r"[.!?\n]+", narrative) if about.search(s)]
     return bool(sentences) and not any(_ABSENT.search(s) for s in sentences)
 
@@ -665,11 +659,11 @@ async def _spawn_told(
         calls = []
     joined = [c for c in calls if not execute_tool(context.turn, c).is_error]
     for kind in () if joined else kinds:
-        named = re.search(rf"\b{_named(kind)}\b", action, re.IGNORECASE)
-        if not named or not _stands_there(narrative, kind):
+        meant = re.search(rf"\b{named(kind)}\b", action, re.IGNORECASE)
+        if not meant or not _stands_there(narrative, kind):
             continue
         several = re.search(
-            rf"\b({'|'.join(_NUMBERS)})\s+(?:[a-z-]+\s+){{0,2}}?{_named(kind.split()[-1])}\b",
+            rf"\b({'|'.join(_NUMBERS)})\s+(?:[a-z-]+\s+){{0,2}}?{named(kind.split()[-1])}\b",
             narrative, re.IGNORECASE)
         call = ToolCall("server", "spawn_enemy", {
             "monster": kind, "count": _NUMBERS[several[1].lower()] if several else 1})
@@ -707,6 +701,9 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         ])
         context.unestablished = ruling.unknown
         context.turn.imagined = {word.rstrip("s") for word in ruling.unknown}
+        context.turn.looks_for_trouble = bool(_FIGHTING.search(action))
+        context.turn.lately = " ".join([action, *(
+            f"{entry.action} {entry.narrative}" for entry in context.history[-KNOWN_FOR:])])
         # Whatever the model says, nothing the player made up can be picked up.
         if ruling.unknown and ruling.taking:
             context.turn.loot_only = True

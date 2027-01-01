@@ -130,12 +130,15 @@ class HumanDmMixin:
                 raise GameError("Nobody has made a character yet", 409)
             scratch = TurnContext(state, next(iter(state.characters)), self._rng)
             scratch.human_dm = True
+            told = dict(args)
+            if tool == "spawn_enemy":  # a person decides who lies in wait
+                scratch.lying_in_wait = told.pop("ambush", False) is True
             if tool == "heal_enemy":  # a person's tool only: the AI is never offered it
                 _heal_enemy(scratch, args)
             elif tool == "cure":  # a temple or a healer in the story
                 _cure(scratch, args)
             else:
-                result = execute_tool(scratch, ToolCall("dm", tool, args))
+                result = execute_tool(scratch, ToolCall("dm", tool, told))
                 if result.is_error:
                     raise GameError(result.content)
             combat.sync(scratch)  # a fight may have begun, grown or finished

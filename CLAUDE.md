@@ -40,7 +40,7 @@ backend/app/
                         mixes in dm_actions and magic, the spells that last, and wards, which
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
-                        archery: who shoots and webs, powers: what frightens or disables,
+                        archery: who shoots and webs, ambush: who is surprised, powers: what frightens or disables,
                         ferocity: charges, rampages, burning bodies and bursts,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's

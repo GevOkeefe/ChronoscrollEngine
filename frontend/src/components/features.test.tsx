@@ -226,3 +226,20 @@ test("a spell of an invocation is offered while it can be cast, and takes a slot
     rules={rules} />);
   expect(screen.getByText("once a day")).toBeTruthy();
 });
+
+test("the sheet and the check form speak of sneaking", async () => {
+  const { rerender } = render(<CharacterSheet character={ora} rules={rules} sneaking />);
+  expect(screen.getByText("Sneaking")).toBeTruthy();
+  rerender(<CharacterSheet character={ora} rules={rules} />);
+  expect(screen.queryByText("Sneaking")).toBeNull();
+  cleanup();
+  const skilled = { ...rules, skills: { stealth: "dex", athletics: "str" } } as Rules;
+  for (const fight of [false, true]) {
+    render(<ActionBar seat={{ token: "t", playerId: "p1", sessionId: "s1", title: "x" } as Seat}
+      rules={skilled} snapshot={snapshot(ora, fight)} character={ora} dmBusy={false} offline={false} />);
+    await userEvent.selectOptions(screen.getByLabelText("Action type"), "check");
+    await userEvent.selectOptions(screen.getByLabelText("Skill"), "stealth");
+    expect(Boolean(screen.queryByText(/Creatures you meet next/))).toBe(!fight);
+    cleanup();
+  }
+});

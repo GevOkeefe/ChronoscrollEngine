@@ -67,6 +67,7 @@ class WardsMixin:
         backed = (traits.pack_tactics or traits.martial_advantage) and self.has_backing(enemy)
         mode = _combine(
             advantage, self.enemy_attack_mode(enemy, target.id, spell=spell),
+            "none" if spell else self.opening(enemy, target),
             # Of the attacks of a sapped creature only the next roll suffers.
             "disadvantage" if "guarded" in effects or enemy.sapped else "none",
             "advantage" if "reckless" in effects else "none",
@@ -91,6 +92,8 @@ class WardsMixin:
         # Struck up close, the paralyzed and the sleeping cannot turn the blow aside.
         if hit and attack.melee and not companion and NUMB & set(target.conditions):
             critical = True
+        if hit and traits.assassinate and not spell and self.caught_out(target):
+            critical = True
         if critical and not companion and target.worn.no_crits:
             critical = False
         prefix = f"{enemy.name} attacks {target.name}{using}: {roll.breakdown} vs AC {armor}"
@@ -108,6 +111,8 @@ class WardsMixin:
             extra = self._damage_roll([traits.martial_advantage], critical)
             self.record(f"{enemy.name} presses the advantage of numbers: {extra} more damage")
             parts.append((extra, attack.damage[0][1]))
+        if not spell:
+            parts += self.cheap_shot(enemy, attack, target, mode, critical)
         if not spell and self.under(enemy.id, "shrunk"):
             less, (amount, kind) = self._roll("1d4").total, parts[0]
             parts[0] = max(1, amount - less), kind

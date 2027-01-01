@@ -4,6 +4,7 @@ import json
 
 from app.game import magic
 from app.game.ailments import told
+from app.game.ambush import sneaking
 from app.game.archery import stays_back
 from app.game.engine import TurnContext
 from app.rules import features
@@ -64,6 +65,9 @@ def state_json(turn: TurnContext) -> str:
             for e in turn.living_enemies()
         ],
     }
+    if quiet := sneaking(turn.state):
+        # Who notices them is not for the model to say.
+        state["sneaking_unnoticed"] = quiet
     if turn.state.spells:
         state["active_spells"] = magic.told(turn.state)
     if turn.state.companions:

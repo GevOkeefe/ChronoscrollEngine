@@ -289,6 +289,10 @@ export interface Snapshot {
     round?: number;
     manual?: boolean;
     awaiting?: string | null;
+    /** Stealth rolled before a fight, by character. */
+    stealth?: Record<string, number>;
+    /** Whom the first round caught off guard: characters and creatures. */
+    surprised?: string[];
   };
   rest: RestProposal | null;
   loot: {

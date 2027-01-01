@@ -35,7 +35,7 @@ export function Encounter({ snapshot, token, character, isHost, disabled, onLook
     send("", "POST", { type, approach: type === "negotiate" ? approach : "" });
   const needed = snapshot.characters.filter((c) => c.hp > 0);
   const turnOf = activeTurnId(snapshot);
-  const { order = [], round } = snapshot.encounter;
+  const { order = [], round, surprised = [] } = snapshot.encounter;
   // Only the player whose turn it is may suggest a way out; if everyone is down, anyone may.
   const notMyTurn = Boolean(turnOf) && turnOf !== character.id && needed.length > 0;
   const holder = snapshot.characters.find((c) => c.id === turnOf);
@@ -85,6 +85,9 @@ export function Encounter({ snapshot, token, character, isHost, disabled, onLook
             {order.map((entry) => (
               <li key={entry.id} className={entry.id === turnOf ? "current" : ""}>
                 {combatants.find((c) => c.id === entry.id)?.name ?? entry.id} <small>{entry.initiative}</small>
+                {round === 1 && surprised.includes(entry.id) && (
+                  <small title="Disadvantage on initiative"> surprised</small>
+                )}
               </li>
             ))}
           </ol>

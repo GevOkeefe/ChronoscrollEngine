@@ -7,7 +7,7 @@ import re
 
 # Only lines that are nothing but bookkeeping; a killing blow also mentions XP.
 _SKIPPED = re.compile(
-    r"initiative|^Each party member gains \d+ XP$|^Savage Attacker:"
+    r"initiative| is still out of sight$|^Each party member gains \d+ XP$|^Savage Attacker:"
     r"|^Colossus Slayer:|^\w+ Spell \(\d+ sorcery"
     r"|^The last charge of |^The spell can affect \d+ hit points|^Mirror Image: d20|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
@@ -33,6 +33,12 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r" medicine check to stanch the wound vs DC \d+: .*?, failure", " cannot stop the blood"),
     (r"^Infernal wound: ", "The wound bleeds: "),
     # Class features.
+    # Sneaking and ambushes.
+    (r" is sneaking already: .*$", " keeps sneaking"),
+    (r" taken by surprise \(.*$", " taken by surprise"),
+    (r" noticed the party coming \(.*$", " noticed the party coming"),
+    (r"^(An ambush by .+?): stealth .* vs passive perception, ", r"\1, "),
+    (r": \d+ more damage$", ""),
     (r" tries to hide: .*, success$", " slips out of sight"),
     (r" tries to hide: .*, failure$", " looks for a place to hide and is seen"),
     (r"^Stunning Strike: (.+?) con save .*, success$", r"\1 shakes off the stunning blow"),

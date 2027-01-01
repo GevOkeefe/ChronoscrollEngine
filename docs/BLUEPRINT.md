@@ -473,6 +473,12 @@ turn" counts `beats`: how often its creature's turn may still begin or end. `Ene
 The same `engaged` flag gives a charge its meaning: it happens in the turn that sets it. `rules/ferocity.py` reads charges and
 bursts, `game/ferocity.py` plays them together with rampages and burning bodies, which answer a blow struck hand to hand.
 
+Surprise lives in `game/ambush.py`. A Stealth check before a fight is kept in `Encounter.stealth` for a few story actions.
+The `spawn_enemy` tool goes through `bring_in`, which compares it with the creatures' passive Perception or lets them lie
+in wait, and answers in the tool result, so that the model can tell it. `Encounter.surprised` lists characters and
+creatures alike; `combat.sync` gives them disadvantage on initiative, and the traits of bugbears and their like read it in round 1.
+What the party already knew of is judged by plain words in the action and the last three turns. A human DM decides with a box instead.
+
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
 open, makes a choice (`POST /api/character/features`, once, never in a fight) and, in `settle`, grants what

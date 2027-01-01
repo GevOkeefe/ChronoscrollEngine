@@ -115,6 +115,7 @@ class Monster:
     burst: Burst | None = None
     size: str = "medium"  # tiny | small | medium | large | huge | gargantuan
     subtype: str = ""  # demon, goblinoid, ...
+    stealth: int | None = None  # its skill; None: it does not lie in wait
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
@@ -302,6 +303,15 @@ def _defences(entries: list[str]) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(always), frozenset(weapons)
 
 
+def _stealth(record: dict, dexterity: int) -> int | None:
+    for entry in record.get("proficiencies", []):
+        if entry["proficiency"]["index"] == "skill-stealth":
+            return entry["value"]
+    # A doppelganger has no such skill, but lives by surprise.
+    return dexterity if any(a["name"] == "Ambusher" for a in record.get(
+        "special_abilities", [])) else None
+
+
 def _monster(record: dict) -> Monster:
     # The same formula as the characters' ability modifiers.
     modifiers = {short: (record[full] - 10) // 2 for short, full in _ABILITY_FIELDS.items()}
@@ -346,6 +356,7 @@ def _monster(record: dict) -> Monster:
         burst=read_burst(record),
         size=record["size"].lower(),
         subtype=record.get("subtype", ""),
+        stealth=_stealth(record, modifiers["dex"]),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
             *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),

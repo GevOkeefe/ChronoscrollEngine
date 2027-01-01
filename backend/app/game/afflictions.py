@@ -6,6 +6,7 @@ story and stays until the story ends it.
 """
 
 from app.game.ailments import more_dice, weigh
+from app.game.ambush import SNEAK
 from app.game.state import (
     GROUP_DC, HINDERS_CHECKS, FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy,
     GameState, _combine,
@@ -331,6 +332,7 @@ class AfflictionsMixin:
         """Its reaction is back, what it did for a while wears off, and it regenerates,
         unless something stopped that since its last turn."""
         enemy.reacted = enemy.reckless = False
+        enemy.spent = [s for s in enemy.spent if s != SNEAK]
         self.pass_beat(enemy.id)
         traits = MONSTERS[enemy.monster].traits
         stopped, enemy.seared = enemy.seared, False

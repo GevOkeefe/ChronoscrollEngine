@@ -475,6 +475,9 @@ export function ActionBar(
             {select("save", "Roll type", [["no", "Check"], ["yes", "Saving throw"]])}
             {select("skill", "Skill", (choice.save === "yes" ? ABILITIES : skills).map((s) => [s, label(s)]))}
             {canGroup && select("group", "Who rolls", [["no", "Only me"], ["yes", "Whole party"]])}
+            {choice.skill === "stealth" && choice.save !== "yes" && enemies.length === 0 && (
+              <small>Creatures you meet next are surprised if they do not notice you.</small>
+            )}
           </>
         )}
         {active === "attack" && (

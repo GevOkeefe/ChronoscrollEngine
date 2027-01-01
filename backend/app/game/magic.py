@@ -638,6 +638,7 @@ class MagicMixin:
 
     def reveal(self, character: Character) -> None:
         """Attacking or casting a spell ends invisibility, and gives away who hides."""
+        self.stop_sneaking(character)
         if "hidden" in character.effects:
             character.effects = {k: v for k, v in character.effects.items() if k != "hidden"}
         for active in list(self.state.spells):
@@ -689,6 +690,7 @@ class MagicMixin:
 
     def count_action(self) -> None:
         """Outside a fight a short spell covers its caster's next three actions."""
+        self.tire_of_sneaking()
         mine = [
             s for s in self.state.spells
             if s.caster_id == self.actor_id and effect_of(s).lasts == "minutes"

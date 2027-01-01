@@ -792,3 +792,27 @@ def test_claude_drops_the_tool_calls_of_a_model_that_declined_midway():
     step = run(conversation.step(on_text=print))
     assert step.text == "The door opens." and [c.id for c in step.tool_calls] == ["t1"]
     assert conversation.messages[-1]["content"] == [half, mark, rest, TOOL]
+
+
+def _brings(monster, reply, action, history=()):
+    """The model brings in a creature with its first step and tells of it with the second."""
+    provider = FakeProvider()
+    provider.script = [
+        Step(tool_calls=[ToolCall("1", "spawn_enemy", {"monster": monster})]), Step(text=reply)]
+    context = dm_context(provider)
+    context.turn.rng = ScriptedRng(fallback=20)
+    context.history = list(history)
+    run(send_prompt_to_dm(context, action))
+    assert context.turn.living_enemies()
+    return any("An ambush by" in line for line in context.turn.log)
+
+
+def test_only_creatures_nobody_knew_of_lie_in_wait():
+    reply = "An arrow hisses out of the dark."
+    assert _brings("goblin", reply, "I walk on along the road")
+    assert not _brings("goblin", reply, "I look for the goblins' camp")
+    assert not _brings("goblin", reply, "I draw my sword and attack")
+    seen = HistoryEntry("Ada", "I look around", "Goblins sit by a fire.")
+    dull = HistoryEntry("Ada", "I wait", "Nothing stirs.")
+    assert not _brings("goblin", reply, "I walk on along the road", [seen])
+    assert _brings("goblin", reply, "I walk on along the road", [seen, dull, dull, dull])

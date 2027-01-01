@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
 from app.game.ailments import AilmentsMixin
+from app.game.ambush import AmbushMixin
 from app.game.archery import ArcheryMixin
 from app.game.curses import CursesMixin
 from app.game.dm_actions import DmActionsMixin
@@ -44,7 +45,7 @@ class Countered(Exception):
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
-    FerocityMixin,
+    FerocityMixin, AmbushMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -77,6 +78,11 @@ class TurnContext(
         self.heightened = ""  # the enemy whose next save a Heightened Spell makes harder
         # Words for things only a player has claimed are there (singular, lower case).
         self.imagined: set[str] = set()
+        # For ambushes: the action and the recent story, whether the player went for a
+        # creature, and whether the human DM wants those joining to lie in wait.
+        self.lately = ""
+        self.looks_for_trouble = False
+        self.lying_in_wait = False
 
     def _spend_budget(self, key: str, limit: int, message: str) -> None:
         if self._used.get(key, 0) >= limit:
@@ -143,7 +149,7 @@ class TurnContext(
         encounter.current = encounter.round = 0
         encounter.bonus_used, encounter.extra_actions = False, 0
         encounter.bonus_spell, encounter.reacted = False, []
-        encounter.braved = []
+        encounter.braved, encounter.surprised = [], []
         self.record(message)
         self.end_lasting("minutes")
         self.loosen()
@@ -284,9 +290,10 @@ class TurnContext(
             self.action_used = True
         elif intent.type == "check" and intent.group:
             self._use_action()
-            self.party_check(
-                _required(intent.skill, "skill or ability"), GROUP_DC, save=intent.save
-            )
+            skill = _required(intent.skill, "skill or ability")
+            # Whoever they meet decides whether the party was quiet enough.
+            quiet = skill == "stealth" and not intent.save
+            self.party_check(skill, None if quiet else GROUP_DC, save=intent.save)
             self.action_used = True
         elif intent.type == "check":
             self._use_action()
@@ -297,6 +304,8 @@ class TurnContext(
             )
             kind = "saving throw" if intent.save else "check"
             self.record(f"{actor.name} {intent.skill} {kind}: {result.breakdown}")
+            if not intent.save:
+                self.heed(actor, intent.skill, result.total)
             self.action_used = True
         elif intent.type == "attack":
             self.attack(

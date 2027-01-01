@@ -48,6 +48,11 @@ def _attacks(character: Character) -> list[dict]:
     return result
 
 
+def passive_perception(character: Character) -> int:
+    return 10 + character.skill_modifier("perception") + {
+        "advantage": 5, "disadvantage": -5, "none": 0}[character.bent("perception")]
+
+
 def sheet_figures(character: Character) -> dict:
     rules = character.rules
     casting = None
@@ -60,8 +65,7 @@ def sheet_figures(character: Character) -> dict:
     return {
         "initiative": character.initiative,
         "speed": _speed(character),
-        "passive_perception": 10 + character.skill_modifier("perception")
-        + {"advantage": 5, "disadvantage": -5, "none": 0}[character.bent("perception")],
+        "passive_perception": passive_perception(character),
         "attacks": _attacks(character),
         "attacks_per_action": 2 if rules.extra_attack and character.level >= 5 else 1,
         "spellcasting": casting,

@@ -125,6 +125,11 @@ test("the DM adds monsters from the toolbox", async () => {
   expect(calls).toEqual([["/api/session/s1/dm/act", "POST", {
     tool: "spawn_enemy", args: { monster: "goblin", count: 3, name: "" },
   }]]);
+  await userEvent.click(screen.getByLabelText("Lying in wait"));
+  await userEvent.click(screen.getByText("Do it"));
+  expect(calls[1][2]).toEqual({
+    tool: "spawn_enemy", args: { monster: "goblin", count: 3, name: "", ambush: true },
+  });
 });
 
 test("the DM harms and heals a monster from its row", async () => {
@@ -1077,4 +1082,18 @@ test("only the host sets the turn timer", async () => {
   rerender(<TurnTimerPicker snapshot={snapshot} token="t" isHost />);
   await userEvent.selectOptions(screen.getByLabelText("Turn timer"), "2 minutes");
   expect(calls).toEqual([["/api/session/s1/turn-timer", "PATCH", { seconds: 120 }]]);
+});
+
+test("the first round marks who is surprised", () => {
+  const fight = fighting(0);
+  const id = fight.encounter.order![0].id;
+  fight.encounter = { ...fight.encounter, round: 1, surprised: [id] };
+  const view = () => (
+    <Encounter snapshot={fight} token="t" character={hero} isHost={false} disabled={false} />
+  );
+  const { rerender } = render(view());
+  expect(screen.getAllByText("surprised")).toHaveLength(1);
+  fight.encounter = { ...fight.encounter, round: 2 };
+  rerender(view());
+  expect(screen.queryByText("surprised")).toBeNull();
 });

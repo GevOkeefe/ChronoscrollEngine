@@ -71,6 +71,10 @@ class Traits:
     blood_frenzy: bool = False  # advantage against the wounded
     brave: bool = False  # advantage on saves against fear
     searing: tuple[str, str] | None = None  # dice and type, for whoever strikes it up close
+    surprise_attack: str = ""  # dice added to each hit on someone it surprised
+    sneak_attack: str = ""  # dice added once a turn, as a rogue does
+    ambusher: bool = False  # advantage against those it surprised
+    assassinate: bool = False  # the same against the slow; its hits on the surprised are critical
 
 
 def read_harm(text: str) -> Rider | None:
@@ -162,11 +166,18 @@ def read_traits(record: dict) -> Traits:
         found = re.search(pattern, texts.get(name, ""))
         return int(found[1]) if found else 0
 
-    extra = re.search(r"extra \d+ \((\d+d\d+)\)", texts.get("Martial Advantage", ""))
+    def extra(name: str) -> str:
+        found = re.search(r"extra \d+ \((\d+d\d+)\)", texts.get(name, ""))
+        return found[1] if found else ""
+
     stopped = re.search(r"If the \w+ takes ([^,]+),", texts.get("Regeneration", ""))
     return Traits(
         pack_tactics="Pack Tactics" in texts,
-        martial_advantage=extra[1] if extra else "",
+        martial_advantage=extra("Martial Advantage"),
+        surprise_attack=extra("Surprise Attack"),
+        sneak_attack=extra("Sneak Attack"),
+        ambusher="Ambusher" in texts,
+        assassinate="Assassinate" in texts,
         undead_fortitude="Undead Fortitude" in texts,
         relentless=number("Relentless", r"takes (\d+) damage or less"),
         regeneration=number("Regeneration", r"regains (\d+) hit points"),

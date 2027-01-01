@@ -175,6 +175,7 @@ type Tab = (typeof TABS)[number];
 export function CharacterSheet({
   character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
   onAutoShield, onAutoCounterspell, onAutoCuttingWords, onWear, swaps,
+  sneaking = false,
 }: {
   character: Character;
   rules: Rules;
@@ -201,6 +202,8 @@ export function CharacterSheet({
   onShortcut?: (shortcut: Omit<Shortcut, "n">) => void;
   /** Shown below the spells: swapping one for another. */
   swaps?: ReactNode;
+  /** Stealth rolled before a fight still counts. */
+  sneaking?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("Stats");
   const { confirm, dialog } = useConfirm();
@@ -283,11 +286,16 @@ export function CharacterSheet({
           failed
         </p>
       )}
-      {(c.conditions.length > 0 || suffered.length > 0 || effects.length > 0) && (
+      {(c.conditions.length > 0 || suffered.length > 0 || effects.length > 0 || sneaking) && (
         <>
           <p className="chips">
             {c.conditions.length > 0 && (
               <span className="chip bad">Conditions: {c.conditions.map(label).join(", ")}</span>
+            )}
+            {sneaking && (
+              <span className="chip good" title="Creatures you meet next may be surprised">
+                Sneaking
+              </span>
             )}
             {effects.map(([key, value]) => (
               <span key={key} className={`chip ${BAD_EFFECTS.includes(key) ? "bad" : "good"}`}>

@@ -9,11 +9,11 @@ import { Select } from "./Select";
 type Field =
   | "character" | "enemy" | "creature" | "ally" | "name" | "count" | "skill" | "dc" | "save"
   | "advantage" | "dice" | "reason" | "item" | "owned" | "quantity" | "type" | "amount"
-  | "condition" | "active";
+  | "condition" | "active" | "ambush";
 
 /** What the Dungeon Master can do, and what each needs. */
 const ACTIONS: Record<string, { title: string; fields: Field[] }> = {
-  spawn_enemy: { title: "Add monsters", fields: ["creature", "count", "name"] },
+  spawn_enemy: { title: "Add monsters", fields: ["creature", "count", "name", "ambush"] },
   ability_check: { title: "Ask one character to roll", fields: ["character", "save", "skill", "dc", "advantage"] },
   party_check: { title: "Ask the whole party to roll", fields: ["save", "skill", "dc", "advantage"] },
   damage_character: { title: "Harm a character", fields: ["character", "dice", "reason"] },
@@ -112,6 +112,13 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
       [["gear", "Gear"], ["weapon", "Weapon"], ["armor", "Armor"], ["potion", "Potion"]]),
     amount: () => input("amount", "Gold (negative takes)", "10", { type: "number" }),
     condition: () => select("condition", "Condition", conditions.map((c) => [c, label(c)])),
+    ambush: () => (
+      <label key="ambush" title="Their Stealth against everyone's passive Perception. Only for a new fight.">
+        <input type="checkbox" checked={values.ambush === "yes"}
+          onChange={(e) => set("ambush", e.target.checked ? "yes" : "no")} />{" "}
+        Lying in wait
+      </label>
+    ),
     active: () => select("active", "Change", [["yes", "Apply"], ["no", "Remove"]]),
   };
 
@@ -128,7 +135,7 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
       case "spawn_enemy":
         return {
           monster: written("creature", "goblin"), count: number("count", 1),
-          name: written("name"),
+          name: written("name"), ...(values.ambush === "yes" && { ambush: true }),
         };
       case "ability_check":
         return { character_id, ...check };

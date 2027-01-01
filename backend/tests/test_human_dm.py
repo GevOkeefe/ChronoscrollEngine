@@ -320,3 +320,15 @@ def test_the_socket_delivers_a_whisper_to_its_two_seats_only(client, fake):
                     json={"message": "public"})
         _, seen = receive_until(outsider, "chat")
         assert "whisper" not in [m["type"] for m in seen]
+
+
+def test_only_the_dm_says_who_lies_in_wait(table):
+    host, dm = table
+    state = _tool(dm, "spawn_enemy", monster="goblin").json()  # a sneaky creature, in plain sight
+    assert not any("ambush" in line for line in state["turns"][-1]["log"])
+    _tool(dm, "damage_enemy", enemy_id="goblin-1", dice="40")
+    state = _tool(dm, "spawn_enemy", monster="zombie", ambush=True).json()  # and a clumsy one
+    lines = [line for turn in state["turns"] for line in turn["log"] if "An ambush by Zombie" in line]
+    assert len(lines) == 1
+    assert bool(state["encounter"]["surprised"]) is ("nobody" not in lines[0])
+    assert _tool(dm, "party_check", name="stealth", dc=5, ambush=True).status_code == 422

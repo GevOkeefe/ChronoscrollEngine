@@ -1,12 +1,13 @@
 """Initiative and turn order, following the D&D Beyond free rules.
 
 Everyone rolls a Dexterity check, identical monsters share one roll, and surprised
-combatants roll with disadvantage. The engine plays the monsters' turns; a player
+combatants (see `ambush.py`) roll with disadvantage. The engine plays the monsters' turns; a player
 may act only on theirs. Ties go to the party (the rules leave them to the DM).
 Monsters that arrive mid-fight (not covered by those rules) roll and slot in.
 """
 
 from app.game import companions
+from app.game.ambush import FIRST
 from app.game.engine import INCAPACITATING, Combatant, GameState, TurnContext
 from app.rules.character import Character
 from app.rules.data import MONSTERS
@@ -34,7 +35,8 @@ def _roll_character(turn: TurnContext, character: Character, surprised: bool) ->
     return Combatant(id=character.id, side="party", initiative=roll.total)
 
 
-def _newcomers(turn: TurnContext, surprised: set[str]) -> list[Combatant]:
+def _newcomers(turn: TurnContext) -> list[Combatant]:
+    surprised = set(turn.state.encounter.surprised)
     known = {entry.id for entry in turn.state.encounter.order}
     new = [
         _roll_character(turn, c, c.id in surprised)
@@ -46,23 +48,27 @@ def _newcomers(turn: TurnContext, surprised: set[str]) -> list[Combatant]:
         if enemy.id not in known:
             groups.setdefault(enemy.monster, []).append(enemy)
     for monster, enemies in groups.items():
-        roll = roll_d20(MONSTERS[monster].initiative, "none", turn.rng)
+        mode = "disadvantage" if surprised & {e.id for e in enemies} else "none"
+        roll = roll_d20(MONSTERS[monster].initiative, mode, turn.rng)
         names = ", ".join(e.name for e in enemies)
         turn.record(f"Initiative for {names}: {roll.breakdown}")
         new += [Combatant(id=e.id, side="enemy", initiative=roll.total) for e in enemies]
     return new
 
 
-def sync(turn: TurnContext, surprised: set[str] | None = None) -> None:
+def sync(turn: TurnContext) -> None:
     """Start, extend or end the turn order to match who is in the fight."""
     encounter = turn.state.encounter
     turn.leave_statues()
     if not turn.living_enemies():
         encounter.order, encounter.current, encounter.round = [], 0, 0
+        encounter.surprised = []
         return
     starting = not encounter.order
+    if starting:
+        turn.begin_hidden()
     active = encounter.active_id
-    new = _newcomers(turn, surprised or set())
+    new = _newcomers(turn)
     if new:
         encounter.order = sorted(
             [*encounter.order, *new], key=lambda e: (-e.initiative, e.side == "enemy")
@@ -163,6 +169,9 @@ def _advance(turn: TurnContext) -> None:
         turn.end_enemy_turn(finished)
         if character := turn.state.characters.get(finished):
             turn.end_character_turn(character)
+            if character.effects.get("hidden") == FIRST:
+                character.effects = {
+                    k: v for k, v in character.effects.items() if k != "hidden"}
             turn.outlast_stuns(finished)
     for _ in range(len(encounter.order)):
         encounter.current += 1
@@ -178,7 +187,8 @@ def _advance(turn: TurnContext) -> None:
                 encounter.bonus_spell = False
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
                 character.effects = {  # a defense lasts until its owner's turn
-                    k: v for k, v in character.effects.items() if k not in UNTIL_NEXT_TURN
+                    k: v for k, v in character.effects.items()
+                    if k not in UNTIL_NEXT_TURN or v == FIRST
                 }
                 turn.record(f"It is {character.name}'s turn")
                 turn.loosen()

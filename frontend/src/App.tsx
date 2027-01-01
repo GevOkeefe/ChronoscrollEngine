@@ -347,6 +347,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             rules={rules}
             activeSpells={snapshot.spells}
             afflictions={snapshot.encounter.afflictions}
+            sneaking={mine.id in (snapshot.encounter.stealth ?? {})}
             swaps={(
               <Swaps
                 character={mine}

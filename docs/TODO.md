@@ -258,8 +258,14 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       left: now and then the small local model ignores the creature altogether (1 of 12 openings), and then no fight begins.
 - [ ] *(watch)* From that simulation: four magma mephits against four of level 2 (46% lost, 36% before; their breath does most of it), a
       minotaur against one of level 5 (63%, 49% before), two warhorses against two of level 2 (24%, 14% before).
-- [ ] *(later)* Ambush and surprise: sneaking up on creatures, a spy's Sneak Attack, a bugbear's and doppelganger's Surprise Attack.
-      The user's choice: whoever is surprised has disadvantage on initiative, and does not lose a turn.
+- [x] **Ambush and surprise** (`game/ambush.py`): a Stealth check before a fight counts, creatures with the Stealth skill lie in wait
+      (the user's choice), and the traits of bugbear, doppelganger, spy and assassin work. Whoever is surprised has disadvantage on
+      initiative and does not lose a turn (the user's choice).
+- [ ] *(watch)* From that simulation: a doppelganger that ambushes two of level 4 wins 16% of the fights (1% without surprise), a
+      bugbear against one of level 3 wins 38% (28%), four wolves against four of level 1 9% (4%).
+- [ ] *(later)* The small local model seldom brings in a creature unless the player goes for a fight: none in 10 live walks, and once
+      it described three bugbears without adding them. So it seldom springs an ambush. The server could start some meetings itself.
+- [ ] *(later)* Creatures that hide during a fight (goblin, shadow) or pass for an object (gargoyle, animated armor, gelatinous cube).
 - [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

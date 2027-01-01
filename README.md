@@ -183,6 +183,7 @@ While a person is DM, the AI is not asked anything:
 - **The DM panel** has a box for replying to an action or narrating freely, and a
   toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
   take items and gold, set conditions and add companions.
+  Tick **Lying in wait** to let new monsters [ambush](#ambush-and-surprise) the party; otherwise they never do.
 - **Monster picker:** search the creatures by name; each shows its challenge rating, hit
   points and armour class.
 - **Whispers:** while a person is DM, the **Whispers** panel carries private messages between
@@ -488,8 +489,39 @@ paralyzed. Companions take the extra damage but have no conditions, and do not u
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
 Left to the story: falling unconscious from poison, a vampire's bite, a succubus's kiss, a night hag's
-dreams, a harpy's song, a sea hag's Death Glare, a ghost's possession, the years its visage costs, and
-traits about surprise, such as a bugbear's Surprise Attack or a spy's Sneak Attack.
+dreams, a harpy's song, a sea hag's Death Glare, a ghost's possession, and the years its visage costs.
+
+### Ambush and surprise
+
+Surprise is settled as a fight starts. Whoever is surprised rolls initiative with disadvantage and loses no
+turn (the 2024 rule; the 2014 one takes the whole first turn).
+
+**You sneak up on them.** Choose **Skill or ability check** and **Stealth** before a fight, alone or as the whole party.
+
+- The sheet shows **Sneaking** while the roll counts: for as many story actions as there are characters, and one
+  more. A fight or a rest ends it at once. An attack, a spell, Persuasion, Deception, Intimidation or Performance
+  ends it for whoever does it, and so does failing a Stealth check the Dungeon Master asked for.
+- The first roll counts while it lasts; a second check changes nothing.
+- Creatures that join compare their passive Perception with every roll. They are surprised if at least half of
+  the characters who can act go unnoticed (the rule for group checks). Companions do not count.
+- Whoever none of them noticed is **hidden** until the end of their first turn: advantage on the first attack, which
+  is also enough for a Sneak Attack.
+
+**They lie in wait for you.** Creatures with the Stealth skill (goblins, wolves, bugbears, panthers, giant spiders,
+spies) and doppelgangers roll Stealth against the passive Perception of each of you. Those who notice them are not
+surprised. It happens only when a fight starts with creatures you could not know of: not if your party is sneaking,
+if you went for a fight, or if your action or the last three turns of the story named them.
+
+| Creature | In the first round |
+|---|---|
+| Bugbear | 2d6 more damage on each hit on someone surprised |
+| Doppelganger | 3d6 more, and advantage on those attacks |
+| Assassin (a human DM only) | Advantage on those who have not had a turn; hits on the surprised are critical |
+
+A spy's **Sneak Attack** works in every round: 2d6 more once a turn, with advantage or with another creature beside
+it, never at disadvantage (an assassin: 4d6).
+
+Left out: creatures that hide again during a fight (goblins, shadows), and those that pass for an object, such as a gargoyle.
 
 ### Creatures that shoot
 
@@ -745,7 +777,7 @@ Without accounts, someone who is given the new code can join again as a new play
 ## Combat turns
 
 When enemies appear, everyone rolls initiative (a Dexterity check; identical monsters
-share one roll; surprised characters roll with disadvantage; Alert adds proficiency).
+share one roll; [surprised](#ambush-and-surprise) combatants roll with disadvantage; Alert adds proficiency).
 Ties go to the party. These follow the
 [D&D Beyond free rules](https://www.dndbeyond.com/sources/dnd/free-rules/playing-the-game),
 except the tie rule, which they leave to the DM, and monsters joining mid-fight, which
@@ -960,7 +992,8 @@ Any player proposes a short or long rest. Everyone chooses to sleep (elves medit
 take a watch, then confirms; the host can start without waiting. Each watch may bring
 attackers. A guard who hears them wakes the party; otherwise sleepers are ambushed. An
 interrupted rest restores nothing. After a long rest whoever carries a [disease or a curse](#harm-that-lasts)
-makes a saving throw against it, and mummy rot lets nobody regain hit points. Surprised sleepers roll initiative with disadvantage.
+makes a saving throw against it, and mummy rot lets nobody regain hit points. Sleepers taken by [surprise](#ambush-and-surprise)
+roll initiative with disadvantage.
 
 ## Choosing the Dungeon Master model
 

@@ -85,6 +85,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
     turn.record(f"The party begins a {kind} rest")
     turn.dismiss_companions("conjured")  # they do not last through a rest
     turn.end_lasting("minutes")
+    turn.stop_sneaking()
     for shift in range(1, SHIFTS[kind] + 1):
         watchers = [c for c in resting if activity(c) == f"watch_{shift}"]
         names = ", ".join(c.name for c in watchers) or "nobody"
@@ -96,12 +97,11 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         _spawn_attackers(turn, resting)
         sleepers = [c for c in resting if c not in watchers]
         trancers = [c for c in sleepers if c.race == "elf" and c.hp > 0]
-        surprised: set[str] = set()
         if _raise_alarm(turn, watchers, trancers):
             turn.record("The alarm is raised and the party is on its feet before the attack")
         else:
             turn.record("The attackers take the party by surprise")
-            surprised = {c.id for c in sleepers or resting}
+            turn.state.encounter.surprised = [c.id for c in sleepers or resting]
         if kind == "long" and shift > 1:
             # Rules: an interrupted long rest of an hour or more still counts as short.
             turn.record(
@@ -119,7 +119,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         else:
             turn.record(f"The {kind} rest is interrupted; no one gains its benefits")
         # Surprise means disadvantage on initiative; faster monsters strike first.
-        combat.sync(turn, surprised)
+        combat.sync(turn)
         return False
 
     turn.end_lasting("hour", *(["day"] if kind == "long" else []))

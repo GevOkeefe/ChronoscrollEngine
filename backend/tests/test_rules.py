@@ -965,7 +965,8 @@ def melee(*rolls, monsters=("goblin",), fallback=10, surprised=()):
                        ScriptedRng(*rolls, fallback=fallback))
     for monster in monsters:
         turn.spawn_enemy(monster)
-    combat.sync(turn, set(surprised))
+    turn.state.encounter.surprised = [*surprised]
+    combat.sync(turn)
     return turn
 
 

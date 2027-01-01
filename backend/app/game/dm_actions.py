@@ -28,20 +28,26 @@ class DmActionsMixin:
         result = self.check(character, name, advantage, save=save)
         outcome = "success" if result.total >= dc else "failure"
         kind = "saving throw" if save else "check"
-        return self.record(
+        line = self.record(
             f"{character.name} {name} {kind} vs DC {dc}: {result.breakdown}, {outcome}",
             PASSED if outcome == "success" else FAILED,
         )
+        if not save:
+            self.heed(character, name, result.total)
+            if name == "stealth" and outcome == "failure":
+                self.stop_sneaking(character)
+        return line
 
     def party_check(
-        self, name: str, dc: int, advantage: Advantage = "none", save: bool = False
+        self, name: str, dc: int | None, advantage: Advantage = "none", save: bool = False
     ) -> str:
         """Everyone rolls the same check or saving throw.
 
         A group check succeeds if at least half of those rolling succeed. Saving throws
         have no group result: each character suffers or escapes on their own roll.
+        Without a DC it is only rolled: what it is worth shows later.
         """
-        if not 1 <= dc <= 30:
+        if dc is not None and not 1 <= dc <= 30:
             raise RuleError("DC must be between 1 and 30")
         if not save and self.living_enemies():
             raise RuleError("In a fight each character acts on their own turn")
@@ -61,18 +67,26 @@ class DmActionsMixin:
             hindered = not save and HINDERS_CHECKS & set(character.conditions)
             mode = _combine(advantage, "disadvantage" if hindered else "none")
             result = self.check(character, name, mode, save=save)
+            if dc is None:
+                lines.append(self.record(f"{character.name} {name} {kind}: {result.breakdown}"))
+                self.heed(character, name, result.total)
+                continue
             success = result.total >= dc
             passed += success
             lines.append(self.record(
                 f"{character.name} {name} {kind} vs DC {dc}: {result.breakdown}, "
                 f"{'success' if success else 'failure'}", PASSED if success else FAILED,
             ))
-        if not save:
+            if not save:
+                self.heed(character, name, result.total)
+        if dc is not None and not save:
             won = passed * 2 >= len(rolling)
             lines.append(self.record(
                 f"Group {name} check: {passed} of {len(rolling)} succeed, so the party "
                 f"{'succeeds' if won else 'fails'}", PASSED if won else FAILED,
             ))
+            if name == "stealth" and not won:
+                self.stop_sneaking()
         return ". ".join(lines)
 
     def spawn_enemy(self, monster_key: str, name: str | None = None) -> str:
