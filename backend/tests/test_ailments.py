@@ -318,7 +318,7 @@ def test_paladins_catch_no_disease_from_level_three():
 
 
 def test_mummy_rot_stops_all_healing():
-    turn = acts(fight("mummy"), HIT, 1, 1, 1, 1, 1, 1)
+    turn = acts(fight("mummy"), 20, HIT, 1, 1, 1, 1, 1, 1)  # unmoved by its glare
     actor = turn.actor
     assert why(turn)[0].name == "mummy rot" and actor.unhealing == "all"
     before = actor.hp

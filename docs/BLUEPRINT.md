@@ -464,6 +464,13 @@ does not understand gives nothing) and applied by `game/afflictions.py`. `charac
 stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
 caused some of them and what ends them: a repeated save, an escape DC, the fight or a rest.
 
+What a creature does from afar is read once too (`Monster.shots`: a whole volley, from the Multiattack entry). There
+are no positions; `game/archery.py` decides from two flags on the `Enemy` (`opened`: it has attacked, `engaged`: it
+fights hand to hand) who shoots this turn, and `stays_back` answers the same question for the page and the prompt. Shots are
+ordinary attacks marked `ranged`, so reactions and curses about missiles need no code of their own. `rules/powers.py` reads the
+powers that frighten or disable, and `game/powers.py` plays them as afflictions. One that lasts "until the end of its next
+turn" counts `beats`: how often its creature's turn may still begin or end. `Enemy.spent` lists what is used up or recharging.
+
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
 open, makes a choice (`POST /api/character/features`, once, never in a fight) and, in `settle`, grants what
@@ -484,7 +491,9 @@ the spells the engine can resolve. `game/enemy_magic.py` chooses one, spends the
 `Enemy` in the session's JSON), lets the party answer with Counterspell
 (`characters.auto_counterspell`, migration 0021) and applies it. A lasting spell is an ordinary
 active spell with the creature as caster; the conditions it gives are an affliction that names the
-spell, and the two always end together. `Encounter.reacted` keeps everyone to one reaction a round.
+spell, and the two always end together. `Encounter.reacted` keeps everyone to one reaction a round, and
+`Enemy.reacted` does the same for a creature. A creature counters a player's spell at the one place where it is paid
+for (`pay` in `engine.cast`), which then raises `Countered`; `_work` ends the spell there, paid for and without effect.
 
 Magic items are data too. `rules/gear.py` looks an item up by name: where it is worn, whether it needs
 attunement, its constant effect (`Power`) and its charges. Nothing of that is stored or taken from a

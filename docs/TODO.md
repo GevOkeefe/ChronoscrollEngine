@@ -180,7 +180,8 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Seven more spells, four with a choice:** Enhance Ability, Enlarge/Reduce, Protection from Energy, Bestow
       Curse, Protection from Poison, Gaseous Form, Remove Curse. Charm Person, Command and Suggestion
       are left to the story on purpose.
-- [ ] *(later)* Creatures that cast the spells with a choice.
+- [x] **Creatures that cast the spells with a choice:** closed without code. Only the guardian naga and the efreeti know
+      one, far above what the AI may bring.
 
 ## Step 11: Monsters that do more than damage
 
@@ -194,17 +195,18 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       challenge 6, and **Counterspell** as a reaction with its own switch.
 - [x] **A lone strong creature:** the AI may bring one worth up to 1.5 times the party's XP limit (the
       user's choice). An ogre no longer meets a lone level 1 character (97% lost).
-- [ ] *(watch)* What stays hard alone, from the simulation: a mage against four level 5 characters (56% lost), a
-      veteran against one of level 5 (88%) or two of level 3 (83%), an ogre or priest against one of level 3 (85%).
-- [ ] *(later)* Spells above level 3 for creatures (Ice Storm, Cone of Cold, Greater Invisibility), and
-      creatures that counter the party's spells.
+- [ ] *(watch)* What stays hard alone, from the simulation after Step 14: a veteran against one character of level 5 (62% lost) or
+      two of level 3 (34%), an ogre (64%) or a priest (50%) against one of level 3, a mage against two of level 5 (24%).
+      Four of level 5 lose 4% against a mage. A mummy became harder with its glare: two of level 3 lose 31% (24% before), and
+      in 13% of those fights somebody dies (7% before). (Earlier, higher numbers were from before the class features.)
+- [x] Spells above level 3 for creatures, and creatures that counter the party's spells (Step 14).
 - [x] **Harm that lasts** (`game/ailments.py`): lowered maximum HP and Strength, stone, bleeding wounds, diseases,
       mummy rot and other curses, with their cures and a **Stanch the wound** action. Stone ends on a long rest;
       diseases and rot by a cure, or a save after each long rest (both the user's choice).
 - [ ] *(watch)* Stone in the simulation: a medusa petrifies someone in 85% of fights with four level 5 characters, a gorgon in
       76%, six cockatrices in 71% (four of level 3). The fights themselves are seldom lost (0-3%).
-- [ ] *(later)* Vampire spawn and succubus (they need a held or charmed victim), a night hag's dreams, a mummy's glare,
-      lycanthropes changing shape, risen shadows and zombies. Charge and Pounce need positions.
+- [ ] *(later)* Vampire spawn and succubus (they need a held or charmed victim), a night hag's dreams,
+      lycanthropes changing shape, risen shadows and zombies.
 
 ## Step 12: Wearing things, and magic items that work
 
@@ -233,9 +235,21 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Real features of the 12 official subclasses** in place of their old bonus (the user's choice).
 - [x] **Fight size limit left as it is.** In a simulation of the largest fights, one character alone wins about 5 points more
       often on average (a rogue of level 5: 41% before, 72% now), parties of four 0-2 points.
-- [ ] *(later)* Creatures that shoot: they always use their first attack, so Deflect Missiles and the Shield of Missile
-      Attraction never see an arrow. The rulebook data has the bows.
+- [x] Creatures that shoot, so that Deflect Missiles and the Shield of Missile Attraction have something to do (Step 14).
 - [ ] *(later)* Swapping an invocation at a new level; Giant Killer; invocations that cast Bane, Slow and Bestow Curse.
+
+## Step 14: Smarter creatures
+
+- [x] **Shooting and throwing** (`game/archery.py`): about 40 creatures shoot in their first turn, and up to half stay back with
+      their bows (the user's choice) until somebody attacks them hand to hand. Giant spiders and ettercaps throw webs.
+- [x] **Powers** (`rules/powers.py`, `game/powers.py`): mummy, ghost, sea hag, quasit, ghast, dust mephit, gibbering mouther,
+      vrock; and the duergar's Enlarge.
+- [x] **Casters:** a mage counters spells of level 2 or higher, vanishes with Greater Invisibility and casts Cone of Cold; Ice Storm,
+      Blight and Flame Strike for stronger ones.
+- [x] **Fight size limit left as it is.** In the simulation, results of the largest fights moved by 0-5 points either way.
+- [ ] *(later)* Charge and Pounce, possible now that creatures "close in" in their first turn. They make many animals stronger.
+- [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
+      throwing a caught missile back, cutting or burning a web.
 
 ## Code health (do alongside any step that touches the file)
 

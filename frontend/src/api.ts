@@ -162,6 +162,8 @@ export interface Enemy {
   max_hp: number;
   /** Spell slots spent, by level, for creatures that cast. */
   slots_used?: Record<string, number>;
+  /** It keeps its distance, until somebody attacks it hand to hand. */
+  shoots?: boolean;
 }
 
 /** Why a character has some of their conditions, and what ends them. */

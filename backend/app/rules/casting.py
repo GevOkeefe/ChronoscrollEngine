@@ -15,8 +15,8 @@ HINDERS = (
     "hold_person", "sleep", "entangle", "faerie_fire", "blindness_deafness",
     "ray_of_enfeeblement",
 )
-WARDS = ("bless", "shield_of_faith", "blur", "mirror_image")
-_CASTABLE = {"cure_wounds", "shield", *HINDERS, *WARDS}
+WARDS = ("bless", "shield_of_faith", "greater_invisibility", "blur", "mirror_image")
+_CASTABLE = {"cure_wounds", "shield", "counterspell", *HINDERS, *WARDS}
 
 
 @dataclass(frozen=True)

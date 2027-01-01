@@ -61,6 +61,11 @@ class Enemy(BaseModel):
     seared: bool = False  # damage that stops its next regeneration
     slots_used: dict[str, int] = Field(default_factory=dict)  # by spell level
     casts_used: dict[str, int] = Field(default_factory=dict)  # innate spells with a daily limit
+    opened: bool = False  # it has attacked in this fight; before that it may shoot
+    engaged: bool = False  # it fights hand to hand and does not go back to its bow
+    reacted: bool = False  # its reaction is spent until its next turn
+    spent: list[str] = Field(default_factory=list)  # powers used up, or still recharging
+    large: bool = False  # a duergar that has grown
     stunned_by: str = ""  # the monk whose next turn must end before it can act again
     stunned_turns: int = 0  # how many of the monk's turns have still to end
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
@@ -91,6 +96,10 @@ class Affliction(BaseModel):
     ability: str = ""  # a new saving throw at the end of each turn
     dc: int = 0
     escape_dc: int = 0  # to break free of a grip
+    clings: bool = False  # a web holds on without the creature that threw it
+    # How often its creature's turn may still begin or end before it is over; 0: no limit.
+    beats: int = 0
+    hard: bool = False  # the repeated saving throws have disadvantage
     lasts: Literal["fight", "hour", "day", "cured"] = "fight"
     # Harm that lasts, see `game/ailments.py`.
     harm: Literal["", "drain", "weaken", "stone", "wound", "disease", "curse", "poison"] = ""
@@ -117,6 +126,7 @@ class Encounter(BaseModel):
     bonus_spell: bool = False  # it was a spell, so only a cantrip may follow
     extra_actions: int = 0  # from Action Surge
     reacted: list[str] = Field(default_factory=list)  # characters, until their next turn
+    braved: list[str] = Field(default_factory=list)  # "character:power" that no longer works
 
     @property
     def active_id(self) -> str | None:

@@ -40,6 +40,7 @@ def fighting(class_name, subclass=None, level=5, weapons=("longsword",), enemies
         turn.state.characters[ally.id] = ally
     for enemy in enemies:
         turn.spawn_enemy(enemy)
+        turn.state.encounter.enemies[-1].engaged = True
     if enemies:
         combat.sync(turn)
     return again(turn)

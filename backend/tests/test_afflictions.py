@@ -20,6 +20,12 @@ def fight(enemy, *others, level=5, class_name="fighter", allies=0):
     return turn
 
 
+def bite(turn, *rolls):
+    """A spider whose web is used up bites: the first die brings no new one."""
+    first(turn).spent = ["Web"]
+    return struck(turn, 1, HIT, *rolls, enemy=first(turn).id)
+
+
 def first(turn):
     return turn.living_enemies()[0]
 
@@ -80,7 +86,7 @@ def test_an_elf_is_safe_from_a_ghoul_but_not_from_a_ghast():
 
 @pytest.mark.parametrize("save, lost", [(3, 4 + 10), (20, 4 + 5)])
 def test_spider_poison_is_halved_by_a_save(save, lost):
-    turn = hit(fight("giant-spider"), 1, save, 5, 5)  # 1d8+3, the save, 2d8
+    turn = bite(fight("giant-spider"), 1, save, 5, 5)  # 1d8+3, the save, 2d8
     assert turn.actor.hp == 60 - lost
 
 
@@ -92,7 +98,7 @@ def test_a_centipedes_poison_is_avoided_by_a_save():
 def test_poison_that_fells_leaves_its_victim_stable():
     turn = fight("giant-spider")
     turn.actor.hp = 6
-    hit(turn, 1, 3, 5, 5)
+    bite(turn, 1, 3, 5, 5)
     assert turn.actor.hp == 0 and turn.actor.status == "stable"
 
 
@@ -107,7 +113,7 @@ def test_a_bite_that_fells_needs_no_poison():
 def test_dwarves_and_stout_halflings_resist_poison():
     turn = fight("giant-spider")
     turn.actor.race = "dwarf"
-    hit(turn, 1, 3, 20, 5, 5)  # the better of 3 and 20: a save, so half, and half again
+    bite(turn, 1, 3, 20, 5, 5)  # the better of 3 and 20: a save, so half, and half again
     assert turn.actor.hp == 60 - 4 - 2
 
 

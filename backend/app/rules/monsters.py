@@ -2,7 +2,8 @@
 
 The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, damage
 defences, weapon-like attacks (with Multiattack), what a hit does beyond its damage, a few
-traits (both in `riders.py`), its spells (`casting.py`) and damaging breath weapons. Legendary
+traits (both in `riders.py`), its spells (`casting.py`), powers that frighten or disable
+(`powers.py`), what it shoots or throws, its web and damaging breath weapons. Legendary
 actions, reactions and other traits are not played out by the engine; the rulebook shows them.
 """
 
@@ -11,7 +12,10 @@ from dataclasses import dataclass, replace
 
 from app.rules import srd
 from app.rules.casting import Casting, read_casting
-from app.rules.riders import DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits
+from app.rules.powers import Power, read_power
+from app.rules.riders import (
+    DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits, read_web,
+)
 
 _ABILITY_FIELDS = {
     "str": "strength", "dex": "dexterity", "con": "constitution",
@@ -37,6 +41,8 @@ class Attack:
     damage: tuple[tuple[str, str], ...]  # (dice, damage type)
     melee: bool = False
     ranged: bool = False  # only that, and with a weapon
+    thrown: bool = False  # a spear or dagger, which also serves hand to hand
+    spell: bool = False  # only for what is shot: a devil's hurled flame
     rider: Rider | None = None
     instead: "Attack | None" = None  # for whoever already suffers what this one brings
 
@@ -52,6 +58,12 @@ class Breath:
     half_on_save: bool
     recharge: int | None  # a d6 of at least this restores it; None: once per fight
     rider: Rider | None = None  # a gorgon's breath turns to stone and does no damage
+
+
+@dataclass(frozen=True)
+class Web:
+    attack: Attack
+    recharge: int  # a d6 of at least this restores it
 
 
 @dataclass(frozen=True)
@@ -83,6 +95,10 @@ class Monster:
     gaze: Rider | None = None  # it turns whom the creature attacks to stone
     traits: Traits = Traits()
     casting: Casting | None = None
+    shots: tuple[Attack, ...] = ()  # one turn of shooting or throwing, from afar
+    web: Web | None = None
+    power: Power | None = None
+    grows: bool = False  # a duergar: once a fight, twice the size and the weapon dice
     subtype: str = ""  # demon, goblinoid, ...
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
@@ -154,6 +170,40 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
     return (next(
         (a for a in usable.values() if a.melee and a.rider), next(iter(usable.values()))
     ),)
+
+
+_AFAR = re.compile(r"^(melee or )?ranged (weapon|spell) attack", re.IGNORECASE)
+
+
+def _shots(record: dict) -> tuple[Attack, ...]:
+    """What the creature does with a turn at a distance, as its Multiattack says."""
+    actions, usable = record.get("actions", []), {}
+    for action in actions:
+        afar = _AFAR.match(action.get("desc", ""))
+        if afar and "attack_bonus" in action and _damage(action):
+            usable[action["name"].lower()] = Attack(
+                action["name"], action["attack_bonus"], _damage(action),
+                ranged=afar[2].lower() == "weapon", thrown=bool(afar[1]),
+                spell=afar[2].lower() == "spell", rider=read_rider(action["desc"]),
+            )
+    if not usable:
+        return ()
+    multi = next((a for a in actions if "multiattack_type" in a), {})
+    for option in multi.get("action_options", {}).get("from", {}).get("options", []):
+        name = str(option.get("action_name", "")).lower()
+        if option.get("type") == "ranged" and name in usable:
+            return (usable[name],) * min(int(option["count"]), MAX_ATTACKS)
+    # One shot a turn, rather with a bow than with a spear it would have to throw.
+    return (min(usable.values(), key=lambda a: a.thrown),)
+
+
+def _web(record: dict) -> Web | None:
+    for action in record.get("actions", []):
+        rider = read_web(action.get("desc", "")) if "attack_bonus" in action else None
+        if rider:
+            return Web(Attack(action["name"], action["attack_bonus"], (), ranged=True,
+                              rider=rider), action["usage"]["min_value"])
+    return None
 
 
 def _breath(record: dict) -> Breath | None:
@@ -251,6 +301,10 @@ def _monster(record: dict) -> Monster:
         gaze=_gaze(record),
         traits=read_traits(record),
         casting=read_casting(record),
+        shots=_shots(record),
+        web=_web(record),
+        power=read_power(record),
+        grows=any(a["name"] == "Enlarge" for a in record.get("actions", [])),
         subtype=record.get("subtype", ""),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),

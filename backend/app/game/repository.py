@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.game import combat, magic
+from app.game.archery import stays_back
 from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
@@ -415,7 +416,10 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             if key not in state.characters
         ],
         "encounter": state.encounter.model_dump() | {"enemies": [
-            e.model_dump() | {"armor_class": magic.enemy_armor_class(state, e)}
+            e.model_dump() | {
+                "armor_class": magic.enemy_armor_class(state, e),
+                "shoots": e.hp > 0 and stays_back(state, e),
+            }
             for e in state.encounter.enemies
         ]},
         "rest": state.rest.model_dump() if state.rest else None,

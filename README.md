@@ -104,8 +104,8 @@ because your action ends the turn. Counts follow the 2014 class tables.
 
 - **Reactions** such as Uncanny Dodge and Protection are taken by the server the first time they help. You
   have one a round, shared with Shield and Counterspell.
-- Creatures here always use their first kind of attack, and none of those is a pure ranged one. So Deflect
-  Missiles has nothing to do yet, unless a later version lets creatures shoot.
+- **Deflect Missiles** is a reaction against arrows, bolts, thrown weapons and the like; see
+  [Creatures that shoot](#creatures-that-shoot). Throwing a caught missile back is left out.
 
 ### Features you choose
 
@@ -471,7 +471,42 @@ paralyzed. Companions take the extra damage but have no conditions, and do not u
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
 Left to the story: falling unconscious from poison, a vampire's bite, a succubus's kiss, a night hag's
-dreams, a mummy's glare, and traits about distance or surprise such as Charge and Pounce.
+dreams, a harpy's song, a sea hag's Death Glare, a ghost's possession, the years its visage costs, and
+traits about distance or surprise such as Charge and Pounce.
+
+### Creatures that shoot
+
+About forty creatures have a bow, a crossbow, a sling or something to throw, from goblins to medusas.
+
+- **First turn:** each of them shoots or throws once while the sides close in. Volleys follow the creature's
+  own entry: a scout shoots twice, a manticore throws three spikes.
+- **Afterwards** up to half of the creatures still standing (rounded down) keep shooting, if they have a real
+  ranged weapon. The others, and all who throw, fight hand to hand. A lone creature always closes in.
+- **Rush them:** attack an archer hand to hand, or send a companion, and it fights hand to hand for the rest
+  of the fight. The Encounter panel marks those who shoot from afar.
+- Arrows have disadvantage against someone prone and are no automatic critical against someone paralyzed.
+- **Webs** (giant spider, ettercap): a hit restrains you. Tear free with **Break free**, a Strength check. The web stays
+  when the spider dies. It spins a new one on a 5 or 6 on a d6, and throws it with disadvantage hand to hand.
+
+Simplified: there are no distances, cover or ammunition. A web cannot be cut or burned.
+
+### Powers that frighten or disable
+
+| Creature | Power | Saving throw | Effect |
+|---|---|---|---|
+| Mummy | Dreadful Glare, then its fist | WIS | Frightened until the end of its next turn; paralyzed too if you miss by 5 |
+| Ghost | Horrifying Visage on everyone, once | WIS | Frightened, a new save each turn |
+| Sea hag | Horrific Appearance on everyone, once, then its claws | WIS | Frightened, a new save each turn with disadvantage |
+| Quasit | Scare on one, once | WIS | The same |
+| Ghast | Stench on whoever it attacks, then its claws | CON | Poisoned until its next turn |
+| Dust mephit | Blinding Breath on everyone, recharges | DEX | Blinded, a new save each turn |
+| Gibbering mouther | Blinding Spittle on one, recharges, then its bites | DEX | Blinded until the end of its next turn |
+| Vrock | Stunning Screech on everyone, once | CON | Stunned until the end of its next turn |
+
+- After a successful save you are immune for the fight to that power of a mummy, ghost, sea hag or ghast.
+- **Heroism** protects from fear, and someone blinded does not see a frightful sight. What lasts until the
+  creature's next turn ends when it falls. Companions are not affected.
+- A **duergar** spends its first turn growing: twice the weapon dice for the rest of the fight.
 
 ### Harm that lasts
 
@@ -508,9 +543,9 @@ left beside the creature.
 |---|---|
 | Heal the worst wounded of their side, below half its hit points | Cure Wounds |
 | In the first two rounds, hinder the party | Hold Person, Sleep, Entangle, Faerie Fire, Blindness, Ray of Enfeeblement |
-| In the first two rounds, protect themselves | Bless, Shield of Faith, Blur, Mirror Image |
-| Then whatever hurts most on average, or their weapons | Fireball, Spirit Guardians, Guiding Bolt, Inflict Wounds, Magic Missile, Thunderwave, Heat Metal, Spiritual Weapon and cantrips |
-| As a reaction | Shield |
+| In the first two rounds, protect themselves | Bless, Shield of Faith, Greater Invisibility, Blur, Mirror Image |
+| Then whatever hurts most on average, or their weapons | Cone of Cold, Ice Storm, Fireball, Spirit Guardians, Guiding Bolt, Inflict Wounds, Magic Missile, Thunderwave, Heat Metal, Spiritual Weapon and cantrips |
+| As a reaction, one a round | Shield, Counterspell |
 
 - The spells do what [the table above](#spells-that-last) says, to characters as to creatures. The
   sheet shows who cast a spell on you and how it ends.
@@ -518,13 +553,21 @@ left beside the creature.
   free with **Break free**, a Strength check.
 - **Sleep** leaves you unconscious until you are harmed, or until someone uses their action to
   **Wake an ally**. Elves and half-elves are immune.
+- **Counterspell** (mage): it stops a spell of level 2 or higher that somebody in the party casts. The slot and the
+  action are lost, and the dice log says so. It cannot counter magic items, scrolls and potions, or someone
+  hidden. If your own Counterspell is switched on, you can counter its counter, unless you have just cast a bonus-action
+  spell.
+- **Greater Invisibility** (mage): your attacks on it have disadvantage and its attacks have advantage until its
+  concentration breaks, and nobody can counter what they cannot see. Against three or more it starts
+  with a blast and vanishes on its second turn.
+- Players cannot learn the spells above level 3.
 - A caster concentrates like you do: harm can break the spell, and it ends when the caster falls or is
   put out of action.
 
 Simplified: area spells reach the whole party and spare the caster's side. A creature holding someone
-in its grip does not cast. Creatures do not counter your spells. Left to the story: Command,
+in its grip does not cast. Ice Storm counts as cold damage only, and Flame Strike as fire. Left to the story: Command,
 Suggestion, Charm Person, Geas, Darkness, Fog Cloud, Dispel Magic, Misty Step, Fly, Sanctuary,
-Barkskin, Mage Armor and spells above level 3.
+Barkskin, Mage Armor and most spells above level 3.
 
 ## Searching for loot
 
@@ -674,7 +717,8 @@ this game's Dexterity value for them.
 
 - Only the player whose turn it is can act or suggest leaving the fight. Others can
   still agree to a suggestion, look at their sheet and roll free dice.
-- The server plays the monsters' turns, attacking a random conscious character.
+- The server plays the monsters' turns, attacking a random conscious character. Some
+  [shoot from afar](#creatures-that-shoot).
 - A dying character makes a death saving throw on their turn. Stable and dead
   characters are skipped.
 - **Hold back** ends your turn without acting. The host can **skip** an absent player.

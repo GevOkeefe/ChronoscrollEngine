@@ -22,6 +22,7 @@ from app.rules.spells import SPELLS, Spell
 
 FEY_BLOOD = {"elf", "half_elf"}  # magic cannot put them to sleep
 OPENING_ROUNDS = 2  # when creatures cast the spells that last
+CROWD = 3  # with so many in reach, a blast comes before the caster hides
 _TERM = re.compile(r"(\d+)d(\d+)|(\d+)")
 # What a spell does to a character's conditions, where its data does not name one.
 _CONDITIONS = {"sleep": "unconscious"}
@@ -92,9 +93,13 @@ class EnemyMagicMixin:
         self, enemy: Enemy, target: Character | Companion, ready: dict[str, int]
     ) -> str | None:
         busy = concentration_of(self.state, enemy.id) is not None
+        blast_first = self.state.encounter.round == 1 and self._crowd() >= CROWD and any(
+            SPELLS[k].area and SPELLS[k].kind in DAMAGE_KINDS for k in ready)
         for key in (*HINDERS, *WARDS):
             effect = EFFECTS[key]
             if key not in ready or effect.concentration and busy:
+                continue
+            if key == "greater_invisibility" and blast_first:
                 continue
             if key in WARDS:
                 if not any(s.spell == key for s, _ in self.spells_on(enemy.id)):
@@ -123,13 +128,17 @@ class EnemyMagicMixin:
     def _has_spell(self, target_id: str, key: str) -> bool:
         return any(s.spell == key for s, _ in self.spells_on(target_id))
 
+    def _crowd(self) -> int:
+        """How many an area spell would catch."""
+        standing = sum(c.hp > 0 for c in self.state.characters.values())
+        return standing + len(self.state.companions)
+
     def _harmful_choice(
         self, enemy: Enemy, casting: Casting, ready: dict[str, int]
     ) -> str | None:
         """What hurts most on average: a spell, or its weapons (None)."""
         monster = MONSTERS[enemy.monster]
-        crowd = sum(c.hp > 0 for c in self.state.characters.values())
-        crowd += len(self.state.companions)
+        crowd = self._crowd()
         best, most = None, sum(
             average(dice) for attack in monster.attacks for dice, _ in attack.damage
         )
@@ -163,12 +172,17 @@ class EnemyMagicMixin:
 
     def _counter(self, enemy: Enemy, spell: Spell, level: int) -> bool:
         """Counterspell, cast as a reaction by the first of the party who allows it."""
+        if self.under(enemy.id, "unseen"):
+            return False
+        encounter = self.state.encounter
         for character in self.state.characters.values():
             slot = character.lowest_slot(3)
             if (
                 not character.auto_counterspell or "counterspell" not in character.spells
                 or not slot or character.status != "ok" or not self.can_react(character)
                 or "blinded" in character.conditions  # it must see the casting
+                # After a bonus-action spell only a cantrip can be cast that turn.
+                or encounter.bonus_spell and character.id == encounter.active_id
             ):
                 continue
             character.spend_slot(slot)
@@ -185,6 +199,31 @@ class EnemyMagicMixin:
             # Said in full: "the spell fails" made a model think that Counterspell had.
             self.record(f"{enemy.name}'s {spell.name} is countered and does nothing", PASSED)
             return True
+        return False
+
+    def counters(self, spell: Spell, text: str, seen: bool = True) -> bool:
+        """Whether a creature stops a spell of the acting character, who has just paid for
+        it. It spends its reaction only on spells of level 2 or higher."""
+        if spell.level < 2 or not seen:
+            return False
+        for enemy in self.living_enemies():
+            casting = MONSTERS[enemy.monster].casting
+            if (
+                casting is None or not casting.knows("counterspell") or enemy.reacted
+                or enemy.turned or self.under(enemy.id, "loses_turn")
+                or any(e.condition == "blinded" for _, e in self.spells_on(enemy.id))
+            ):
+                continue
+            level = self._ready_spells(enemy, casting).get("counterspell")
+            if not level:
+                continue
+            self.record(f"{self.actor.name} begins to cast {spell.name}{text}")
+            enemy.reacted = True
+            if self._pay(enemy, casting, SPELLS["counterspell"], level):
+                self.record(
+                    f"{self.actor.name}'s {spell.name} is countered and does nothing", FAILED)
+                return True
+            return False
         return False
 
     def can_react(self, character: Character) -> bool:
@@ -412,11 +451,14 @@ class EnemyMagicMixin:
         casting = MONSTERS[enemy.monster].casting
         if (
             casting is None or not casting.knows("shield") or self._has_spell(enemy.id, "shield")
-            or self.under(enemy.id, "loses_turn")
+            or enemy.reacted or self.under(enemy.id, "loses_turn")
         ):
             return False
         level = self._ready_spells(enemy, casting).get("shield")
-        if not level or not self._pay(enemy, casting, SPELLS["shield"], level):
+        if not level:
+            return False
+        enemy.reacted = True
+        if not self._pay(enemy, casting, SPELLS["shield"], level):
             return False
         self.state.spells = [*self.state.spells, ActiveSpell(
             spell="shield", caster_id=enemy.id, targets=[enemy.id],

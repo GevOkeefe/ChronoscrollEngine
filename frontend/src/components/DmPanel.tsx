@@ -211,7 +211,8 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
         <ul className="dm-enemies" aria-label="Monsters">
           {living.map((e) => (
             <li key={e.id}>
-              {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{slotsLeft(e)}{" "}
+              {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{slotsLeft(e)}
+              {e.shoots && ", shoots from afar"}{" "}
               <span className="hp-edit">
                 <input type="number" min={1} max={999} aria-label={`Hit points to change for ${e.name}`}
                   value={values[`hp:${e.id}`] ?? "5"} onChange={(ev) => set(`hp:${e.id}`, ev.target.value)} />

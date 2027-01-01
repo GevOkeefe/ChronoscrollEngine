@@ -29,6 +29,7 @@ def caster(class_name="cleric", *spells, level=5, enemies=("ogre",), allies=0, r
         turn.state.characters[f"c{number + 2}"] = hero(character_id=f"c{number + 2}")
     for enemy in enemies:
         turn.spawn_enemy(enemy)
+        turn.state.encounter.enemies[-1].engaged = True  # test_archery.py has the bows
     if enemies:
         combat.sync(turn)
     turn.log.clear()
@@ -84,7 +85,7 @@ def test_only_spells_outside_the_table_are_story_effects():
         assert bool(spell.effect) == (key in EFFECTS), key
 
 
-@pytest.mark.parametrize("key", [k for k in EFFECTS if k != "shield"])
+@pytest.mark.parametrize("key", [k for k in EFFECTS if k not in ("shield", "greater_invisibility")])
 def test_every_spell_of_the_table_leaves_a_mark(key):
     effect = EFFECTS[key]
     turn = caster("wizard", key, enemies=("goblin",), allies=1)

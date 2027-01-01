@@ -4,11 +4,15 @@ import json
 
 from app.game import magic
 from app.game.ailments import told
+from app.game.archery import stays_back
 from app.game.engine import TurnContext
 from app.rules import features
 from app.rules.character import Character
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
+
+# What the server keeps count of and the story has no use for.
+_INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent"}
 
 
 def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
@@ -51,10 +55,11 @@ def state_json(turn: TurnContext) -> str:
             for c in turn.state.characters.values()
         ],
         "enemies": [
-            {k: v for k, v in e.model_dump(exclude={"stunned_by", "stunned_turns"}).items()
+            {k: v for k, v in e.model_dump(exclude=_INNER).items()
              if v not in (False, [])}
             | {"armor_class": turn.enemy_armor_class(e)}
             | ({"stunned": True} if e.stunned_by else {})
+            | ({"shoots": True} if stays_back(turn.state, e) else {})
             for e in turn.living_enemies()
         ],
     }

@@ -40,6 +40,7 @@ backend/app/
                         mixes in dm_actions and magic, the spells that last, and wards, which
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
+                        archery: who shoots and webs, powers: what frightens or disables,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
@@ -52,6 +53,7 @@ backend/app/
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
                         riders (what a monster's hit does besides damage, and its traits),
+                        powers (what frightens or disables without a hit),
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,
                         features (class features and their choices, as data), choosing (making a

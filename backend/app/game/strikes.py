@@ -66,6 +66,7 @@ class StrikesMixin:
         self.check_strike(weapon, charges)
         strike = blow(actor, weapon)
         self._check_extras(strike, smite, reckless, stunning)
+        target.engaged = target.engaged or not strike.ranged
         standing = [e.id for e in self.living_enemies()]
 
         props = weapon.properties if weapon else {}
@@ -224,6 +225,7 @@ class StrikesMixin:
         self, target: Enemy, strike: Blow, bonus: int, crit_range: int,
         harm: str | None, magical: bool, low_dice: Again | None,
     ) -> str:
+        target.engaged = True
         hit, critical, roll_text = self.aim_at(
             target, strike.to_hit, self.attack_mode(target.id), crit_range,
             roller=self.actor_id, weapon=True,

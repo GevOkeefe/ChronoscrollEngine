@@ -51,6 +51,7 @@ class SpellEffect:
     # Attacks against the target.
     veiled: bool = False  # disadvantage
     veiled_from: frozenset[str] = frozenset()  # only from these kinds (empty: everyone)
+    unseen: bool = False  # advantage on its own attacks, whatever it does
     hidden: bool = False  # advantage on its own attacks; attacking or casting ends the spell
     images: int = 0  # attacks may strike one of these instead
     misty: bool = False  # half damage from what is not magical; no attacks, spells or items
@@ -164,6 +165,10 @@ EFFECTS: dict[str, SpellEffect] = {
         "ally", "invisible",
         "attacks with advantage, is attacked with disadvantage; attacking or casting ends it",
         lasts="hour", more_per_slot=1, veiled=True, hidden=True),
+    "greater_invisibility": SpellEffect(  # only creatures cast it
+        "self", "invisible",
+        "attacks with advantage and is attacked with disadvantage; its spells cannot be countered",
+        veiled=True, unseen=True),
     # The party's health
     "heroism": SpellEffect(
         "ally", "heroic", "temporary hit points every turn, and no fear",

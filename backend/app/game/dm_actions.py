@@ -200,28 +200,42 @@ class DmActionsMixin:
             raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
+        if self.grow(enemy):
+            return self.log[-1]
         if (cast := self.cast_as_enemy(enemy, target, advantage)) is not None:
             return cast
+        told = self.use_power(enemy, target)
+        if told and not monster.power.free:
+            return " ".join(told)
         if monster.breath and self._breath_ready(enemy, monster.breath):
             return self._breathe(enemy, monster.breath)
         target = self.face(enemy, target)
         if target is None:
             return self.log[-1]
-        attacks = monster.attacks[:1] if self.under(enemy.id, "one_attack") else monster.attacks
-        messages = self.gaze(enemy, monster.gaze, target)
+        if (webbed := self.throw_web(enemy, target, advantage)) is not None:
+            return " ".join([*told, *webbed])
+        attacks, afar = self.choose_attacks(enemy)
+        if self.under(enemy.id, "one_attack"):
+            attacks = attacks[:1]
+        # Eyes that turn to stone do so up close.
+        stared = [] if afar else self.gaze(enemy, monster.gaze, target)
+        messages = [*told, *stared]
         for index, attack in enumerate(attacks):
             # A creature turns away once its target is down, and may itself fall.
             if index and target.hp == 0 or enemy.hp == 0:
                 break
             stone = not isinstance(target, Companion) and self.is_stone(target)
-            if messages and stone:
+            if (stared or index) and stone:
                 break
             if attack.instead and (
                 isinstance(target, Companion) or stone or self.suffering(target, "curse")
             ):
                 attack = attack.instead
-            using = f" ({attack.name})" if len(attacks) > 1 else ""
-            messages += self.strike(enemy, attack, target, advantage, using)
+            using = f" ({attack.name})" if len(attacks) > 1 or afar else ""
+            messages += self.strike(
+                enemy, attack, target, advantage, " from afar" * afar + using,
+                spell=afar and attack.spell,
+            )
         return " ".join(messages)
 
     def _breath_ready(self, enemy: Enemy, breath: Breath) -> bool:

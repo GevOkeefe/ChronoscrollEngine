@@ -43,6 +43,7 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r" rolls with the blow: half damage$", " rolls with the blow"),
     (r" is exhausted \(level \d\)$", " is exhausted"),
     (r" shines with holy light \(\+\d+ to hit\)$", " shines with holy light"),
+    (r" is caught in the web$", " is caught in a web"),
     # Saving throws and checks.
     (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
     (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),

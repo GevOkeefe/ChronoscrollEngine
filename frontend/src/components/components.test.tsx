@@ -505,6 +505,18 @@ test("tells a player about a suggestion until they answer it", () => {
   expect(document.title).toContain("Your move");
 });
 
+test("marks the creatures that shoot from afar", () => {
+  const fight = fighting(0);
+  fight.encounter.enemies = [
+    { ...fight.encounter.enemies[0], shoots: true },
+    { ...fight.encounter.enemies[0], id: "o", name: "Orc", shoots: false },
+  ];
+  render(<Encounter snapshot={fight} token="t" character={hero} isHost={false} disabled={false} />);
+  const [goblin, orc] = screen.getAllByRole("listitem");
+  expect(goblin.textContent).toContain("shoots from afar");
+  expect(orc.textContent).not.toContain("shoots");
+});
+
 test("announces your turn and blocks acting before it", () => {
   expect(noticesFor(fighting(0), "c1").map((n) => n.text)).toEqual(["It is your turn."]);
   expect(noticesFor(fighting(1), "c1")).toEqual([]);

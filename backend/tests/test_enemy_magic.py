@@ -408,7 +408,7 @@ def test_a_cantrip_is_not_worth_it():
 def test_stronger_magic_takes_an_ability_check():
     for roll, countered in ((FAIL, False), (HOLD, True)):
         turn = counter("mage")
-        foe(turn).slots_used = {"1": 4, "2": 3, "3": 3}
+        foe(turn).slots_used = {"1": 4, "2": 3, "3": 3, "5": 1}
         acts(turn, roll)
         assert "(level 4)" in log(turn) and "int check vs DC 14" in log(turn)
         assert ("is countered" in log(turn)) is countered and spent(turn) == 1
@@ -467,3 +467,100 @@ def test_the_switch_is_for_those_who_know_the_spell(client):
     assert done.status_code == 200
     host.call("PATCH", "/api/character/reactions", json={"shield": False})
     assert host.state()["characters"][0]["auto_counterspell"] is True
+
+
+# --- creatures that counter, and stronger magic -------------------------------------------
+
+def versus_mage(*spells, late=False, **slots):
+    """A wizard of level 5 whose turn it is, and a mage with these slots already spent."""
+    turn = wizard(*spells, enemies=("mage",), level=5)
+    turn.actor.hp = turn.actor.max_hp = 60
+    turn.end_spells(list(turn.state.spells))
+    foe(turn).slots_used, foe(turn).reacted = {k.strip("l"): v for k, v in slots.items()}, False
+    foe(turn).hp = foe(turn).max_hp = 200
+    return again(turn)
+
+
+def test_a_mage_counters_a_fireball():
+    turn = versus_mage("fireball")
+    turn.cast("fireball", 3, foe(turn).id)
+    assert log(turn).split("\n") == [
+        "Ada begins to cast Fireball (level 3 slot)", "Mage 1 casts Counterspell (level 3)",
+        "Ada's Fireball is countered and does nothing",
+    ]
+    assert foe(turn).hp == 200 and foe(turn).slots_used == {"3": 1} and foe(turn).reacted
+    assert turn.actor.spell_slots["3"].used == 1 and turn.action_used
+
+
+def test_it_has_one_reaction_a_round():
+    turn = versus_mage("fireball", "magic_missile")
+    turn.cast("fireball", 3, foe(turn).id)
+    again(turn).cast("fireball", 3, foe(turn).id)
+    assert foe(turn).hp < 200
+    before = foe(turn).hp
+    again(turn).cast("magic_missile", 1, foe(turn).id)  # nor can it raise its Shield
+    assert foe(turn).hp < before
+    turn.start_enemy_turn(foe(turn))
+    assert not foe(turn).reacted
+
+
+@pytest.mark.parametrize("why_not", ["level", "slots", "reacted", "turned", "stunned", "hidden"])
+def test_when_it_cannot_counter(why_not):
+    turn = versus_mage("fireball", "magic_missile")
+    spell = "magic_missile" if why_not == "level" else "fireball"
+    if why_not == "slots":
+        foe(turn).slots_used = {"3": 3, "4": 3, "5": 1}
+    elif why_not == "stunned":
+        foe(turn).stunned_by, foe(turn).stunned_turns = "c1", 1
+    elif why_not == "hidden":
+        turn.actor.effects = {"hidden": 1}
+    elif why_not != "level":
+        setattr(foe(turn), why_not, True)
+    turn.cast(spell, 0, foe(turn).id)
+    assert "Counterspell" not in log(turn)
+
+
+def test_the_counter_can_be_countered():
+    turn = versus_mage("fireball", "counterspell")
+    turn.actor.auto_counterspell = True
+    turn.cast("fireball", 3, foe(turn).id)
+    assert "Mage 1's Counterspell is countered" in log(turn) and foe(turn).hp < 200
+    assert turn.actor.spell_slots["3"].used == 2 and foe(turn).slots_used == {"3": 1}
+
+
+def test_a_countered_lasting_spell_leaves_nothing():
+    turn = versus_mage("hold_person")
+    turn.cast("hold_person", 2, foe(turn).id)
+    assert active(turn) == [] and turn.actor.spell_slots["2"].used == 1 and turn.action_used
+
+
+def test_a_mage_vanishes():
+    turn = versus_mage()
+    turn.state.encounter.round = 1
+    acts(turn)
+    assert active(turn) == ["greater_invisibility"]
+    assert turn.enemy_attack_mode(foe(turn), "c1", spell=True) == "advantage"
+    assert turn.attack_mode(foe(turn).id) == "disadvantage"
+    turn.actor.auto_counterspell, turn.actor.spells = True, [*turn.actor.spells, "counterspell"]
+    acts(turn)
+    assert "Mage 1 casts" in log(turn) and "Ada casts Counterspell" not in log(turn)
+
+
+def test_against_a_crowd_the_blast_comes_first():
+    turn = fight("mage", allies=2)
+    acts(turn)
+    assert "casts Cone of Cold (level 5)" in log(turn) and active(turn) == []
+    turn.state.encounter.round = 2
+    acts(turn)
+    assert active(turn) == ["greater_invisibility"]
+
+
+def test_players_cannot_learn_the_strong_spells():
+    from app.rules.items import scroll_spell
+    from app.rules.spells import SPELLS
+    for key in ("ice_storm", "cone_of_cold", "blight", "flame_strike", "greater_invisibility"):
+        assert SPELLS[key].classes == () or not SPELLS[key].classes
+        assert SPELLS[key].level > 3 and scroll_spell(f"Scroll of {SPELLS[key].name}") is None
+    assert SPELLS["ice_storm"].damage_type == "cold"
+    assert SPELLS["flame_strike"].damage_type == "fire"
+    assert SPELLS["cone_of_cold"].dice == "8d8"

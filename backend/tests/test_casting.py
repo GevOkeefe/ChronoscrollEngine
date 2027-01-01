@@ -9,10 +9,10 @@ SMALL = 6  # the strongest challenge a party of level 5 can meet
 # Deliberate gaps: what stays with the Dungeon Master's story.
 STORY = {
     "animal_messenger", "barkskin", "calm_emotions", "charm_person", "command",
-    "cone_of_cold", "counterspell", "create_food_and_water", "dancing_lights", "darkness",
+    "create_food_and_water", "dancing_lights", "darkness",
     "detect_evil_and_good", "detect_magic", "detect_thoughts", "disguise_self",
     "dispel_evil_and_good", "dispel_magic", "dream", "druidcraft", "fly", "fog_cloud", "geas",
-    "goodberry", "greater_invisibility", "greater_restoration", "ice_storm",
+    "goodberry", "greater_restoration",
     "lesser_restoration", "light", "longstrider", "mage_armor", "mage_hand", "major_image",
     "minor_illusion", "misty_step", "nondetection", "pass_without_trace", "plane_shift",
     "prestidigitation", "protection_from_poison", "sanctuary", "scrying", "shillelagh",

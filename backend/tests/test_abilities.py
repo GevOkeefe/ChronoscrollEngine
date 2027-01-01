@@ -16,6 +16,7 @@ from tests.test_rules import context, hero
 def _fight(character, enemy="ogre", rolls=()):
     turn = context(character)
     turn.spawn_enemy(enemy)
+    turn.state.encounter.enemies[-1].engaged = True
     combat.sync(turn)
     turn.rng = ScriptedRng(*rolls, fallback=15)
     return turn

@@ -28,6 +28,7 @@ _ANY_SAVE = re.compile(r"DC (\d+) (\w+) saving throw")
 _DRAIN = re.compile(r"(?:or|have) its hit point maximum (?:is )?reduced by an amount equal to")
 _WEAKEN = re.compile(r"Strength score is reduced by (\d*d\d+)")
 _WOUND = re.compile(r"lose \d+ \((\d+d\d+)\) hit points at the start of each of its turns")
+_WEBBING = re.compile(r"is restrained by webbing\. .*?DC (\d+) Strength check")
 _STANCH = re.compile(r"DC (\d+) Wisdom \(Medicine\)")
 _CURSED_WITH = re.compile(r"cursed with ([a-z ]+)")
 _WORSENS = re.compile(r"hit point maximum (?:decreases )?by \d+ \((\d+d\d+)\)")
@@ -54,6 +55,7 @@ class Rider:
     hinders: bool = False  # disadvantage on checks and Wisdom saves
     at_once: bool = False  # missing the save by 5 or more petrifies without a second one
     stanch: int = 0  # the Medicine check that closes a wound
+    clings: bool = False  # a web: it holds on without the creature, and takes Strength to break
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,12 @@ def read_harm(text: str) -> Rider | None:
                      conditions=("poisoned",) if ill else (),
                      unhealing="natural" if "except by magical means" in rest else "")
     return None
+
+
+def read_web(text: str) -> Rider | None:
+    """What a thrown web does."""
+    web = _WEBBING.search(text)
+    return Rider(escape_dc=int(web[1]), conditions=("restrained",), clings=True) if web else None
 
 
 def read_rider(text: str) -> Rider | None:

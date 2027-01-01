@@ -91,7 +91,10 @@ class WardsMixin:
             return [self.record(f"{prefix}, hit", FAILED),
                     *self.apply_rider(enemy, attack.rider, target)]
         weak = attack.melee and self.under(enemy.id, "enfeebled")
-        parts = [(self._damage_roll([dice], critical), kind) for dice, kind in attack.damage]
+        parts = [
+            (self._damage_roll([self.grown(enemy, dice)], critical), kind)
+            for dice, kind in attack.damage
+        ]
         if traits.martial_advantage and backed:  # its owner has one attack a turn
             extra = self._damage_roll([traits.martial_advantage], critical)
             self.record(f"{enemy.name} presses the advantage of numbers: {extra} more damage")

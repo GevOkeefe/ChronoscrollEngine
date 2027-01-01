@@ -1,4 +1,4 @@
-"""Spell list for spell levels 0-3.
+"""Spell list for spell levels 0-3, with a few higher ones that only creatures cast.
 
 kind: attack (roll to hit), save (target saves), auto (always lands), heal,
 boon and hinder (they last and change the dice, see spell_effects.py),
@@ -154,6 +154,12 @@ SPELLS: dict[str, Spell] = {s.key: s for s in (
     # Not real spells: what a Wand of Paralysis and a Ring of the Ram do. No class learns them.
     _spell(1, "Paralyzing Ray", ""),
     _spell(1, "Spectral Ram", "", "attack", "2d10", "2d10"),
+    # Only creatures cast these.
+    _spell(4, "Blight", "", "save", "8d8", "1d8", "con", True),
+    _spell(4, "Greater Invisibility", ""),
+    _spell(4, "Ice Storm", "", "save", "2d8+4d6", "1d8", "dex", True, True),
+    _spell(5, "Cone of Cold", "", "save", "8d8", "1d8", "con", True, True),
+    _spell(5, "Flame Strike", "", "save", "4d6+4d6", "1d6", "dex", True, True),
 )}
 
 MAX_LISTED_LEVEL = 3
@@ -166,6 +172,8 @@ _DAMAGE_TYPES = {
     "ice_knife": "cold", "searing_smite": "fire", "witch_bolt": "lightning",
     "hunger_of_hadar": "cold", "spectral_ram": "force",
 }
+# Spells with two kinds of damage count as the larger one.
+_MAIN_DAMAGE = {"ice_storm": "cold", "flame_strike": "fire"}
 # They deal damage only later, or when something sets them off.
 _STORY_ONLY = {"glyph_of_warding"}
 _DICE = re.compile(r"(\d+)d(\d+)(\+\d+)?")
@@ -227,7 +235,7 @@ def _add_srd_spells() -> None:
     for record in srd.load("Spells"):
         key = key_for(record["name"])
         key = _SAME_SPELL.get(key, key)
-        if record["level"] > MAX_LISTED_LEVEL:
+        if record["level"] > MAX_LISTED_LEVEL and key not in SPELLS:
             continue
         if key not in SPELLS:
             classes = tuple(c["index"] for c in record["classes"])
@@ -238,7 +246,8 @@ def _add_srd_spells() -> None:
             *(fact.replace("**", "") for fact in spell_facts(record)),
             srd.text(record), *record.get("higher_level", []),
         ]
-        damage_type = record.get("damage", {}).get("damage_type", {}).get("index", "")
+        damage_type = _MAIN_DAMAGE.get(key) or (
+            record.get("damage", {}).get("damage_type", {}).get("index", ""))
         SPELLS[key] = replace(
             SPELLS[key], damage_type=damage_type, description="\n".join(text)
         )

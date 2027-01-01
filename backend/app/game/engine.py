@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
 from app.game.ailments import AilmentsMixin
+from app.game.archery import ArcheryMixin
 from app.game.curses import CursesMixin
 from app.game.dm_actions import DmActionsMixin
 from app.game.enemy_magic import EnemyMagicMixin
@@ -18,6 +19,7 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     ActiveSpell, Combatant, Command, Companion, Encounter, Enemy, GameState, Intent, Loot, LootItem,
     Remains, RestPlan, RestProposal, _combine, _required,
 )
+from app.game.powers import PowersMixin
 from app.game.strikes import StrikesMixin
 from app.game.talents import TalentsMixin, points_of
 from app.game.wards import WardsMixin
@@ -33,9 +35,13 @@ from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 
+class Countered(Exception):
+    """A creature stopped the spell. Raised once it is paid for, before it does anything."""
+
+
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
-    CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin,
+    CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -134,6 +140,7 @@ class TurnContext(
         encounter.current = encounter.round = 0
         encounter.bonus_used, encounter.extra_actions = False, 0
         encounter.bonus_spell, encounter.reacted = False, []
+        encounter.braved = []
         self.record(message)
         self.end_lasting("minutes")
         self.loosen()
@@ -177,6 +184,7 @@ class TurnContext(
 
     def companion_attack(self, companion: Companion, enemy: Enemy) -> None:
         for attack in ALL_MONSTERS[companion.monster].attacks:
+            enemy.engaged = enemy.engaged or attack.melee
             if enemy.hp <= 0:
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
@@ -362,6 +370,8 @@ class TurnContext(
             spell, metamagic, slot_level, target_id, second_id, choice
         ) if metamagic else (0, "")
 
+        seen = not self.unseen(actor)  # before the casting gives them away
+
         def pay() -> None:
             if free:
                 actor.feat_cast_used = True
@@ -374,6 +384,8 @@ class TurnContext(
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
             self._show_hand(spell, choice)
+            if self.counters(spell, slot_text, seen):
+                raise Countered
 
         ability = actor.feat_ability if from_feat else actor.rules.caster_ability
         return self._work(spell, Source(
@@ -393,8 +405,12 @@ class TurnContext(
 
     def _work(self, spell: Spell, source: Source, target_id: str | None) -> str:
         """What a spell does once it is known where its power comes from."""
-        standing = [e.id for e in self.living_enemies()]
-        told = self._play_out(spell, source, target_id)
+        standing, start = [e.id for e in self.living_enemies()], len(self.log)
+        try:
+            told = self._play_out(spell, source, target_id)
+        except Countered:
+            self.action_used = True
+            told = ". ".join(self.log[start:])
         self.heightened = ""
         return ". ".join([told, *self.reap(standing)])
 

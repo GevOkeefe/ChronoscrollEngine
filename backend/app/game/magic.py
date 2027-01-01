@@ -272,7 +272,8 @@ class MagicMixin:
         if enemy.id == self.heightened:
             self.heightened = ""
             advantage = _combine(advantage, "disadvantage")
-        resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance
+        resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance or (
+            ability == "str" and enemy.large)
         weak = ability == "dex" and self.under(enemy.id, "snared") or any(
             e.weak_save == ability for _, e in self.spells_on(enemy.id)
         )
@@ -317,7 +318,10 @@ class MagicMixin:
             e.averse and s.caster_id == target_id for s, e in self.spells_on(enemy.id)
         )
         hampered = veiled or averse or self.under(enemy.id, "hampered")
-        return "disadvantage" if hampered else "none"
+        return _combine(
+            "disadvantage" if hampered else "none",
+            "advantage" if self.under(enemy.id, "unseen") else "none",
+        )
 
     def weapon_bonus(self, character: Character) -> int:
         return sum(e.weapon_bonus for _, e in self.spells_on(character.id))
@@ -694,6 +698,7 @@ class MagicMixin:
         enemy = next((e for e in self.living_enemies() if e.id == enemy_id), None)
         if enemy is None:
             return
+        self.pass_beat(enemy.id)
         for active in list(self.state.spells):
             effect = effect_of(active)
             if effect.slick and enemy.id in active.targets:

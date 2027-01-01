@@ -149,9 +149,11 @@ class AfflictionsMixin:
                 target_id=target.id, source_id=enemy.id, source=enemy.name,
                 conditions=list(rider.conditions), dc=rider.dc if rider.saves_again else 0,
                 ability=rider.ability if rider.saves_again else "",
-                escape_dc=rider.escape_dc, lasts=rider.lasts,
+                escape_dc=rider.escape_dc, lasts=rider.lasts, clings=rider.clings,
             ))
-        if rider.escape_dc:
+        if rider.clings:
+            line = f"{target.name} is caught in the web"
+        elif rider.escape_dc:
             line = f"{enemy.name} holds {target.name}: {' and '.join(rider.conditions)}"
         else:
             line = f"{target.name} is {' and '.join(fresh)}"
@@ -217,14 +219,18 @@ class AfflictionsMixin:
                 self._free(affliction)
 
     def loosen(self) -> None:
-        """A creature that fell or cannot act lets go, and so does one whose prey is down."""
+        """A creature that fell or cannot act lets go, and so does one whose prey is down.
+        What a fallen creature did for a few turns ends with it; its web stays."""
+        standing = {e.id for e in self.living_enemies()}
         able = {
             e.id for e in self.living_enemies()
             if not e.turned and not self.under(e.id, "loses_turn")
         }
         for affliction in list(self.state.encounter.afflictions):
             target = self.state.characters.get(affliction.target_id)
-            if affliction.escape_dc and not affliction.spell and (
+            if affliction.beats and affliction.source_id not in standing:
+                self._wear_off(affliction)
+            elif affliction.escape_dc and not affliction.spell and not affliction.clings and (
                 affliction.source_id not in able or target is None or not target.hp
             ):
                 self._free(affliction)
@@ -235,7 +241,8 @@ class AfflictionsMixin:
         """Whom it is holding: it keeps attacking them."""
         return next((
             a.target_id for a in self.state.encounter.afflictions
-            if a.source_id == enemy.id and a.escape_dc and not a.spell and a.target_id in self.prey()
+            if a.source_id == enemy.id and a.escape_dc and not (a.spell or a.clings)
+            and a.target_id in self.prey()
         ), None)
 
     def break_free(self) -> str:
@@ -252,8 +259,8 @@ class AfflictionsMixin:
         self._use_action()
         grip = max(grips, key=lambda a: a.escape_dc, default=None)
         dc = grip.escape_dc if grip and grip.escape_dc else GROUP_DC
-        skill = "str"  # which is what tears the plants of Entangle
-        if not (grip and grip.spell):
+        skill = "str"  # which is what tears webs and the plants of Entangle
+        if not (grip and (grip.spell or grip.clings)):
             skill = max(("athletics", "acrobatics"), key=actor.skill_modifier)
         hindered = HINDERS_CHECKS & set(actor.conditions)
         roll = self.check(actor, skill, "disadvantage" if hindered else "none")
@@ -299,7 +306,8 @@ class AfflictionsMixin:
                 e for e in self.state.encounter.enemies if e.id == affliction.source_id
             ), None)
             roll = self.check(
-                character, affliction.ability, "advantage" if hardy else "none", save=True,
+                character, affliction.ability, "advantage" if hardy else
+                "disadvantage" if affliction.hard and source and source.hp else "none", save=True,
                 spell=bool(affliction.spell), foe=source,
             )
             saved = roll.total >= affliction.dc
@@ -320,7 +328,10 @@ class AfflictionsMixin:
                             f"{character.name} shakes off {SPELLS[affliction.spell].name}", PASSED)
 
     def start_enemy_turn(self, enemy: Enemy) -> None:
-        """Regeneration, unless something stopped it since its last turn."""
+        """Its reaction is back, what it did for a while wears off, and it regenerates,
+        unless something stopped that since its last turn."""
+        enemy.reacted = False
+        self.pass_beat(enemy.id)
         traits = MONSTERS[enemy.monster].traits
         stopped, enemy.seared = enemy.seared, False
         if not traits.regeneration or enemy.hp >= enemy.max_hp:

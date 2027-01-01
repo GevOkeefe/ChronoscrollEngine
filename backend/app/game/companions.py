@@ -115,6 +115,7 @@ def summon(turn: TurnContext, spell_key: str, form: str, name: str = "") -> str:
     if rules.kind == "undead" and sum(c.kind == "undead" for c in mine) >= MAX_UNDEAD:
         raise RuleError(f"{actor.name} cannot control more undead")
 
+    seen = not turn.unseen(actor)
     if rules.uses_slot:
         fitting = [
             int(level) for level, pool in actor.spell_slots.items()
@@ -123,6 +124,8 @@ def summon(turn: TurnContext, spell_key: str, form: str, name: str = "") -> str:
         actor.spend_slot(min(fitting, default=spell.level))
     if rules.kind == "familiar":
         actor.change_gold(-FAMILIAR_COST_CP)
+    if fighting and turn.counters(spell, "", seen):
+        return f"{actor.name} tries to cast {spell.name}, but the spell is countered."
     turn.record(f"{actor.name} casts {spell.name}")
 
     if rules.kind != "undead":  # casting again replaces what the spell made before
