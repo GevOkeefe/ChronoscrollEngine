@@ -292,6 +292,9 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 
 /* --- banners ----------------------------------------------------------- */
 .level-up-area { padding: 0.4rem 1rem; max-height: 45vh; overflow-y: auto; flex-shrink: 0; }
+.swap { margin-top: 0.8rem; }
+.swap > label, .swap > button { margin-top: 0.5rem; }
+.swap > small { display: block; margin-top: 0.3rem; }
 .feature-choices .picker label { align-content: start; }
 .feature-choices .picker small { flex-basis: 100%; }
 .feature-choices button { margin-top: 0.6rem; }

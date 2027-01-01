@@ -6,6 +6,7 @@ Counts follow the 2014 SRD class tables; several effects are simplified (see REA
 from dataclasses import asdict, dataclass
 
 from app.rules.character import Character
+from app.rules.features import DAILY
 
 SLOT_COST = {1: 2, 2: 3, 3: 5}  # sorcery points to recover a spell slot
 
@@ -19,6 +20,7 @@ class Resource:
     recharge: str  # short | long
     points: bool = False  # shown as a number rather than single uses
     subclass: str = ""
+    invocation: str = ""  # the warlock's choice that brings it
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,8 @@ RESOURCES = {r.key: r for r in (
     Resource("natural_recovery", "Natural Recovery", "druid", 2, "long", subclass="land"),
     Resource("sorcery", "Sorcery points", "sorcerer", 2, "long", points=True),
     Resource("arcane_recovery", "Arcane Recovery", "wizard", 1, "long"),
+    *(Resource(key, key.replace("_", " ").title().replace(" Of ", " of ").replace(" The ", " the "),
+               "warlock", 2, "long", invocation=key) for key in DAILY),
 )}
 
 ABILITIES = {a.key: a for a in (
@@ -116,6 +120,7 @@ def maximum(character: Character, key: str) -> int:
     if (
         character.class_name != resource.class_name or level < resource.level
         or resource.subclass not in ("", character.subclass)
+        or resource.invocation and not character.chose("invocations", resource.invocation)
     ):
         return 0
     if key == "rage":
@@ -133,6 +138,11 @@ def maximum(character: Character, key: str) -> int:
 
 def remaining(character: Character, key: str) -> int:
     return max(0, maximum(character, key) - character.resources_used.get(key, 0))
+
+
+def daily_spells(character: Character) -> list[str]:
+    """Spells an invocation still lets the character cast today."""
+    return [spell for key, spell in DAILY.items() if remaining(character, key)]
 
 
 def recharges_on(character: Character, key: str) -> str:

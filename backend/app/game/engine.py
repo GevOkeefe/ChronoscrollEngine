@@ -30,8 +30,9 @@ from app.rules.data import MONSTERS
 from app.rules.dice import (
     Advantage, Again, D20Result, DiceError, RandomSource, RollResult, roll_d20, roll_dice,
 )
+from app.rules.features import DAILY
 from app.rules.monsters import ALL_MONSTERS
-from app.rules.resources import spend
+from app.rules.resources import remaining, spend
 from app.rules.spell_effects import EFFECTS
 from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
@@ -336,9 +337,14 @@ class TurnContext(
         at_will = spell_key in actor.at_will and (not known or slot_level == 0) and (
             not target_id or self.character(target_id) is actor
         )
+        # Others work once a day, with a slot.
+        invocation = next((key for key, taught in DAILY.items() if taught == spell_key
+                           and not known and actor.chose("invocations", key)), "")
+        if invocation and not remaining(actor, invocation):
+            raise RuleError(f"{actor.name} cannot cast {spell.name} again before a long rest")
         if spell is not None and spell_key in actor.at_will and not (known or at_will):
             raise RuleError(f"{actor.name} can cast {spell.name} only on themselves")
-        if spell is None or not (known or at_will):
+        if spell is None or not (known or at_will or invocation):
             raise RuleError(f"{actor.name} does not know the spell {spell_key!r}")
         if spell_key in SUMMONING_SPELLS:
             raise RuleError(f"Cast {spell.name} from the Companions panel")
@@ -381,6 +387,8 @@ class TurnContext(
                 actor.feat_cast_used = True
             elif spell.level and not at_will:
                 actor.spend_slot(slot_level)
+            if invocation:
+                spend(actor, invocation)
             if metamagic:
                 spend(actor, "sorcery", points)
                 self.record(f"{metamagic.capitalize()} Spell ({points_of(points)})")

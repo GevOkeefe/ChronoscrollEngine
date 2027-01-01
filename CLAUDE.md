@@ -20,7 +20,7 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
    game state. Routes validate and authorize, then delegate to it; they do not mutate state.
 3. **No endpoint edits a character.** Ability scores come from server rolls at creation. Afterwards
    scores, HP, items and gold change only through game actions the server resolves: turns, rests,
-   level-ups, one-time choices of class features, class abilities, loot, dropping an item, the ledger and
+   level-ups, one-time choices of class features, one swapped spell or invocation a level, class abilities, loot, dropping an item, the ledger and
    the human DM's toolbox.
 4. **Validate model output.** Tool arguments are checked and rejected when invalid; `referee.py`
    and `ledger.py` guard against invented items, creatures and money. Never trust model text.

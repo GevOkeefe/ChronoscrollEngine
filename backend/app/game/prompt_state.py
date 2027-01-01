@@ -9,6 +9,7 @@ from app.game.engine import TurnContext
 from app.rules import features
 from app.rules.character import Character
 from app.rules.monsters import ALL_MONSTERS
+from app.rules.resources import daily_spells
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 # What the server keeps count of and the story has no use for.
@@ -34,7 +35,7 @@ def _character_state(c: Character, acting: bool, armor_class: int, harm: list[st
             "armor_class": armor_class,
             "gold_gp": c.gold_cp / 100,
             "spell_slots": {lvl: p.remaining for lvl, p in c.spell_slots.items()},
-            "known_spells": [*c.spells, *c.feat_spells],
+            "known_spells": [*c.spells, *c.feat_spells, *daily_spells(c)],
             "features": features.told(c),
             "items": [
                 f"{i.name}{f' x{i.quantity}' if i.quantity > 1 else ''}"

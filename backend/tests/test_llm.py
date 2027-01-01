@@ -617,6 +617,42 @@ def test_an_unnamed_creature_is_not_guessed(action, reply):
     assert not context.turn.living_enemies() and len(provider.prompts) == 1
 
 
+@pytest.mark.parametrize("clerk", [[], [Step(text="Done.")], [LLMError("gone")]])
+@pytest.mark.parametrize(("action", "reply", "monster", "count"), [
+    ("I attack the goblins!", "Two snarling goblins leap at you.", "goblin", 2),
+    ("I attack the wolves!", "The wolves circle you.", "wolf", 1),
+    (MEPHIT, "A small, serpentine creature with glowing seams, a magma mephit, darts by.",
+     "magma-mephit", 1),
+])
+def test_the_server_adds_the_creature_when_the_clerk_does_not(
+    clerk, action, reply, monster, count,
+):
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text=reply)], clerk)
+    context = dm_context(provider)
+    context.turn.state.characters["c2"] = hero(character_id="c2")
+    for character in context.turn.state.characters.values():
+        character.level = 3
+    outcome = run(send_prompt_to_dm(context, action))
+    assert [e.monster for e in context.turn.living_enemies()] == [monster] * count
+    assert any("so they were added" in n for n in outcome.notices)
+
+
+@pytest.mark.parametrize(("action", "reply"), [
+    ("I attack the goblin!", "The goblin is gone. Only its tracks are left."),
+    ("I attack the goblin!", "You swing at the spot, but the goblin isn't there."),
+    ("I attack the goblin!", "The goblin lies dead at your feet."),
+    ("I attack!", "A goblin leaps at you."),  # the player named nothing
+    ("I attack the tarrasque and the troll!", "The troll towers over you."),  # too strong
+])
+def test_the_server_adds_nothing_by_mistake(action, reply):
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text=reply)], [])
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, action))
+    assert not context.turn.living_enemies()
+
+
 def test_reply_length_scales_the_cap_within_bounds():
     from app.game.reply_length import MAX_CAP, MIN_CAP, prompt_line, reply_cap
 

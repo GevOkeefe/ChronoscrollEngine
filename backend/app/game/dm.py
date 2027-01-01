@@ -51,6 +51,10 @@ _TOLD_BEFORE = (
 )
 # "A small creature, vaguely reptilian": someone is there, but the reply does not say who.
 _NAMELESS = "creature|beast|monster|being|figure|thing|animal"
+# In a sentence about a creature: it is not there, or no threat any more.
+_ABSENT = re.compile(
+    r"\b(?:no|not|never|none|nobody|nothing|nowhere|gone|empty|dead|corpse|lifeless|imagin\w*|"
+    r"might|vanish\w*|fle[de]|flees|escapes?)\b|n't\b", re.IGNORECASE)
 SPAWN_PROMPT = (
     "You are the rules clerk of a fifth-edition game. The narration below brought "
     "creatures into a fight, but the game engine was never told. Call spawn_enemy once "
@@ -58,6 +62,7 @@ SPAWN_PROMPT = (
     "Add nothing the narration does not mention. Write no story."
 )
 _SPAWN_CALLS = 3
+_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
 adventure: an impartial referee and a vivid storyteller. You serve the truth of the \
@@ -589,6 +594,14 @@ async def _converse(
     return without_leaks("\n\n".join(texts))
 
 
+def _named(kind: str) -> str:
+    """A pattern for one or many of a kind: wolf, wolves."""
+    kind = kind.lower()
+    if kind.endswith("f"):
+        return re.escape(kind[:-1]) + "(?:f|ves)"
+    return re.escape(kind) + "(?:e?s)?"
+
+
 def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
     """SRD creatures the narration brought in although the engine knows of none.
 
@@ -610,10 +623,7 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
         kind = monster.name.lower()
         if key in known or kind.split()[-1] in turn.imagined or key in turn.imagined:
             continue
-        if kind.endswith("f"):
-            pattern = re.escape(kind[:-1]) + "(?:f|ves)"  # wolf, wolves
-        else:
-            pattern = re.escape(kind) + "(?:e?s)?"
+        pattern = _named(kind)
         if re.search(_TOLD_BEFORE + pattern + r"\b", narrative, re.IGNORECASE):
             found.append(monster.name)
         if re.search(rf"\b{pattern}\b", action, re.IGNORECASE) and any(
@@ -626,23 +636,46 @@ def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str
     return (meant or found)[:_SPAWN_CALLS]
 
 
+def _stands_there(narrative: str, kind: str) -> bool:
+    """Whether some sentence speaks of the creature, and none says that it is not there."""
+    about = re.compile(rf"\b(?:{_named(kind.split()[-1])}|(?:{_NAMELESS})s?)\b", re.IGNORECASE)
+    sentences = [s for s in re.split(r"[.!?\n]+", narrative) if about.search(s)]
+    return bool(sentences) and not any(_ABSENT.search(s) for s in sentences)
+
+
 async def _spawn_told(
-    context: DMContext, narrative: str, kinds: list[str], usage: _Usage
+    context: DMContext, narrative: str, action: str, kinds: list[str], usage: _Usage
 ) -> bool:
-    """Ask once for the spawn_enemy calls the model left out. True if any creature joined."""
+    """Ask once for the spawn_enemy calls the model left out. True if any creature joined.
+
+    If that brings nothing either, a creature that both the player and the reply speak of
+    joins without the model, under the same limits.
+    """
     spec = [t for t in TOOL_SPECS if t.name == "spawn_enemy"]
     conversation = context.provider.start(
         context.model, SPAWN_PROMPT,
         f"<narration>\n{narrative}\n</narration>\nLikely creatures: {', '.join(kinds)}.",
         spec,
     )
-    step = await conversation.step(True)
-    usage.add(step)
-    joined = False
-    for call in step.tool_calls[:_SPAWN_CALLS]:
-        if call.name == "spawn_enemy":
-            joined |= not execute_tool(context.turn, call).is_error
-    return joined
+    try:
+        step = await conversation.step(True)
+        usage.add(step)
+        calls = [c for c in step.tool_calls[:_SPAWN_CALLS] if c.name == "spawn_enemy"]
+    except LLMError:
+        calls = []
+    joined = [c for c in calls if not execute_tool(context.turn, c).is_error]
+    for kind in () if joined else kinds:
+        named = re.search(rf"\b{_named(kind)}\b", action, re.IGNORECASE)
+        if not named or not _stands_there(narrative, kind):
+            continue
+        several = re.search(
+            rf"\b({'|'.join(_NUMBERS)})\s+(?:[a-z-]+\s+){{0,2}}?{_named(kind.split()[-1])}\b",
+            narrative, re.IGNORECASE)
+        call = ToolCall("server", "spawn_enemy", {
+            "monster": kind, "count": _NUMBERS[several[1].lower()] if several else 1})
+        if not execute_tool(context.turn, call).is_error:
+            joined.append(call)
+    return bool(joined)
 
 
 async def _narrate_again(context: DMContext, action: str, usage: _Usage) -> str:
@@ -681,15 +714,11 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
             narrative = await _converse(context, action, notices, usage)
             told = _told_creatures(narrative, action, context) if narrative else []
-            if told:
-                try:
-                    if await _spawn_told(context, narrative, told, usage):
-                        notices.append(
-                            "The Dungeon Master described creatures without bringing them "
-                            "into the game, so they were added."
-                        )
-                except LLMError:
-                    pass  # the story still stands; the players can try again
+            if told and await _spawn_told(context, narrative, action, told, usage):
+                notices.append(
+                    "The Dungeon Master described creatures without bringing them "
+                    "into the game, so they were added."
+                )
             problem = _problem_with(narrative, context) if narrative else None
             if problem:
                 first = narrative

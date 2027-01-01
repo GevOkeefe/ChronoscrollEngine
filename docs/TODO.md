@@ -236,7 +236,10 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Fight size limit left as it is.** In a simulation of the largest fights, one character alone wins about 5 points more
       often on average (a rogue of level 5: 41% before, 72% now), parties of four 0-2 points.
 - [x] Creatures that shoot, so that Deflect Missiles and the Shield of Missile Attraction have something to do (Step 14).
-- [ ] *(later)* Swapping an invocation at a new level; Giant Killer; invocations that cast Bane, Slow and Bestow Curse.
+- [x] **Swapping** one spell and one invocation at each level (`rules/choosing.py`, `components/Swaps.tsx`), for every class that casts
+      (the user's choice; the rules allow it for four of them).
+- [x] **Giant Killer**, and the invocations that cast Bane, Slow and Bestow Curse once a day. In a simulation Giant Killer is the best
+      choice for a hunter alone against one big creature, and no better than the others next to a cleric.
 
 ## Step 14: Smarter creatures
 
@@ -251,11 +254,12 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       Blood Frenzy, Rampage, Brave, burning bodies and Death Burst. In the simulation of the largest fights, parties are unchanged and
       single characters win about 1 point less often.
 - [x] **Fights that did not begin** when the model wrote "a small creature" without naming it: the one the player attacks now joins.
-- [ ] *(later)* In 1 of 12 openings with the small local model no fight began: the reply named the creature, but the model left out
-      the call twice. The server could then add the creature itself.
+- [x] **The server adds the creature itself** when player and reply both speak of it and the model leaves out the call twice. What is
+      left: now and then the small local model ignores the creature altogether (1 of 12 openings), and then no fight begins.
 - [ ] *(watch)* From that simulation: four magma mephits against four of level 2 (46% lost, 36% before; their breath does most of it), a
       minotaur against one of level 5 (63%, 49% before), two warhorses against two of level 2 (24%, 14% before).
-- [ ] *(later)* Traits about surprise and distraction: a spy's Sneak Attack, a bugbear's and doppelganger's Surprise Attack.
+- [ ] *(later)* Ambush and surprise: sneaking up on creatures, a spy's Sneak Attack, a bugbear's and doppelganger's Surprise Attack.
+      The user's choice: whoever is surprised has disadvantage on initiative, and does not lose a turn.
 - [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

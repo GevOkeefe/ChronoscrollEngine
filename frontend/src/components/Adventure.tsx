@@ -192,7 +192,9 @@ export function ActionBar(
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
   const atWill = character.at_will ?? [];
-  const spells = [...new Set([...character.spells, ...character.feat_spells, ...atWill])];
+  const spells = [...new Set([
+    ...character.spells, ...character.feat_spells, ...atWill, ...(character.daily_spells ?? []),
+  ])];
   const talents = character.talents ?? [];
   const left = (key: string) => (character.resources ?? []).find((r) => r.key === key)?.left ?? 0;
   const skills = [...Object.keys(rules.skills), ...ABILITIES];

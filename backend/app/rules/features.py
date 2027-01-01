@@ -120,6 +120,10 @@ AT_WILL = {
     "eldritch_sight": "detect_magic", "mask_of_many_faces": "disguise_self",
     "misty_visions": "silent_image", "beast_speech": "speak_with_animals",
 }
+# Spells an invocation lets a warlock cast once a day, with a slot.
+DAILY = {
+    "thief_of_five_fates": "bane", "mire_the_mind": "slow", "sign_of_ill_omen": "bestow_curse",
+}
 BEGUILING = ("deception", "persuasion")
 METAMAGIC_COST = {"empowered": 1, "heightened": 3, "quickened": 2}  # twinned: the spell's level
 _COLORS = {
@@ -151,6 +155,9 @@ CHOICES: dict[str, Choice] = {c.key: c for c in (
                "Once a turn, 1d8 more damage to a creature that is already hurt."),
         Option("horde_breaker", "Horde Breaker",
                "Once a turn, one more attack with the same weapon on another creature."),
+        Option("giant_killer", "Giant Killer",
+               "When a Large or bigger creature attacks you hand to hand, you strike back as "
+               "your reaction."),
     )),
     Choice("land_cantrip", "Circle cantrip", "One more druid cantrip.",
            {"druid/land": ((2, 1),)}),
@@ -195,7 +202,12 @@ CHOICES: dict[str, Choice] = {c.key: c for c in (
         Option("eldritch_sight", "Eldritch Sight", "Detect Magic at will."),
         Option("fiendish_vigor", "Fiendish Vigor", "False Life on yourself at will."),
         Option("mask_of_many_faces", "Mask of Many Faces", "Disguise Self at will."),
+        Option("mire_the_mind", "Mire the Mind", "Slow once a day, with a spell slot."),
         Option("misty_visions", "Misty Visions", "Silent Image at will."),
+        Option("sign_of_ill_omen", "Sign of Ill Omen",
+               "Bestow Curse once a day, with a spell slot."),
+        Option("thief_of_five_fates", "Thief of Five Fates",
+               "Bane once a day, with a spell slot."),
         Option("thirsting_blade", "Thirsting Blade", "Two attacks with a melee weapon."),
     )),
 )}

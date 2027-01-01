@@ -17,6 +17,7 @@ import { useConfirm } from "./components/Confirm";
 import { CombatStrip } from "./components/CombatStrip";
 import { Companions } from "./components/Companions";
 import { FeatureChoices } from "./components/FeatureChoices";
+import { Swaps } from "./components/Swaps";
 import { LevelUp } from "./components/LevelUp";
 import { Lobby } from "./components/Lobby";
 import { LootPanel } from "./components/LootPanel";
@@ -346,6 +347,14 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             rules={rules}
             activeSpells={snapshot.spells}
             afflictions={snapshot.encounter.afflictions}
+            swaps={(
+              <Swaps
+                character={mine}
+                rules={rules}
+                token={seat.token}
+                disabled={offline || snapshot.encounter.enemies.some((e) => e.hp > 0)}
+              />
+            )}
             onStopSpell={offline ? undefined : () => run(() =>
               api(`/session/${seat.sessionId}/concentration`, {
                 token: seat.token, method: "DELETE",

@@ -182,6 +182,12 @@ class ChooseFeatures(_Body):
     picks: list[_text(40)] = Field(min_length=1, max_length=5)
 
 
+class SwapFeature(_Body):
+    kind: Literal["spell", "invocations"]
+    out: _text(40)
+    into: _text(40)
+
+
 class QuickCast(_Body):
     # Left out with an item: a thief uses a potion.
     spell: Annotated[str, StringConstraints(max_length=40)] = ""

@@ -21,14 +21,14 @@ from app.models import (
 )
 from app.rules import features
 from app.rules.character import Character, Item
-from app.rules.choosing import pending, settle
+from app.rules.choosing import pending, settle, swaps
 from app.rules import gear
 from app.rules.data import ABILITIES, SKILLS
 from app.rules.items import description
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 from app.rules.progression import can_level_up, level_up_choices, next_level_xp
-from app.rules.resources import ability_view, resource_view
+from app.rules.resources import ability_view, daily_spells, resource_view
 from app.rules.sheet import sheet_figures
 from app.rules.spells import SPELLS
 
@@ -253,6 +253,8 @@ def character_view(character: Character) -> dict:
         "traits": [*traits, *features.described(character)],
         "choices": pending(character) if character.status != "dead" else [],
         "at_will": character.at_will,
+        "daily_spells": daily_spells(character),
+        "swaps": swaps(character) if character.status != "dead" else [],
         # What the player adds to an action by ticking a box.
         "talents": [
             f for f in ("reckless", "stunning_strike", "fast_hands") if character.has(f)

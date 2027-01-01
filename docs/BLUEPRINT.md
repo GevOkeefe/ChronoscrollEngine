@@ -477,9 +477,11 @@ Class features are data in `rules/features.py`: which class, subclass and level 
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
 open, makes a choice (`POST /api/character/features`, once, never in a fight) and, in `settle`, grants what
 subclass and choices teach; `settle` also runs whenever a game is loaded, so older characters catch up.
+`swap` in the same file (`POST /api/character/swap`) replaces one spell and one invocation at each level; the levels used are
+kept in `Character.features` too, so a new level opens the next swap by itself.
 `rules/blows.py` works out one weapon strike for both the sheet and `game/strikes.py`, so the two
 cannot disagree. `game/talents.py` holds the rest: Hide, Frenzy, stuns, metamagic, and the reactions the
-server takes by itself (Protection, Cutting Words, Uncanny Dodge), which share one a round with Shield.
+server takes by itself (Protection, Cutting Words, Uncanny Dodge, Giant Killer), which share one a round with Shield.
 
 Harm that lasts (drained life or Strength, stone, wounds, diseases, curses) is an affliction with its `harm` set, read by
 `riders.read_harm` and applied by `game/ailments.py`. The afflictions are the only record of what was taken: `weigh` adds

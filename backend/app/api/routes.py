@@ -323,6 +323,11 @@ async def choose_features(body: schemas.ChooseFeatures, player: Player, manager:
     return await manager.choose_features(player, body.feature, body.picks)
 
 
+@router.post("/character/swap")
+async def swap_feature(body: schemas.SwapFeature, player: Player, manager: Manager) -> dict:
+    return await manager.swap_feature(player, body.kind, body.out, body.into)
+
+
 @router.delete("/session/{session_id}/concentration")
 async def stop_concentrating(session_id: UUID, player: Player, manager: Manager) -> dict:
     _same_session(player, session_id)

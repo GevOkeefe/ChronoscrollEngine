@@ -52,6 +52,13 @@ class WardsMixin:
     ) -> list[str]:
         """One attack by a creature, from the roll to everything that follows from it.
         `using` names the attack or the spell, for the log."""
+        lines = self._settle_strike(enemy, attack, target, advantage, using, spell)
+        return lines + self.strike_back(enemy, attack, target)
+
+    def _settle_strike(
+        self, enemy: Enemy, attack: Attack, target: Character | Companion,
+        advantage: Advantage, using: str, spell: bool,
+    ) -> list[str]:
         if not spell:
             target = self.draw_shot(attack, target)
         companion = isinstance(target, Companion)

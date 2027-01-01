@@ -10,7 +10,7 @@ from app.rules.character import RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Again, roll_dice
 from app.rules.monsters import Attack
-from app.rules.resources import ability_view, remaining
+from app.rules.resources import ability_view, daily_spells, remaining
 from app.rules.sheet import sheet_figures
 from tests.conftest import ScriptedRng
 from tests.test_features import made
@@ -708,3 +708,129 @@ def test_pact_familiars():
     other.actor.spells, other.actor.gold_cp = ["find_familiar"], 5000
     with pytest.raises(RuleError, match="cannot summon"):
         summon(other, "find_familiar", "imp")
+
+
+# --- a spell a day -------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("invocation", "spell", "choice"), [
+    ("thief_of_five_fates", "bane", ""), ("mire_the_mind", "slow", ""),
+    ("sign_of_ill_omen", "bestow_curse", "turns"),
+])
+def test_an_invocation_casts_once_a_day_with_a_slot(invocation, spell, choice):
+    turn = warlock(invocation)
+    actor = turn.actor
+    assert daily_spells(actor) == [spell] and spell not in actor.spells
+    used = sum(p.used for p in actor.spell_slots.values())
+    again(turn, fallback=1).cast(spell, 0, foe(turn).id, choice)
+    assert spell in active(turn)
+    assert sum(p.used for p in actor.spell_slots.values()) == used + 1
+    assert daily_spells(actor) == []
+    turn.action_used = False
+    refused(turn, "before a long rest", lambda: turn.cast(spell, 0, foe(turn).id, choice))
+    actor.short_rest()
+    assert daily_spells(actor) == []
+    actor.long_rest()
+    assert daily_spells(actor) == [spell]
+
+
+def test_without_a_slot_the_casting_is_not_lost():
+    turn = warlock("thief_of_five_fates")
+    for pool in turn.actor.spell_slots.values():
+        pool.used = pool.max
+    refused(turn, "slot", lambda: turn.cast("bane", 0, foe(turn).id))
+    assert daily_spells(turn.actor) == ["bane"]
+
+
+def test_a_countered_casting_is_spent():
+    turn = warlock("mire_the_mind", enemies=("mage",))
+    again(turn, fallback=1).cast("slow", 0, foe(turn).id)
+    assert "countered" in log(turn) and "slow" not in active(turn)
+    assert daily_spells(turn.actor) == []
+
+
+def test_others_cannot_cast_it():
+    turn = warlock("devils_sight")
+    refused(turn, "does not know", lambda: turn.cast("bane", 0, foe(turn).id))
+
+
+# --- Giant Killer --------------------------------------------------------------------------
+
+def killer(enemy="ogre", weapons=("longsword",), **kwargs):
+    return fighting("ranger", "hunter", 5, weapons, enemies=(enemy,),
+                    chosen={"prey": ["giant_killer"]}, **kwargs)
+
+
+def attacked(turn, *rolls, target="c1", fallback=1):
+    again(turn, *rolls, fallback=fallback)
+    turn._enemies_acted.clear()
+    turn.enemy_attack(foe(turn).id, target)
+    return log(turn)
+
+
+@pytest.mark.parametrize("blow_rolls", [(MISS,), (HIT, 3, 3)])
+def test_a_giant_killer_strikes_back_hit_or_miss(blow_rolls):
+    turn = killer(allies=1)
+    turn.actor_id, turn.attacks_locked = "c2", True  # somebody else's turn
+    again(turn, *blow_rolls, HIT, 5, fallback=1).action_used = True
+    turn.enemy_attack(foe(turn).id, "c1")
+    told = log(turn)
+    assert "Ada strikes back" in told and "Ada attacks Ogre 1 with Longsword" in told
+    assert foe(turn).hp < foe(turn).max_hp
+    assert (turn.actor_id, turn.action_used, turn.attacks_locked) == ("c2", True, True)
+
+
+def test_only_once_a_round():
+    turn = killer()
+    assert "strikes back" in attacked(turn, MISS, MISS)
+    assert "strikes back" not in attacked(turn, MISS, MISS)
+    turn.state.encounter.reacted = []
+    assert "strikes back" in attacked(turn, MISS, MISS)
+
+
+@pytest.mark.parametrize("change", [
+    lambda t: setattr(t.actor, "conditions", ["blinded"]),
+    lambda t: setattr(t.actor, "conditions", ["paralyzed"]),
+    lambda t: setattr(t.actor, "features", {"prey": ["colossus_slayer"]}),
+    lambda t: setattr(t.actor, "effects", {"hidden": "yes"}),
+    lambda t: setattr(t.state.encounter, "reacted", ["c1"]),
+])
+def test_when_nobody_strikes_back(change):
+    turn = killer()
+    change(turn)
+    assert "strikes back" not in attacked(turn, MISS, MISS, MISS)
+
+
+def test_small_or_burning_creatures_are_left_alone():
+    assert "strikes back" not in attacked(killer("goblin"), MISS)
+    assert MONSTERS["salamander"].size == "large"
+    assert "strikes back" not in attacked(killer("salamander"), MISS, MISS)
+
+
+def test_a_throw_from_afar_is_not_answered():
+    turn = killer()
+    foe(turn).engaged = foe(turn).opened = False
+    told = attacked(turn, MISS)
+    assert "from afar" in told and "strikes back" not in told
+
+
+def test_a_grown_duergar_is_big():
+    turn = killer("duergar")
+    assert "strikes back" not in attacked(turn, MISS, MISS)
+    foe(turn).large = True
+    assert "strikes back" in attacked(turn, MISS, MISS)
+
+
+def test_a_giant_that_falls_attacks_no_more():
+    turn = killer("brown-bear")
+    assert MONSTERS["brown-bear"].size == "large" and len(MONSTERS["brown-bear"].attacks) == 2
+    foe(turn).hp = 1
+    told = attacked(turn, MISS, HIT, 5)
+    assert told.count("Brown Bear 1 attacks") == 1 and foe(turn).hp == 0
+
+
+def test_it_takes_the_best_weapon_for_the_distance():
+    told = attacked(killer(weapons=("longbow", "dagger", "longsword")), MISS, MISS, MISS)
+    assert "with Longsword" in told and "disadvantage" not in told
+    told = attacked(killer(weapons=("longbow",)), MISS, MISS, MISS)
+    assert "with Longbow" in told and "disadvantage" in told
+    assert "with Unarmed strike" in attacked(killer(weapons=()), MISS, MISS)

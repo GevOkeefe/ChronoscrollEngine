@@ -140,6 +140,14 @@ export interface Character {
   }[];
   /** Spells cast on oneself without a slot. */
   at_will?: string[];
+  /** Spells an invocation still lets them cast today, with a slot. */
+  daily_spells?: string[];
+  /** What can be given up for something else at this level. Spells are bare keys. */
+  swaps?: {
+    key: "spell" | "invocations";
+    out: { key: string; label?: string; text?: string }[];
+    into: { key: string; label?: string; text?: string }[];
+  }[];
   /** Extras the player adds to an action: reckless, stunning_strike, fast_hands. */
   talents?: string[];
   armor_class: number;

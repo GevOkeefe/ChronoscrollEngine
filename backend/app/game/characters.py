@@ -8,7 +8,7 @@ from app.game.common import AuthPlayer, GameError
 from app.game.engine import GameState, TurnContext
 from app.models import CharacterRow, PlayerRow, SessionRow, new_id
 from app.rules.character import Character, RuleError
-from app.rules.choosing import choose
+from app.rules.choosing import choose, swap
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
 from app.rules.progression import level_up
 
@@ -112,6 +112,17 @@ class CharactersMixin:
             if any(e.hp > 0 for e in state.encounter.enemies):
                 raise GameError("Finish the fight before choosing", 409)
             choose(character, feature, picks)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
+
+    async def swap_feature(self, player: AuthPlayer, kind: str, out: str, into: str) -> dict:
+        """Replace a spell or an invocation with another, once at each level."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            if any(e.hp > 0 for e in state.encounter.enemies):
+                raise GameError("Finish the fight before swapping", 409)
+            swap(character, kind, out, into)
 
         return await self._mutate(player.session_id, change, owner=player.id)
 

@@ -5,6 +5,7 @@ import type { Character, Rules, Seat, Snapshot } from "../api";
 import { ActionBar } from "./Adventure";
 import { CharacterSheet } from "./CharacterSheet";
 import { FeatureChoices } from "./FeatureChoices";
+import { Swaps } from "./Swaps";
 import { noticesFor } from "./Notifications";
 
 const zero = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
@@ -181,4 +182,47 @@ test("the sheet uses abilities that cost nothing, and has the Cutting Words swit
   expect(onUse).toHaveBeenCalledWith(expect.objectContaining({ ability: "hide" }));
   await userEvent.click(screen.getByLabelText(/Use Cutting Words/));
   expect(onAutoCuttingWords).toHaveBeenCalledWith(true);
+});
+
+const swaps = [
+  { key: "spell", out: [{ key: "burning_hands" }], into: [{ key: "mage_armor" }] },
+  { key: "invocations", out: [{ key: "devils_sight", label: "Devil's Sight", text: "" }],
+    into: [{ key: "thief_of_five_fates", label: "Thief of Five Fates", text: "Bane once a day." }] },
+];
+
+test("a spell and an invocation are swapped, each on its own", async () => {
+  const me = { ...ora, swaps } as unknown as Character;
+  const { container, rerender } = render(
+    <Swaps character={me} rules={rules} token="t" disabled={false} />);
+  await userEvent.click(screen.getByText("Swap a spell"));
+  const [spellButton, otherButton] = screen.getAllByRole("button", { name: "Swap", hidden: true });
+  expect((spellButton as HTMLButtonElement).disabled).toBe(true);
+  const [out] = screen.getAllByLabelText("Give up");
+  const [into, other] = screen.getAllByLabelText("Learn instead");
+  await userEvent.selectOptions(out, screen.getByText("Burning Hands (level 1)"));
+  await userEvent.selectOptions(into, "mage_armor");
+  expect(screen.getByText("AC 13")).toBeTruthy();
+  await userEvent.click(spellButton);
+  expect(calls).toEqual([["/api/character/swap",
+    { kind: "spell", out: "burning_hands", into: "mage_armor" }]]);
+  await userEvent.selectOptions(other, "Thief of Five Fates");
+  expect(screen.getByText("Bane once a day.")).toBeTruthy();
+  expect((otherButton as HTMLButtonElement).disabled).toBe(true); // nothing given up yet
+
+  rerender(<Swaps character={me} rules={rules} token="t" disabled />);
+  expect(screen.getAllByText("Finish the fight first.")).toHaveLength(2);
+  rerender(<Swaps character={{ ...me, swaps: [] }} rules={rules} token="t" disabled={false} />);
+  expect(container.innerHTML).toBe("");
+});
+
+test("a spell of an invocation is offered while it can be cast, and takes a slot", async () => {
+  bar({ daily_spells: ["burning_hands"] } as never, "cast");
+  expect((screen.getByLabelText("Spell slot") as HTMLSelectElement).textContent)
+    .toBe("Level 1 slot");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1].intent).toMatchObject({ spell: "burning_hands", slot_level: 1 });
+  cleanup();
+  render(<CharacterSheet character={{ ...ora, daily_spells: ["burning_hands"] } as Character}
+    rules={rules} />);
+  expect(screen.getByText("once a day")).toBeTruthy();
 });

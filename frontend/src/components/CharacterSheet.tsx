@@ -174,7 +174,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onWear,
+  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onWear, swaps,
 }: {
   character: Character;
   rules: Rules;
@@ -199,6 +199,8 @@ export function CharacterSheet({
   play?: Play;
   /** Given, attacks, spells and items offer to fill in the action bar. */
   onShortcut?: (shortcut: Omit<Shortcut, "n">) => void;
+  /** Shown below the spells: swapping one for another. */
+  swaps?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("Stats");
   const { confirm, dialog } = useConfirm();
@@ -214,7 +216,8 @@ export function CharacterSheet({
     if (await confirm(question, "Copy it")) onCopy?.(item.id);
   };
   const atWill = c.at_will ?? [];
-  const spells = [...new Set([...c.spells, ...c.feat_spells, ...atWill])]
+  const daily = c.daily_spells ?? [];
+  const spells = [...new Set([...c.spells, ...c.feat_spells, ...atWill, ...daily])]
     .map((key) => ({ key, spell: rules.spells[key] }))
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0));
   const tabs = TABS.filter((t) => t !== "Spells" || spells.length > 0);
@@ -516,6 +519,9 @@ export function CharacterSheet({
                 <span>{spell?.name ?? key}</span>
                 <small>{spell?.level ? `level ${spell.level}` : "cantrip"}</small>
                 {atWill.includes(key) && <span className="tag">at will</span>}
+                {daily.includes(key) && !c.spells.includes(key) && (
+                  <span className="tag">once a day</span>
+                )}
                 {spell?.kind && spell.kind !== "utility" && (
                   <span className="tag" title={spell.effect}>{spellHint(spell)}</span>
                 )}
@@ -529,6 +535,7 @@ export function CharacterSheet({
               </li>
             ))}
           </ul>
+          {swaps}
         </>
       ))}
 

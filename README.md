@@ -111,7 +111,8 @@ because your action ends the turn. Counts follow the 2014 class tables.
 
 When there is something to choose, the panel **Choose your features** opens above the sheet: right after
 creation, after a new level, and once for characters made before these features existed. It explains
-each option. You can play on and choose later, but not during a fight, and **a choice is final**.
+each option. You can play on and choose later, but not during a fight, and **a choice is final**, except
+for [swaps](#swapping-a-spell-or-an-invocation).
 
 | Choice | Who | Options |
 |---|---|---|
@@ -120,12 +121,25 @@ each option. You can play on and choose later, but not during a fight, and **a c
 | Favored enemy and terrain | Ranger 1 | Told to the Dungeon Master, who can give advantage for them |
 | Metamagic, two | Sorcerer 3 | Empowered, Heightened, Quickened, Twinned; one for each casting, chosen next to the spell |
 | Pact Boon | Warlock 3 | Blade (any melee weapon, and it is magical), Chain (an imp, quasit, pseudodragon or sprite as familiar), Tome (three cantrips from any class) |
-| Invocations, two and a third at 5 | Warlock 2 | Agonizing Blast, Armor of Shadows, Beast Speech, Beguiling Influence, Devil's Sight, Eldritch Sight, Fiendish Vigor, Mask of Many Faces, Misty Visions, and Thirsting Blade (level 5, Pact of the Blade) |
+| Invocations, two and a third at 5 | Warlock 2 | Agonizing Blast, Armor of Shadows, Beast Speech, Beguiling Influence, Devil's Sight, Eldritch Sight, Fiendish Vigor, Mask of Many Faces, Misty Visions, and Thirsting Blade (level 5, Pact of the Blade). Once a day, with a spell slot: Thief of Five Fates (Bane), and from level 5 Mire the Mind (Slow) and Sign of Ill Omen (Bestow Curse) |
 
 - **Two-Weapon Fighting** works with a Nick weapon you have mastered: its second strike adds your modifier.
 - **At will:** spells of an invocation cost no slot and are cast on yourself.
 - **Empowered Spell** rolls the lowest damage dice again, if they show half or less.
 - **Twinned Spell** needs a spell with one target; Magic Missile, Scorching Ray and Eldritch Blast are not such spells.
+
+### Swapping a spell or an invocation
+
+Under **Spells** on your sheet, **Swap a spell** replaces one spell you know with another of your class,
+once at each level from 2. Warlocks also have **Swap an invocation**, from level 3. Existing characters
+can use the swap of the level they are at. It works at any time outside a fight.
+
+- Cantrips stay, and so do spells from a subclass, a circle land, a feat or a pact.
+- *Simplified:* in the rules this happens at the moment you gain the level, and only bards, rangers,
+  sorcerers and warlocks swap spells. Clerics, druids, paladins and wizards prepare new ones after each
+  long rest; here they swap one a level instead. A wizard loses the spell that is given up.
+- A warlock who chose Beguiling Influence before swaps existed keeps it: the game did not note which
+  skills it brought.
 
 ### Official subclasses
 
@@ -141,11 +155,14 @@ those take its place, for existing characters too. Spells a character already kn
 | Champion | Critical hits on 19 and 20 (here from level 1) |
 | Open Hand | 3: a Flurry of Blows hit knocks the target down unless it makes a DEX save |
 | Oath of Devotion | 3: oath spells and a Channel Divinity for **Sacred Weapon** (Charisma modifier to hit, magical, for the fight) or **Turn the Unholy** |
-| Hunter | 3: your choice of **Colossus Slayer** (1d8 more once a turn against the hurt) or **Horde Breaker** (one more attack on another enemy) |
+| Hunter | 3: your choice of **Colossus Slayer** (1d8 more once a turn against the hurt), **Horde Breaker** (one more attack on another enemy) or **Giant Killer** (your reaction strikes back at a Large or bigger creature that attacks you hand to hand, hit or miss) |
 | Thief | 3: **Fast Hands**, a potion as a bonus action |
 | Draconic Bloodline | 1: Armor Class 13 + DEX without armor, and a dragon ancestor you choose |
 | The Fiend | 1: bringing down an enemy gives temporary HP (Charisma modifier + level) |
 | School of Evocation | 2: evocation spells are copied into the spellbook at half the cost. Its +2 spell damage stays |
+
+**Giant Killer** is taken by the server, with your best melee weapon; with only a bow, at disadvantage. It
+does not give away your hiding place, end your Invisibility or Sanctuary, or strike a creature whose body burns you.
 
 **Exhaustion** here comes only from Frenzy, one level a fight. Level 1: disadvantage on checks and
 initiative. Level 2: half speed. Level 3: disadvantage on attacks and saves, and no more Frenzy. A long
@@ -1058,8 +1075,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" \
   - Left out, because there are no positions or they are pure story: Divine Sense, Primeval Awareness, Step of
     the Wind, Slow Fall, Second-Story Work, the other uses of Cunning Action (Dash, Disengage), the rest
     of the Open Hand Technique, Repelling Blast, and Careful, Distant, Extended and Subtle Spell.
-  - Also left out: Giant Killer, invocations that cast Bane, Slow or Bestow Curse, and swapping an
-    invocation at a new level. A rage lasts for the whole fight, and Wild Shape gives only temporary HP.
+  - A rage lasts for the whole fight, and Wild Shape gives only temporary HP.
   - A Fast Hands potion may be magical (the book allows only ordinary objects). Destroyed undead give XP.
 - Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
   opportunity attacks or reactions other than Shield, Counterspell and those of class features. The push and slow masteries are narrated only.

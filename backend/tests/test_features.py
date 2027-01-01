@@ -6,7 +6,7 @@ from app.game import repository
 from app.game.prompt_state import state_json
 from app.rules import features
 from app.rules.character import Character, RuleError
-from app.rules.choosing import choose, pending, settle
+from app.rules.choosing import choose, given, pending, settle, swap, swaps
 from app.rules.creation import Choices, create_character
 from app.rules.data import CLASSES, SUBCLASSES
 from app.rules.features import CHOICES, FEATURES, LAND_SPELLS
@@ -316,3 +316,118 @@ def test_told_matches_the_choices():
     for key in ("favored_enemy", "favored_terrain", "ancestor", "boon"):
         assert key in CHOICES
     assert features.told(made("fighter")) == []
+
+
+# --- swapping --------------------------------------------------------------------------
+
+def offer(character, kind):
+    found = next((s for s in swaps(character) if s["key"] == kind), None)
+    return found and tuple({o["key"] for o in found[side]} for side in ("out", "into"))
+
+
+CASTERS = [(c.key, s.key) for c in CLASSES.values() if c.caster
+           for s in SUBCLASSES.values() if s.class_name == c.key]
+
+
+@pytest.mark.parametrize(("class_name", "subclass"), CASTERS)
+@pytest.mark.parametrize("level", [2, 5])
+def test_every_caster_swaps_one_spell_a_level(class_name, subclass, level):
+    character = made(class_name, subclass, level)
+    out, into = offer(character, "spell")
+    assert not out & set(given(character)) and not into & set(character.spells)
+    assert all(SPELLS[s].level for s in out | into)
+    old, new, count = min(out), max(into), len(character.spells)
+    assert SPELLS[new].name in swap(character, "spell", old, new)
+    assert new in character.spells and old not in character.spells
+    assert len(character.spells) == count
+    with pytest.raises(RuleError, match="nothing to swap"):
+        swap(character, "spell", new, old)
+    settle(character)
+    assert old not in character.spells
+    if level == 2:
+        character.level = 3
+        assert offer(character, "spell")
+
+
+def test_who_has_no_spell_to_swap():
+    assert swaps(made("fighter", level=5)) == []
+    assert swaps(made("wizard", level=1)) == []
+
+
+@pytest.mark.parametrize(("out", "into", "why"), [
+    ("cure_wounds", "guiding_bolt", "Cure wounds cannot be given up"),  # of the life domain
+    ("CANTRIP", "guiding_bolt", "cannot be given up"),
+    ("fireball", "guiding_bolt", "cannot be given up"),  # not known
+    ("OWN", "fireball", "not on offer"),  # of another class
+    ("OWN", "spirit_guardians", "not on offer"),  # too high a level
+    ("OWN", "KNOWN", "not on offer"), ("OWN", "sacred_flame", "not on offer"),
+])
+def test_a_swap_that_is_refused(out, into, why):
+    cleric = made("cleric", "life", 2)
+    own = [s for s in cleric.spells if SPELLS[s].level and s not in given(cleric)]
+    cantrip = next(s for s in cleric.spells if not SPELLS[s].level)
+    names = {"OWN": own[0], "KNOWN": own[1], "CANTRIP": cantrip}
+    before = cleric.model_dump()
+    with pytest.raises(RuleError, match=why):
+        swap(cleric, "spell", names.get(out, out), names.get(into, into))
+    assert cleric.model_dump() == before
+
+
+def test_giving_up_shield_switches_it_off():
+    wizard = made("wizard", level=2)
+    wizard.spells = [*[s for s in wizard.spells if s != "shield"], "shield"]
+    wizard.auto_shield = True
+    swap(wizard, "spell", "shield", min(offer(wizard, "spell")[1]))
+    assert not wizard.auto_shield
+
+
+def test_a_warlock_swaps_an_invocation():
+    warlock = made("warlock", "fiend", 2, invocations=["agonizing_blast", "devils_sight"])
+    assert offer(warlock, "invocations") is None  # from the next level on
+    warlock.level = 3
+    assert "thirsting_blade" not in offer(warlock, "invocations")[1]
+    assert "mire_the_mind" not in offer(warlock, "invocations")[1]
+    told = swap(warlock, "invocations", "devils_sight", "thief_of_five_fates")
+    assert told == "Ada takes up Thief of Five Fates in place of Devil's Sight"
+    assert warlock.picked("invocations") == ["agonizing_blast", "thief_of_five_fates"]
+    assert offer(warlock, "invocations") is None and offer(warlock, "spell")
+    warlock.level = 5
+    assert {"mire_the_mind", "sign_of_ill_omen"} <= offer(warlock, "invocations")[1]
+    assert "thirsting_blade" not in offer(warlock, "invocations")[1]
+    choose(warlock, "boon", ["blade"])
+    assert "thirsting_blade" in offer(warlock, "invocations")[1]
+
+
+def test_beguiling_influence_takes_back_only_what_it_brought():
+    warlock = made("warlock", "fiend", 2)
+    warlock.skills = ["arcana", "deception"]
+    choose(warlock, "invocations", ["beguiling_influence", "devils_sight"])
+    assert warlock.skills == ["arcana", "deception", "persuasion"]
+    warlock.level = 3
+    swap(warlock, "invocations", "beguiling_influence", "agonizing_blast")
+    assert warlock.skills == ["arcana", "deception"]
+    warlock.level = 4
+    swap(warlock, "invocations", "devils_sight", "beguiling_influence")
+    assert "persuasion" in warlock.skills
+
+
+def test_an_older_warlock_keeps_beguiling_influence():
+    warlock = made("warlock", "fiend", 5)
+    warlock.features = {"boon": ["blade"],
+                        "invocations": ["beguiling_influence", "devils_sight", "misty_visions"]}
+    assert offer(warlock, "invocations")[0] == {"devils_sight", "misty_visions"}
+
+
+def test_swapping_over_the_network(client, fake):  # noqa: F811
+    host = host_game(client, "warlock")
+    path, body = "/api/character/swap", {"kind": "spell", "out": "hex", "into": "bane"}
+    assert host.character()["swaps"] == []  # not at the first level
+    assert client.post(path, json=body).status_code == 401
+    assert host.call("POST", path, json={**body, "kind": "style"}).status_code == 422
+    assert host.call("POST", path, json={**body, "extra": 1}).status_code == 422
+    refused = host.call("POST", path, json=body)
+    assert refused.status_code == 422 and "nothing to swap" in refused.text
+    fake.script = [spawn("goblin"), Step(text="A goblin appears.")]
+    host.act()
+    refused = host.call("POST", path, json=body)
+    assert refused.status_code == 409 and "Finish the fight" in refused.text

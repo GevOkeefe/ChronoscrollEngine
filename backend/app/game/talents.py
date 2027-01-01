@@ -6,16 +6,19 @@ from dataclasses import replace
 
 from app.game.magic import choose, concentration_of, effect_of
 from app.game.state import FAILED, PASSED, UNARMED, Companion, Enemy, _combine
+from app.rules.blows import blow
 from app.rules.character import Character, Item, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, D20Result
 from app.rules.features import METAMAGIC_COST
+from app.rules.monsters import Attack
 from app.rules.resources import remaining, spend
 from app.rules.spells import Spell
 
 MAX_FRENZY = 3  # levels of exhaustion at which nobody can work up a frenzy any more
 STUN_TURNS = 2  # the monk's turns whose end a stun outlasts, plus one: this one and the next
 # Damage spells with several darts or rays, which a second target would not get.
+BIG = {"large", "huge", "gargantuan"}
 MANY_TARGETS = {"magic_missile", "scorching_ray", "eldritch_blast"}
 
 
@@ -238,6 +241,42 @@ class TalentsMixin:
             left.append((amount - taken, kind))
         return left
 
+    def strike_back(
+        self, enemy: Enemy, attack: Attack, target: Character | Companion
+    ) -> list[str]:
+        """Giant Killer: a hunter answers something big that attacked up close, hit or miss."""
+        if (
+            isinstance(target, Companion) or not target.chose("prey", "giant_killer")
+            or not attack.melee or enemy.hp <= 0 or not self._is_big(enemy)
+            or target.status != "ok" or "blinded" in target.conditions
+            or not self.can_react(target)
+            or self.under(enemy.id, "veiled")
+            # Nobody gives up a hiding place, or burns themselves, without being asked.
+            or self.unseen(target) or self.under(target.id, "turns_away")
+            or MONSTERS[enemy.monster].traits.searing
+        ):
+            return []
+        weapon = self.berserk_with(target) or _close_weapon(target)
+        afar = weapon is not None and blow(target, weapon).ranged
+        self.react(target)
+        self.record(f"{target.name} strikes back")
+        # For this one blow the hunter is the one who acts.
+        before = self.actor_id, self.action_used, self.attacks_locked
+        self.actor_id, self.action_used, self.attacks_locked = target.id, False, False
+        try:
+            return [self.attack(
+                enemy.id, weapon.id if weapon else UNARMED,
+                "disadvantage" if afar else "none", strikes_only=1,
+            )]
+        finally:
+            self.actor_id, self.action_used, self.attacks_locked = before
+
+    def _is_big(self, enemy: Enemy) -> bool:
+        size = MONSTERS[enemy.monster].size
+        if size == "large" and self.under(enemy.id, "shrunk"):
+            return False
+        return size in BIG or enemy.large
+
     # --- healing ----------------------------------------------------------
 
     def preserve_life(self) -> None:
@@ -315,6 +354,19 @@ class TalentsMixin:
         if second_id and second_id not in others or not others:
             raise RuleError(f"A twinned {spell.name} needs a second target")
         return cost, second_id or others[0]
+
+
+def _close_weapon(character: Character) -> Item | None:
+    """The best weapon in the pack for a fight hand to hand, else a bow, else None."""
+    weapons = [i for i in character.items if i.item_type == "weapon"]
+
+    def worth(weapon: Item) -> tuple[bool, float]:
+        strike = blow(character, weapon)
+        # Something like the damage of an average blow.
+        return not strike.ranged, (strike.to_hit + 8) * (
+            _heft(weapon) + strike.modifier + strike.bonus)
+
+    return max(weapons, key=worth, default=None)
 
 
 def _heft(weapon: Item) -> float:

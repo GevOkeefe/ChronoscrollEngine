@@ -113,6 +113,7 @@ class Monster:
     rush: Rush | None = None
     rampage: Attack | None = None  # on somebody else, once its victim is down
     burst: Burst | None = None
+    size: str = "medium"  # tiny | small | medium | large | huge | gargantuan
     subtype: str = ""  # demon, goblinoid, ...
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
@@ -343,6 +344,7 @@ def _monster(record: dict) -> Monster:
         rush=_rush(record),
         rampage=_rampage(record),
         burst=read_burst(record),
+        size=record["size"].lower(),
         subtype=record.get("subtype", ""),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
