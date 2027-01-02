@@ -70,6 +70,8 @@ class Enemy(BaseModel):
     stunned_by: str = ""  # the monk whose next turn must end before it can act again
     stunned_turns: int = 0  # how many of the monk's turns have still to end
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
+    hidden: int = 0  # its Stealth total while nobody knows where it is, see `game/hiding.py`
+    invisible: bool = False  # until it attacks, even if it was found
 
 
 def _combine(*modes: Advantage) -> Advantage:

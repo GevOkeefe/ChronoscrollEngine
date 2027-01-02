@@ -54,6 +54,7 @@ class WardsMixin:
         `using` names the attack or the spell, for the log."""
         lines = self._settle_strike(enemy, attack, target, advantage, using, spell)
         self.mark_fallen(attack, target)
+        self.show(enemy)
         return lines + self.strike_back(enemy, attack, target)
 
     def _settle_strike(

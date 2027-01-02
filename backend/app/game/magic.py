@@ -294,11 +294,13 @@ class MagicMixin:
         hidden = attacker is not None and (
             self.unseen(attacker) or self.under(attacker.id, "aims")
         )
-        reckless = any(e.id == target_id and e.reckless for e in self.state.encounter.enemies)
+        target = next((e for e in self.state.encounter.enemies if e.id == target_id), None)
+        reckless = bool(target and target.reckless)
+        veiled = self.under(target_id, "veiled") or bool(target and self.unseen_foe(target))
         open_to = hidden or reckless or self.under(target_id, "exposed")
         return _combine(
             "advantage" if open_to else "none",
-            "disadvantage" if self.under(target_id, "veiled") else "none",
+            "disadvantage" if veiled else "none",
         )
 
     def enemy_attack_mode(
@@ -322,7 +324,8 @@ class MagicMixin:
         hampered = veiled or averse or self.under(enemy.id, "hampered")
         return _combine(
             "disadvantage" if hampered else "none",
-            "advantage" if self.under(enemy.id, "unseen") else "none",
+            "advantage" if enemy.hidden or self.unseen_foe(enemy)
+            or self.under(enemy.id, "unseen") else "none",
         )
 
     def weapon_bonus(self, character: Character) -> int:
@@ -533,6 +536,8 @@ class MagicMixin:
                 return f"{enemy.name} is immune to {spell.name}"
             return ""
 
+        if not self.foes():
+            raise RuleError("There are no enemies in sight to target")
         open_to_it = [e for e in self.foes() if not immune(e)]
         if not effect.count:
             if not open_to_it:

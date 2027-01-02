@@ -172,6 +172,10 @@ export interface Enemy {
   slots_used?: Record<string, number>;
   /** It keeps its distance, until somebody attacks it hand to hand. */
   shoots?: boolean;
+  /** It hides: nothing of the party's reaches it until somebody finds it. */
+  out_of_sight?: boolean;
+  /** Attacks on it have disadvantage until it attacks, even once it was found. */
+  invisible?: boolean;
 }
 
 /** Why a character has some of their conditions, and what ends them. */

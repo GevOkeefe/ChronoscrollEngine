@@ -137,7 +137,9 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
   );
 }
 
-const KINDS: [Intent["type"], string][] = [
+/** What the list offers: the server's actions, and a Perception check under its own name. */
+type Kind = Intent["type"] | "search";
+const KINDS: [Kind, string][] = [
   ["free", "Describe freely"],
   ["check", "Skill or ability check"],
   ["attack", "Attack"],
@@ -170,7 +172,7 @@ export function ActionBar(
   { seat, rules, snapshot, character, dmBusy, offline, shortcut }: ActionProps,
 ) {
   const [text, setText] = useState("");
-  const [kind, setKind] = useState<Intent["type"]>("free");
+  const [kind, setKind] = useState<Kind>("free");
   const [choice, setChoice] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
 
@@ -189,9 +191,10 @@ export function ActionBar(
   const attempt = useRef<{ payload: string; id: string } | null>(null);
 
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
-  // Nobody harms the creature that has charmed them.
   const charms = (snapshot.encounter.afflictions ?? []).filter((a) => a.target_id === character.id && a.rouses);
-  const foes = enemies.filter((e) => !charms.some((a) => a.source_id === e.id));
+  // Nobody reaches a creature that hides, or harms the one that has charmed them.
+  const hiding = enemies.some((e) => e.out_of_sight);
+  const foes = enemies.filter((e) => !e.out_of_sight && !charms.some((a) => a.source_id === e.id));
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
   const atWill = character.at_will ?? [];
@@ -230,8 +233,8 @@ export function ActionBar(
     && afflictions.some((a) => (a.spell === "sleep" || a.rouses) && a.target_id === c.id));
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
-    && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
-  const active: Intent["type"] = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
+    && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
+  const active: Kind = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
   // A wand or staff casts a spell of its own; the rest is as for any other casting.
@@ -337,6 +340,8 @@ export function ActionBar(
         const options = save ? ABILITIES : skills;
         return { type: "check", skill: pick("skill", options), save, ...(group && { group }) };
       }
+      case "search":
+        return { type: "check", skill: "perception", save: false };
       case "attack":
         return {
           type: "attack", target_id: target, item: pick("weapon", strikes),
@@ -384,7 +389,7 @@ export function ActionBar(
       }));
       return;
     }
-    const actionText = text.trim() || (active === "free" ? "" : defaultText(
+    const actionText = text.trim() || (active === "free" ? "" : active === "search" ? SEARCHING : defaultText(
       intent, active === "wake" ? sleepers : active === "stanch" ? bleeding : targetOptions, effect?.label,
     ));
     if (!actionText) return;
@@ -434,7 +439,10 @@ export function ActionBar(
   const needsTarget = active === "attack" || (casting && !untargeted);
   // Why the button is off, in words, for the cases a player cannot see for themselves.
   const missing =
-    (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
+    (hiding && foes.length === 0 && !inStory && !friendly
+      && (needsTarget || (casting && spellInfo?.area) || (casting && spellInfo?.aim === "enemy"))
+      && "Nobody is in sight. Choose “Search for hidden creatures”.")
+    || (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
     || (active === "cast" && spellInfo?.reaction
       && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
@@ -461,10 +469,11 @@ export function ActionBar(
         ) : stuck ? (
           <strong>You are {label(stuck).toLowerCase()}: you can only hold back this turn.</strong>
         ) : (
-          <select aria-label="Action type" value={active} onChange={(e) => setKind(e.target.value as Intent["type"])}>
+          <select aria-label="Action type" value={active} onChange={(e) => setKind(e.target.value as Kind)}>
             {KINDS.filter(([k]) => k !== "cast" || spells.length > 0).map(([k, name]) => (
               <option key={k} value={k}>{name}</option>
             ))}
+            {hiding && <option value="search">Search for hidden creatures</option>}
             {held && <option value="escape">Break free</option>}
             {sleepers.length > 0 && <option value="wake">Shake an ally</option>}
             {bleeding.length > 0 && <option value="stanch">Stanch the wound</option>}
@@ -575,6 +584,8 @@ export function ActionBar(
 }
 
 const charges = (n: string) => `${n} charge${n === "1" ? "" : "s"}`;
+
+const SEARCHING = "I search for whoever is hiding.";
 
 function defaultText(
   intent: Intent, targets: { id: string; name: string }[], effect?: string,

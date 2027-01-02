@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { activeTurnId, api, useRequest, type Character, type RestProposal, type Snapshot } from "../api";
+import { Sight } from "./Sight";
 
 const APPROACHES: [string, string][] = [
   ["persuasion", "Persuade"],
@@ -56,6 +57,7 @@ export function Encounter({ snapshot, token, character, isHost, disabled, onLook
                   {" "}shoots from afar
                 </small>
               )}
+              <Sight enemy={enemy} />
               <meter min={0} max={enemy.max_hp} value={enemy.hp}
                 aria-label={`${enemy.name} hit points`} />
               {onLookUp && (

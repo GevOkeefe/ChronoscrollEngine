@@ -443,6 +443,10 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
         sections.append("Narrate these events now.")
     elif enemies:
         sections.append(f"A fight is in progress with: {enemies}. Reply about this moment.")
+    if lost := ", ".join(fence(e.name) for e in turn.lost_from_sight()):
+        sections.append(
+            f"Out of sight: {lost}. Nobody in the party knows where, so do not tell it."
+        )
     if context.unestablished:
         claimed = ", ".join(fence(word) for word in context.unestablished)
         sections.append(

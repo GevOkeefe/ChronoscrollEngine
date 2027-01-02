@@ -81,7 +81,7 @@ function Resources({ character: c }: { character: Character }) {
 
 export interface Play {
   characters: Character[];
-  enemies: { id: string; name: string }[];
+  enemies: { id: string; name: string; out_of_sight?: boolean }[];
   disabled: boolean;
   onUse: (use: AbilityUse) => void;
 }
@@ -107,7 +107,7 @@ function AbilityCard({ ability: a, character: c, play }: {
   const cures = a.key === "lay_on_hands";
   const pool = (c.resources ?? []).find((r) => r.key === a.resource);
   const targets: { id: string; name: string }[] = !play ? []
-    : a.target === "enemy" ? play.enemies
+    : a.target === "enemy" ? play.enemies.filter((e) => !e.out_of_sight)
       : play.characters.filter((x) => a.key !== "inspire" || x.id !== c.id);
   const chosen = targets.some((t) => t.id === target) ? target : (targets[0]?.id ?? "");
   const empty = Boolean(a.resource) && a.key !== "convert_slot" && !pool?.left;

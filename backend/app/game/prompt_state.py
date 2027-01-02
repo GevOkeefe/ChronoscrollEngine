@@ -14,7 +14,8 @@ from app.rules.resources import daily_spells
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 # What the server keeps count of and the story has no use for.
-_INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent", "reckless"}
+_INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent", "reckless",
+          "hidden", "invisible"}
 
 
 def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
@@ -62,6 +63,8 @@ def state_json(turn: TurnContext) -> str:
             | {"armor_class": turn.enemy_armor_class(e)}
             | ({"stunned": True} if e.stunned_by else {})
             | ({"shoots": True} if stays_back(turn.state, e) else {})
+            | ({"out_of_sight": True} if e.hidden else {})
+            | ({"invisible": True} if turn.unseen_foe(e) else {})
             for e in turn.living_enemies()
         ],
     }

@@ -5,6 +5,7 @@ import {
 import { CharacterSheet } from "./CharacterSheet";
 import { MonsterPicker } from "./MonsterPicker";
 import { Select } from "./Select";
+import { Sight } from "./Sight";
 
 type Field =
   | "character" | "enemy" | "creature" | "ally" | "name" | "count" | "skill" | "dc" | "save"
@@ -219,7 +220,7 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
           {living.map((e) => (
             <li key={e.id}>
               {e.name}: {e.hp}/{e.max_hp} HP, AC {e.armor_class}{slotsLeft(e)}
-              {e.shoots && ", shoots from afar"}{" "}
+              {e.shoots && ", shoots from afar"}<Sight enemy={e} />{" "}
               <span className="hp-edit">
                 <input type="number" min={1} max={999} aria-label={`Hit points to change for ${e.name}`}
                   value={values[`hp:${e.id}`] ?? "5"} onChange={(ev) => set(`hp:${e.id}`, ev.target.value)} />

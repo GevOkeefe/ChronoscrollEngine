@@ -184,6 +184,7 @@ While a person is DM, the AI is not asked anything:
   toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
   take items and gold, set conditions and add companions.
   Tick **Lying in wait** to let new monsters [ambush](#ambush-and-surprise) the party; otherwise they never do.
+  During a fight, creatures [hide](#hiding-and-searching) by themselves; you can still harm one nobody sees.
 - **The place:** **Change** above the story sets [where the party is](#where-the-party-is), name and kind.
 - **Monster picker:** search the creatures by name; each shows its challenge rating, hit
   points and armour class.
@@ -529,7 +530,37 @@ if you went for a fight, or if your action or the last three turns of the story 
 A spy's **Sneak Attack** works in every round: 2d6 more once a turn, with advantage or with another creature beside
 it, never at disadvantage (an assassin: 4d6).
 
-Left out: creatures that hide again during a fight (goblins, shadows), and those that pass for an object, such as a gargoyle.
+**What looked like an object.** A gargoyle, animated armor, a flying sword, a mimic, a darkmantle, a gray ooze, a roper,
+an ice or magma mephit, a violet fungus and the like cannot be told from a statue, a suit of armor or a puddle until
+they move. If one starts a fight you could not expect (the same conditions as above), **everybody is surprised, without
+a roll**. A gelatinous cube is merely transparent: a passive Perception of 15 or more notices it.
+
+### Hiding and searching
+
+Some creatures slip out of sight during a fight. Each tries it **once per fight**: it rolls Stealth against the
+best passive Perception among the characters and companions who can keep watch (not the blinded or helpless).
+
+| Who | When |
+|---|---|
+| Goblin, shadow, spy | Right after an attack, as a bonus action |
+| Imp, quasit, sprite, will-o'-wisp, green hag, duergar | Below half its hit points it spends a turn on turning **invisible** |
+| Invisible stalker | It comes invisible, and turns so again below half its hit points |
+
+- **Out of sight** means out of reach: no attack, spell (area spells included), companion or class ability touches it. The
+  Encounter panel, the combat strip and the Dungeon Master's panel mark it.
+- **Searching:** choose **Search for hidden creatures** in the action list, a Perception check that takes your
+  action. It finds every creature whose Stealth roll you beat, and then **everybody** can attack it. A Perception or
+  Investigation check the Dungeon Master asks for does the same.
+- **It comes back** with its next attack, spell or power. That first attack has advantage.
+- **Invisible, but noticed or found:** you can attack it, with disadvantage, and its next attack has advantage. Both end
+  once it attacks. Faerie Fire undoes it at once.
+- **Limits:** never more than half of the creatures are out of sight at a time (one alone may be). A creature that holds
+  somebody, or is held, stunned or outlined by Faerie Fire, cannot slip away.
+
+Simpler or milder than the official rules: a creature may try only once, not every turn. One against one, a goblin,
+shadow or spy stays and fights, and a stalker can be seen once it has attacked; both would cost small
+parties too many fights. Light is not tracked, so a shadow can hide anywhere. Left out: stepping into the
+Ethereal Plane (phase spider, ghost) and attacking a place where a hidden creature might be.
 
 ### Encounters on the road
 

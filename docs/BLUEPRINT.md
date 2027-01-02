@@ -488,6 +488,12 @@ in wait, and answers in the tool result, so that the model can tell it. `Encount
 creatures alike; `combat.sync` gives them disadvantage on initiative, and the traits of bugbears and their like read it in round 1.
 What the party already knew of is judged by plain words in the action and the last three turns. A human DM decides with a box instead.
 
+Hiding during a fight lives in `game/hiding.py`; who can do it is read from the SRD text by `rules/hiding.py`.
+`Enemy.hidden` holds the Stealth total while nobody knows where a creature is, `Enemy.invisible` lasts until it attacks.
+The party's attacks, spells and abilities choose their targets through `foe()` and `foes()` (`game/lures.py`), which refuse
+or leave out whoever is hidden. Every check passes through `heed()`, so a Perception check by a player or asked for by the
+model is a search. The model learns that a creature is out of sight, and is asked not to tell where it is.
+
 Chance meetings live in `game/wandering.py`. Before the model is asked about a free action, `send_prompt_to_dm` lets
 `chance_meeting` decide whether the action travels, where the party is (words in the action, then the stored place, then words in
 the last three replies)

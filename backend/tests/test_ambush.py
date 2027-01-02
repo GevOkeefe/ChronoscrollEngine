@@ -281,9 +281,9 @@ def test_a_spy_finds_one_opening_a_turn():
     backed = struck_by("spy", 18, 3, 3, 3, 18, extra=("ogre",))
     assert len(told(backed, "opening")) == 1
     spy = foe(backed)
-    assert spy.spent == ["Sneak Attack"]
+    assert "Sneak Attack" in spy.spent
     backed.start_enemy_turn(spy)
-    assert not spy.spent
+    assert "Sneak Attack" not in spy.spent
 
 
 def test_no_opening_at_disadvantage():

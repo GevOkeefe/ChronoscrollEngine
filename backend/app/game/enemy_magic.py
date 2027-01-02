@@ -172,7 +172,7 @@ class EnemyMagicMixin:
 
     def _counter(self, enemy: Enemy, spell: Spell, level: int) -> bool:
         """Counterspell, cast as a reaction by the first of the party who allows it."""
-        if self.under(enemy.id, "unseen"):
+        if self.under(enemy.id, "unseen") or enemy.hidden or self.unseen_foe(enemy):
             return False
         encounter = self.state.encounter
         for character in self.state.characters.values():

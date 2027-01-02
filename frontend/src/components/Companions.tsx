@@ -22,6 +22,7 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
   const off = disabled || busy;
   const companions = snapshot.companions ?? [];
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
+  const seen = enemies.filter((e) => !e.out_of_sight);
   const nameOf = (id: string) => snapshot.characters.find((c) => c.id === id)?.name ?? "?";
 
   const spells = [...character.spells, ...character.feat_spells]
@@ -82,10 +83,10 @@ export function Companions({ snapshot, rules, token, character, isHost, disabled
                   onChange={(e) => order(c, e.target.value)}>
                   <option value="auto">Acts on its own</option>
                   <option value="hold">Hold back</option>
-                  {c.can_attack && enemies.map((e) => (
+                  {c.can_attack && seen.map((e) => (
                     <option key={`a${e.id}`} value={`attack:${e.id}`}>Attack {e.name}</option>
                   ))}
-                  {enemies.map((e) => (
+                  {seen.map((e) => (
                     <option key={`h${e.id}`} value={`help:${e.id}`}>Distract {e.name}</option>
                   ))}
                 </select>

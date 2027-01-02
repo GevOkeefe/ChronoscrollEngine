@@ -34,15 +34,18 @@ class LuresMixin:
         return any(a.source_id == enemy.id for a in self.charms_on(character))
 
     def foe(self, ref: str) -> Enemy:
-        """The enemy the acting character goes for, unless it has charmed them."""
+        """The enemy the acting character goes for, unless it hides or has charmed them."""
         enemy = self.enemy(ref)
+        if enemy.hidden:
+            raise RuleError(
+                f"{enemy.name} is out of sight: search for it with a Perception check")
         if self.spares(self.actor, enemy):
             raise RuleError(f"{self.actor.name} is charmed by {enemy.name} and will not harm it")
         return enemy
 
     def foes(self) -> list[Enemy]:
-        """Every enemy the acting character is willing to harm."""
-        return [e for e in self.living_enemies() if not self.spares(self.actor, e)]
+        """Every enemy in sight that the acting character is willing to harm."""
+        return [e for e in self.in_sight() if not self.spares(self.actor, e)]
 
     # --- what a creature does -----------------------------------------------
 

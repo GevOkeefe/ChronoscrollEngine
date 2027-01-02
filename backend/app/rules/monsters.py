@@ -4,7 +4,7 @@ The engine uses a creature's Armor Class, hit points, saves, Dexterity, XP, dama
 defences, weapon-like attacks (with Multiattack), what a hit does beyond its damage, a few
 traits (both in `riders.py`), its spells (`casting.py`), powers that frighten or disable
 (`powers.py`), what it shoots or throws, its web, its charge and its end (`ferocity.py`) and damaging
-breath weapons. Legendary
+breath weapons, and how it hides (`hiding.py`). Legendary
 actions, reactions and other traits are not played out by the engine; the rulebook shows them.
 """
 
@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from app.rules import srd
 from app.rules.casting import Casting, read_casting
+from app.rules.hiding import Hiding, read_hiding
 from app.rules.ferocity import Burst, Charge, read_burst, read_charge, same_weapon
 from app.rules.lures import Lures, read_lures, read_raising, read_shapes
 from app.rules.powers import Power, read_power
@@ -122,6 +123,7 @@ class Monster:
     size: str = "medium"  # tiny | small | medium | large | huge | gargantuan
     subtype: str = ""  # demon, goblinoid, ...
     stealth: int | None = None  # its skill; None: it does not lie in wait
+    hiding: Hiding = Hiding()
 
     def defence(self, damage_type: str, magical: bool) -> str | None:
         """How it takes this damage: "immune", "resistant", "vulnerable" or None."""
@@ -384,6 +386,7 @@ def _monster(record: dict) -> Monster:
         size=record["size"].lower(),
         subtype=record.get("subtype", ""),
         stealth=_stealth(record, modifiers["dex"]),
+        hiding=read_hiding(record),
         gear=tuple(dict.fromkeys([
             *(worn["name"] for ac in record["armor_class"] for worn in ac.get("armor", [])),
             *(a["name"] for a in record.get("actions", []) if "attack_bonus" in a),

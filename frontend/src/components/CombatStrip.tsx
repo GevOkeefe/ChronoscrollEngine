@@ -1,4 +1,5 @@
 import { activeTurnId, type Snapshot } from "../api";
+import { Sight } from "./Sight";
 import { SpellTags } from "./SpellTags";
 import { TurnClock, type TurnTime } from "./TurnClock";
 
@@ -55,7 +56,7 @@ export function CombatStrip({ snapshot, clock, onNudge }: {
       <ul className="enemy-bars" aria-label="Enemies">
         {standing.map((enemy) => (
           <li key={enemy.id}>
-            <span>{enemy.name}</span>
+            <span>{enemy.name}<Sight enemy={enemy} /></span>
             <meter
               min={0} max={enemy.max_hp} value={enemy.hp}
               aria-label={`${enemy.name} hit points`}

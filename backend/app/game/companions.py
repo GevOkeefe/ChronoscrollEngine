@@ -179,9 +179,9 @@ def command(state: GameState, companion_id: str, action: str, target_id: str) ->
     if action == "attack" and not companion.can_attack:
         raise RuleError(f"{companion.name} cannot attack")
     if action != "hold" and not any(
-        e.id == target_id and e.hp > 0 for e in state.encounter.enemies
+        e.id == target_id and e.hp > 0 and not e.hidden for e in state.encounter.enemies
     ):
-        raise RuleError("Choose an enemy that is still standing")
+        raise RuleError("Choose an enemy that is still standing and in sight")
     companion.command = Command(
         action=action, target_id="" if action == "hold" else target_id
     )
@@ -196,7 +196,7 @@ def take_turn(turn: TurnContext, owner_id: str) -> None:
     """Everything belonging to one character acts, as ordered or as it sees fit."""
     for companion in [c for c in turn.state.companions if c.owner_id == owner_id]:
         order, companion.command = companion.command, None
-        enemies = turn.living_enemies()
+        enemies = turn.in_sight()
         if not enemies:
             continue
         if order and order.action == "hold":

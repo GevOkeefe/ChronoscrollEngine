@@ -7,12 +7,14 @@ themselves. Whoever is surprised has disadvantage on initiative and loses no tur
 
 import re
 
+from app.game.hiding import SEARCHES
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, Companion, Enemy, GameState,
 )
 from app.rules.character import Character
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
+from app.rules.hiding import Hiding
 from app.rules.monsters import Attack, Monster
 from app.rules.sheet import passive_perception
 
@@ -43,9 +45,11 @@ class AmbushMixin:
     # --- the party sneaks -------------------------------------------------
 
     def heed(self, character: Character, name: str, total: int) -> None:
-        """What a check before a fight means for sneaking: Stealth is remembered, and
-        talking gives the character away."""
+        """What a check means besides its result: Stealth before a fight is remembered,
+        talking gives the character away, and looking around finds who hides."""
         encounter = self.state.encounter
+        if name in SEARCHES:
+            self.search(character, total)
         if name in LOUD:
             encounter.stealth.pop(character.id, None)
         if name != "stealth" or self.living_enemies():
@@ -106,7 +110,11 @@ class AmbushMixin:
             )
         if self.human_dm and not self.lying_in_wait:
             return ""
-        if not self.human_dm and (monster.stealth is None or self._expected(monster)):
+        if not self.human_dm and self._expected(monster):
+            return ""
+        if monster.hiding.poses:
+            return self._come_alive(names, monster.hiding, able)
+        if not self.human_dm and monster.stealth is None:
             return ""
         skill = monster.initiative if monster.stealth is None else monster.stealth
         roll = roll_d20(skill, "none", self.rng)
@@ -117,6 +125,21 @@ class AmbushMixin:
         who = ", ".join(c.name for c in caught)
         return self.record(
             f"An ambush by {names}: stealth {roll.breakdown} vs passive perception, "
+            f"{who or 'nobody'} taken by surprise",
+            FAILED if caught else PASSED,
+        )
+
+    def _come_alive(self, names: str, hiding: Hiding, able: list[Character]) -> str:
+        """What looked like an object was none: no roll, for nobody can tell the difference."""
+        encounter = self.state.encounter
+        caught = [c for c in able if not hiding.spot or passive_perception(c) < hiding.spot]
+        encounter.surprised = [
+            *encounter.surprised, *(c.id for c in caught if c.id not in encounter.surprised)
+        ]
+        who = ", ".join(c.name for c in caught)
+        needs = f" (passive perception {hiding.spot} to notice)" if hiding.spot else ""
+        return self.record(
+            f"An ambush by {names}, taken for {hiding.poses}{needs}: "
             f"{who or 'nobody'} taken by surprise",
             FAILED if caught else PASSED,
         )

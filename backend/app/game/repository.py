@@ -423,6 +423,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             e.model_dump() | {
                 "armor_class": magic.enemy_armor_class(state, e),
                 "shoots": e.hp > 0 and stays_back(state, e),
+                "out_of_sight": e.hp > 0 and e.hidden > 0,
             }
             for e in state.encounter.enemies
         ]},

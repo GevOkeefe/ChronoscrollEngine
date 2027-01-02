@@ -123,6 +123,7 @@ class DmActionsMixin:
             armor_class=monster.armor_class,
             hp=monster.hp,
             max_hp=monster.hp,
+            invisible=monster.hiding.unseen,
         )
         encounter.enemies = [*encounter.enemies, enemy]
         return self.record(f"{enemy.name} (id {enemy.id}) joins the encounter")
@@ -214,7 +215,15 @@ class DmActionsMixin:
         )
 
     def enemy_attack(self, enemy_id: str, character_id: str, advantage: Advantage = "none") -> str:
+        """A creature's action. Unless that is to vanish, it shows a hidden one."""
         enemy = self.enemy(enemy_id)
+        away = bool(enemy.hidden or enemy.invisible)
+        told = self._enemy_acts(enemy, character_id, advantage)
+        if away:
+            self.show(enemy)
+        return told
+
+    def _enemy_acts(self, enemy: Enemy, character_id: str, advantage: Advantage) -> str:
         if enemy.id in self._enemies_acted:
             raise RuleError(f"{enemy.name} has already attacked this turn")
         companion = next(
@@ -227,7 +236,10 @@ class DmActionsMixin:
             raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
-        if self.grow(enemy) or self.change_shape(enemy) or self.call_spirit(enemy):
+        if (
+            self.grow(enemy) or self.vanish(enemy) or self.change_shape(enemy)
+            or self.call_spirit(enemy)
+        ):
             return self.log[-1]
         if lured := self.lure(enemy, target):
             return " ".join(lured)
@@ -324,7 +336,7 @@ class DmActionsMixin:
         return line + self.close_wounds(target)
 
     def damage_enemy(self, enemy_id: str, notation: str) -> str:
-        enemy = self.enemy(enemy_id)
+        enemy = self.enemy(enemy_id) if self.human_dm else self.foe(enemy_id)
         self._spend_budget(
             f"harm:{enemy.id}", 1, f"{enemy.name} was already harmed by a hazard this turn"
         )

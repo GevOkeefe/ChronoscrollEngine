@@ -21,6 +21,7 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     Remains, RestPlan, RestProposal, _combine, _required,
 )
 from app.game.ferocity import FerocityMixin
+from app.game.hiding import HidingMixin
 from app.game.lures import LuresMixin
 from app.game.powers import PowersMixin
 from app.game.rising import RisingMixin
@@ -48,7 +49,7 @@ class Countered(Exception):
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
-    FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin,
+    FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin, HidingMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -240,6 +241,7 @@ class TurnContext(
                 self.record(f"{enemy.name} {why} and does nothing")
                 return
         self.enemy_attack(enemy_id, self.prey_of(enemy) or character_id)
+        self.slip_away(enemy)
 
     def end_if_won(self) -> None:
         if self.state.encounter.enemies and not self.living_enemies():
@@ -484,7 +486,7 @@ class TurnContext(
         elif spell.area:
             targets = self.foes()
             if not targets:
-                raise RuleError("There are no enemies to target")
+                raise RuleError("There are no enemies in sight to target")
         else:
             targets = [self.foe(_required(target_id, "target"))]
         if source.second:

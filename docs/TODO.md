@@ -280,8 +280,18 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       (the user's choice).
 - [ ] *(watch)* Kinds of place right in 32 scenes: 30 with gemma-4-e4b. Reading words got 12.
 - [ ] *(later)* A list or map of visited places, with travel between them.
-- [ ] *(later)* Creatures that hide during a fight (goblin, shadow) or pass for an object (gargoyle, animated armor, gelatinous cube).
-      Decided by the user: a hidden creature is **out of reach until it is found**.
+- [x] **Creatures that hide** (`rules/hiding.py`, `game/hiding.py`, `components/Sight.tsx`): goblins, shadows and spies slip away
+      after an attack, imps and others turn invisible when badly hurt, and gargoyles and the like pass for objects. Decided by the
+      user: out of reach until found, once per fight, and whoever finds one points it out to everybody.
+- [ ] *(watch)* From the simulation, lost fights before and after: three goblins against one of level 3 (22%, now 29%), two shadows
+      against two of level 2 (28%, now 32%), an invisible stalker against two of level 5 (16%, now 19%). The others moved by 0-4
+      points. One against one, goblins, shadows and spies do not hide: that cost a hero alone 14-20 points.
+- [ ] *(later)* A phase spider or ghost stepping into the Ethereal Plane, hiding before the fight begins, light and darkness, See Invisibility.
+- [ ] *(later)* A small local model told of three ghouls while one joined.
+- [ ] *(later)* "The statue comes alive and attacks me!" and "the armor swings at me!" started no fight with gemma-4-e4b: the model told
+      it differently and added no creature. So the surprise by a gargoyle is tested by the test suite only, not in a live game.
+- [ ] *(later)* "Mira takes 8 damage" in the story: the server writes it (`game/prose.py`), in its recap of what creatures do after
+      the reply. The numbers belong in the dice log only.
 - [ ] *(later)* A ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

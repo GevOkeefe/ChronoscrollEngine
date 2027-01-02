@@ -43,6 +43,7 @@ backend/app/
                         archery: who shoots and webs, ambush: who is surprised, wandering: chance meetings on the road, powers: what frightens or disables,
                         lures: charms, songs, kisses and a vampire's grip, rising: changes of shape and the dead that rise,
                         ferocity: charges, rampages, burning bodies and bursts,
+                        hiding: who slips out of sight or turns invisible, and how they are found,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
@@ -59,6 +60,7 @@ backend/app/
                         powers (what frightens or disables without a hit),
                         lures (who charms, sings, kisses or changes shape),
                         ferocity (charges, and what bursts when it dies),
+                        hiding (who hides, vanishes or passes for an object),
                         habitats (which creatures live where, and how hard a meeting is),
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,
