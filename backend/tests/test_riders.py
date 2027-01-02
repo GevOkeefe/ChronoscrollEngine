@@ -47,10 +47,11 @@ def test_what_is_left_to_the_story_is_known():
             continue
         texts = {a["name"]: a["desc"] for a in record["actions"]}
         for attack in MONSTERS[record["index"]].attacks:
-            hit = texts[attack.name].partition("Hit:")[2]
+            hit = next(t for n, t in texts.items() if n.split(" (")[0] == attack.name.split(" (")[0]
+                       ).partition("Hit:")[2]
             if attack.rider is None and ("saving throw" in hit or "escape DC" in hit):
                 left.add(record["index"])
-    assert left == {"vampire-spawn"}
+    assert left == set()
 
 
 def test_the_creatures_whose_harm_lasts():
@@ -66,7 +67,7 @@ def test_the_creatures_whose_harm_lasts():
         "werewolf-hybrid", "werewolf-wolf",
     }
     assert found == {
-        "drain": {"specter", "wight", "wraith", "clay-golem"},
+        "drain": {"specter", "wight", "wraith", "clay-golem", "vampire-bat"},
         "weaken": {"shadow"},
         "stone": {"basilisk", "cockatrice", "medusa", "gorgon"},
         "wound": {"bearded-devil", "horned-devil"},
@@ -90,7 +91,7 @@ def test_every_effect_that_was_read_can_be_played():
     for monster in ALL_MONSTERS.values():
         for attack in monster.attacks:
             found = attack.rider
-            if found is None or found.harm in ("weaken", "curse"):
+            if found is None or found.harm in ("weaken", "curse") or found.feeds:
                 continue
             assert found.escape_dc or found.dc and found.ability in monster.save_modifiers
             assert found.damage or found.conditions or found.harm

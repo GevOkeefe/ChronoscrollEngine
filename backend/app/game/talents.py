@@ -249,7 +249,7 @@ class TalentsMixin:
             isinstance(target, Companion) or not target.chose("prey", "giant_killer")
             or not attack.melee or enemy.hp <= 0 or not self._is_big(enemy)
             or target.status != "ok" or "blinded" in target.conditions
-            or not self.can_react(target)
+            or not self.can_react(target) or self.spares(target, enemy)
             or self.under(enemy.id, "veiled")
             # Nobody gives up a hiding place, or burns themselves, without being asked.
             or self.unseen(target) or self.under(target.id, "turns_away")
@@ -329,10 +329,10 @@ class TalentsMixin:
                 and not effect.spell_attack and not effect.slick
                 and not (effect.start_save and not effect.count)
             )
-            if not saves or not self.living_enemies():
+            if not saves or not self.foes():
                 raise RuleError(f"{spell.name} allows no saving throw to make harder")
-            chosen = self.enemy(target_id) if target_id else max(
-                self.living_enemies(), key=lambda e: e.hp)
+            chosen = self.foe(target_id) if target_id else max(
+                self.foes(), key=lambda e: e.hp)
             return cost, chosen.id
         if option != "twinned":
             return cost, ""
@@ -345,8 +345,8 @@ class TalentsMixin:
             raise RuleError(f"{spell.name} cannot be twinned: it does not aim at one target")
         on_enemy = effect.aim == "enemy" if effect else harms
         if on_enemy:
-            others = [e.id for e in self.living_enemies() if not target_id
-                      or e.id != self.enemy(target_id).id]
+            others = [e.id for e in self.foes() if not target_id
+                      or e.id != self.foe(target_id).id]
         else:
             first = self.character(target_id).id if target_id else actor.id
             others = [c.id for c in self.state.characters.values()

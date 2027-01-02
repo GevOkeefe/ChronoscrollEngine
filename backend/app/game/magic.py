@@ -379,7 +379,7 @@ class MagicMixin:
             ):
                 return None
         if source.second:
-            targets = [*targets, self.enemy(source.second) if effect.aim == "enemy"
+            targets = [*targets, self.foe(source.second) if effect.aim == "enemy"
                        else self.character(source.second)]
         power = self._power(effect, extra, source.modifier)
         if effect.thorns and actor.temp_hp >= power:
@@ -533,12 +533,12 @@ class MagicMixin:
                 return f"{enemy.name} is immune to {spell.name}"
             return ""
 
-        open_to_it = [e for e in self.living_enemies() if not immune(e)]
+        open_to_it = [e for e in self.foes() if not immune(e)]
         if not effect.count:
             if not open_to_it:
                 raise RuleError(f"Every enemy here is immune to {spell.name}")
             return open_to_it
-        chosen = self.enemy(_required(target_id, "target"))
+        chosen = self.foe(_required(target_id, "target"))
         if reason := immune(chosen):
             raise RuleError(reason)
         others = [e for e in open_to_it if e.id != chosen.id]

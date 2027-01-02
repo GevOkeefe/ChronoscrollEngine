@@ -473,6 +473,14 @@ turn" counts `beats`: how often its creature's turn may still begin or end. `Ene
 The same `engaged` flag gives a charge its meaning: it happens in the turn that sets it. `rules/ferocity.py` reads charges and
 bursts, `game/ferocity.py` plays them together with rampages and burning bodies, which answer a blow struck hand to hand.
 
+Charms are afflictions too, with `rouses` set: `source_id` is the creature its victim will not harm. `rules/lures.py` reads
+charm, song, kiss and glare from the SRD wording, `game/lures.py` plays them. Every place where a character picks an enemy
+asks `foe` or `foes`, which leave out the charmer, and `aftermath` (what follows any harm) asks for the new save. `whom`
+decides whom a creature goes for by itself: a succubus returns to its victim, a dryad leaves hers alone. A vampire's grip is
+an ordinary grapple (`Rider.grabs`) and its bite is kept apart (`Monster.bite`), because only the fight shows who can be bitten.
+`game/rising.py` swaps a wounded lycanthrope's record for that of its hybrid (the id stays), calls a wraith's specter, and keeps
+in `Encounter.restless` who will rise in which kind of rest; `rest.resolve_night` asks for them before its own roll.
+
 Surprise lives in `game/ambush.py`. A Stealth check before a fight is kept in `Encounter.stealth` for a few story actions.
 The `spawn_enemy` tool goes through `bring_in`, which compares it with the creatures' passive Perception or lets them lie
 in wait, and answers in the tool result, so that the model can tell it. `Encounter.surprised` lists characters and

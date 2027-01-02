@@ -253,6 +253,48 @@ test("Counterspell has a switch for those who know it", async () => {
   expect(onAutoCounterspell).toHaveBeenCalledWith(true);
 });
 
+test("the charmed cannot pick their charmer, and an ally can shake them", async () => {
+  const bo = { ...mira, id: "c2", name: "Bo", conditions: ["charmed"] } as Character;
+  const base = snapshot(true);
+  const charm = {
+    target_id: "c1", source_id: "d1", source: "Dryad 1", name: "Fey Charm", conditions: ["charmed"],
+    ability: "wis", dc: 14, escape_dc: 0, lasts: "fight" as const, rouses: "any" as const,
+  };
+  const dryad = { ...base.encounter.enemies[0], id: "d1", monster: "dryad", name: "Dryad 1" };
+  const spelled = {
+    ...base, characters: [mira, bo],
+    encounter: {
+      ...base.encounter, enemies: [dryad, ...base.encounter.enemies],
+      afflictions: [charm, { ...charm, target_id: "c2" }],
+    },
+  };
+  const props = { seat, rules, character: mira, dmBusy: false, offline: false, shortcut: null };
+  const { rerender } = render(<ActionBar {...props} snapshot={spelled} />);
+  expect(screen.getByText(/Charmed by Dryad 1: you will not harm it/)).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Attack");
+  const targets = screen.getByLabelText("Target") as HTMLSelectElement;
+  expect([...targets.options].map((o) => o.text)).toEqual(["Goblin"]);
+  rerender(<ActionBar {...props} snapshot={{
+    ...spelled, encounter: { ...spelled.encounter, enemies: [dryad] },
+  }} />);
+  expect((screen.getByRole("button", { name: "Take action" }) as HTMLButtonElement).disabled).toBe(true);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Shake an ally");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({ intent: { type: "wake", target_id: "c2" } });
+});
+
+test("the sheet says who has charmed someone and what ends it", () => {
+  const charm = {
+    target_id: "c1", source: "Harpy 1", name: "Luring Song", conditions: ["charmed", "incapacitated"],
+    ability: "wis", dc: 11, escape_dc: 0, lasts: "fight" as const,
+  };
+  const { rerender } = render(<CharacterSheet character={mira} rules={rules}
+    afflictions={[{ ...charm, rouses: "others" }]} />);
+  expect(screen.getByText(/^Charmed by Harpy 1 \(Luring Song\)\..*when somebody else harms you/)).toBeTruthy();
+  rerender(<CharacterSheet character={mira} rules={rules} afflictions={[{ ...charm, rouses: "any" }]} />);
+  expect(screen.getByText(/whenever you are harmed/)).toBeTruthy();
+});
+
 test("a sleeping ally can be shaken awake", async () => {
   const sleeper = { ...mira, id: "c2", name: "Bo", conditions: ["unconscious"] } as Character;
   const base = snapshot(true);
@@ -265,10 +307,10 @@ test("a sleeping ally can be shaken awake", async () => {
   };
   render(<ActionBar seat={seat} rules={rules} snapshot={asleep} character={mira}
     dmBusy={false} offline={false} shortcut={null} />);
-  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Wake an ally");
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Shake an ally");
   await userEvent.click(screen.getByRole("button", { name: "Take action" }));
   expect(calls[0][1]).toMatchObject({
-    intent: { type: "wake", target_id: "c2" }, action_text: "I shake Bo awake.",
+    intent: { type: "wake", target_id: "c2" }, action_text: "I shake Bo to bring them to their senses.",
   });
 });
 

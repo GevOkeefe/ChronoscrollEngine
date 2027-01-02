@@ -189,6 +189,9 @@ export function ActionBar(
   const attempt = useRef<{ payload: string; id: string } | null>(null);
 
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
+  // Nobody harms the creature that has charmed them.
+  const charms = (snapshot.encounter.afflictions ?? []).filter((a) => a.target_id === character.id && a.rouses);
+  const foes = enemies.filter((e) => !charms.some((a) => a.source_id === e.id));
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
   const atWill = character.at_will ?? [];
@@ -224,7 +227,7 @@ export function ActionBar(
   const bleeding = snapshot.characters.filter((c) => c.status !== "dead"
     && afflictions.some((a) => a.harm === "wound" && a.target_id === c.id));
   const sleepers = snapshot.characters.filter((c) => c.id !== character.id
-    && afflictions.some((a) => a.spell === "sleep" && a.target_id === c.id));
+    && afflictions.some((a) => (a.spell === "sleep" || a.rouses) && a.target_id === c.id));
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
     && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
@@ -278,7 +281,7 @@ export function ActionBar(
       : !casting || !spellInfo?.aim
         || (c.status !== "dead" && (spellInfo.aim !== "other" || c.id !== character.id))
   ));
-  const targetOptions: { id: string; name: string }[] = friendly ? allies : enemies;
+  const targetOptions: { id: string; name: string }[] = friendly ? allies : foes;
   const targetIds = targetOptions.map((t) => t.id);
   const target = targetIds.includes(choice.target)
     ? choice.target
@@ -439,7 +442,7 @@ export function ActionBar(
     || (itemCast && !scroll && castCharges.length === 0 && "Too few charges are left for this spell.")
     || (casting && spellInfo?.area && !inStory
       && spellInfo.kind !== "heal" && spellInfo.kind !== "boon"
-      && enemies.length === 0
+      && foes.length === 0
       && "There are no enemies to hit.")
     || (active === "use_item" && !item && "You have nothing to use: no potion, no scroll, no charged magic.")
     || "";
@@ -463,12 +466,12 @@ export function ActionBar(
               <option key={k} value={k}>{name}</option>
             ))}
             {held && <option value="escape">Break free</option>}
-            {sleepers.length > 0 && <option value="wake">Wake an ally</option>}
+            {sleepers.length > 0 && <option value="wake">Shake an ally</option>}
             {bleeding.length > 0 && <option value="stanch">Stanch the wound</option>}
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
-        {active === "wake" && select("sleeper", "Who to wake", sleepers.map((c) => [c.id, c.name]))}
+        {active === "wake" && select("sleeper", "Whom to shake", sleepers.map((c) => [c.id, c.name]))}
         {active === "stanch" && select("bleeding", "Whose wound", bleeding.map((c) => [c.id, c.name]))}
         {active === "check" && (
           <>
@@ -556,6 +559,12 @@ export function ActionBar(
         }}
       />
       {error && <p className="error" role="alert">{error}</p>}
+      {charms.length > 0 && !dying && (
+        <p className="notice">
+          Charmed by {[...new Set(charms.map((a) => a.source))].join(" and ")}: you will not harm{" "}
+          {charms.length > 1 ? "them" : "it"}. Every turn ends with a new saving throw.
+        </p>
+      )}
       {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
       <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…")
@@ -583,7 +592,7 @@ function defaultText(
     case "pass":
       return "I hold back and watch.";
     case "wake":
-      return `I shake ${target} awake.`;
+      return `I shake ${target} to bring them to their senses.`;
     case "stanch":
       return `I press down on the wound of ${target}.`;
     case "escape":

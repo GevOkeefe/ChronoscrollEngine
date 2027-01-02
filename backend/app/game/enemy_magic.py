@@ -503,11 +503,18 @@ class EnemyMagicMixin:
         return lines
 
     def wake_ally(self, target_id: str) -> str:
-        """The action of shaking someone awake."""
+        """The action of shaking someone awake, or out of a charm if they make the save."""
         target = self.character(target_id)
-        if not any(e.wakes for _, e in self.spells_on(target.id)):
-            raise RuleError(f"{target.name} is not under a magical sleep")
+        charms = self.charms_on(target)
+        if target is self.actor or not (
+            charms or any(e.wakes for _, e in self.spells_on(target.id))
+        ):
+            raise RuleError(f"{target.name} is neither charmed nor under a magical sleep")
         self._use_action()
         self.action_used = True
         self.record(f"{self.actor.name} shakes {target.name}")
-        return " ".join(self.rouse(target))
+        told = self.rouse(target)
+        for charm in charms:
+            if not self.shake_off(target, charm):
+                told.append(f"{target.name} is still charmed")
+        return " ".join(told)

@@ -305,7 +305,7 @@ export function CharacterSheet({
           </p>
           {suffered.map((a, i) => (
             <p key={i} className="subtitle">
-              {[
+              {a.rouses ? `Charmed by ${a.source} (${a.name})` : [
                 a.name && !a.conditions.includes("petrified")
                   ? a.name.charAt(0).toUpperCase() + a.name.slice(1)
                   : a.conditions.map(label).join(", "),

@@ -41,6 +41,7 @@ backend/app/
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
                         archery: who shoots and webs, ambush: who is surprised, wandering: chance meetings on the road, powers: what frightens or disables,
+                        lures: charms, songs, kisses and a vampire's grip, rising: changes of shape and the dead that rise,
                         ferocity: charges, rampages, burning bodies and bursts,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
@@ -55,6 +56,7 @@ backend/app/
                         monsters, progression, presets, resources, sheet, reference, catalog, srd,
                         riders (what a monster's hit does besides damage, and its traits),
                         powers (what frightens or disables without a hit),
+                        lures (who charms, sings, kisses or changes shape),
                         ferocity (charges, and what bursts when it dies),
                         habitats (which creatures live where, and how hard a meeting is),
                         casting (which spells a monster knows), gear (where things are worn

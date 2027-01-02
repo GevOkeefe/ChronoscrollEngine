@@ -60,7 +60,7 @@ class StrikesMixin:
         self._use_action()
         self._require_initiative()
         actor = self.actor
-        target = self.enemy(target_id)
+        target = self.foe(target_id)
         weapon = self._chosen_weapon(item_ref)
         self.act_freely(weapon)
         self.check_strike(weapon, charges)
@@ -197,7 +197,7 @@ class StrikesMixin:
         return " ".join(messages)
 
     def _another(self, target: Enemy) -> Enemy | None:
-        return next((e for e in self.living_enemies() if e.id != target.id), None)
+        return next((e for e in self.foes() if e.id != target.id), None)
 
     def _follow_up(
         self, target: Enemy, weapon: Item | None, strike: Blow, stunning: bool

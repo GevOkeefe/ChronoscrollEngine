@@ -172,7 +172,7 @@ def test_an_ally_shakes_a_sleeper_awake():
     turn.resolve_intent(Intent(type="wake", target_id="c2"))
     assert turn.character("c2").conditions == [] and turn.action_used
     again(turn)
-    with pytest.raises(RuleError, match="not under"):
+    with pytest.raises(RuleError, match="neither charmed nor"):
         turn.resolve_intent(Intent(type="wake", target_id="c2"))
     assert not turn.action_used
 
@@ -201,7 +201,9 @@ def test_a_whole_party_asleep_does_not_stop_the_game():
 # --- other spells on the party ------------------------------------------------------
 
 def test_the_plants_of_entangle_are_torn_with_strength():
-    turn = acts(fight("dryad", allies=1), FAIL, FAIL)
+    turn = fight("dryad", allies=1)
+    turn.state.encounter.braved = [f"c{n}:dryad:Fey Charm" for n in (1, 2)]  # not charmed
+    acts(turn, FAIL, FAIL)
     assert [c.conditions for c in turn.state.characters.values()] == [["restrained"]] * 2
     assert turn.prey_of(foe(turn)) is None
     again(turn, HOLD)

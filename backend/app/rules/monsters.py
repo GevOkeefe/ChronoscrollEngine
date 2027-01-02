@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from app.rules import srd
 from app.rules.casting import Casting, read_casting
 from app.rules.ferocity import Burst, Charge, read_burst, read_charge, same_weapon
+from app.rules.lures import Lures, read_lures, read_raising, read_shapes
 from app.rules.powers import Power, read_power
 from app.rules.riders import (
     DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits, read_web,
@@ -110,6 +111,11 @@ class Monster:
     web: Web | None = None
     power: Power | None = None
     grows: bool = False  # a duergar: once a fight, twice the size and the weapon dice
+    lures: Lures = Lures()
+    bite: Attack | None = None  # a vampire's, for those who cannot or will not resist it
+    raises: tuple[str, str] | None = None  # a wraith: the action, and what it calls
+    changes_to: str = ""  # a lycanthrope's other form, once it is hurt
+    dies_as: str = ""  # and the one it falls back into
     rush: Rush | None = None
     rampage: Attack | None = None  # on somebody else, once its victim is down
     burst: Burst | None = None
@@ -140,11 +146,15 @@ def _damage(action: dict) -> tuple[tuple[str, str], ...]:
     return tuple(parts)
 
 
+# "Claw (Fiend Form Only)": nobody needs to read that in the log.
+_FORM = re.compile(r" \([\w ,-]*Form Only\)")
+
+
 def _usable(record: dict) -> dict[str, Attack]:
     """Its attacks by name, one of each."""
     return {
-        a["name"].lower(): Attack(
-            a["name"], a["attack_bonus"], _damage(a),
+        _FORM.sub("", a["name"]).lower(): Attack(
+            _FORM.sub("", a["name"]), a["attack_bonus"], _damage(a),
             melee="melee" in a.get("desc", "").split(":")[0].lower(),
             ranged=a.get("desc", "").lower().startswith("ranged weapon attack"),
             rider=read_rider(a.get("desc", "")),
@@ -180,12 +190,15 @@ def _turn_attacks(record: dict) -> tuple[Attack, ...]:
     usual: list[dict] = []
 
     def named(step: dict) -> Attack | None:
-        return usable.get(str(step.get("action_name", "")).lower())
+        return usable.get(_FORM.sub("", str(step.get("action_name", ""))).lower())
 
     if multi and multi["multiattack_type"] == "actions":
         planned = multi.get("actions", [])
     elif multi:
         plans = [o.get("items", [o]) for o in multi["action_options"]["from"]["options"]]
+        # A vampire bites only whom it holds, which the fight itself decides (`Monster.bite`).
+        plans = [plan for plan in plans if not any(
+            (a := named(step)) and a.rider and a.rider.feeds for step in plan)]
         usual = plans[0]
         # Rather the one with harm that lasts: a wight drains life in place of one blow.
         planned = next((
@@ -322,6 +335,7 @@ def _monster(record: dict) -> Monster:
             saves[index.removeprefix("saving-throw-")] = entry["value"]
     resistances, weapon_resistances = _defences(record["damage_resistances"])
     immunities, weapon_immunities = _defences(record["damage_immunities"])
+    shapes = read_shapes(record)
     return Monster(
         key=record["index"],
         name=record["name"],
@@ -351,6 +365,11 @@ def _monster(record: dict) -> Monster:
         web=_web(record),
         power=read_power(record),
         grows=any(a["name"] == "Enlarge" for a in record.get("actions", [])),
+        lures=read_lures(record),
+        bite=next((a for a in _usable(record).values() if a.rider and a.rider.feeds), None),
+        raises=read_raising(record),
+        changes_to=shapes[0],
+        dies_as=shapes[1],
         rush=_rush(record),
         rampage=_rampage(record),
         burst=read_burst(record),
@@ -377,6 +396,21 @@ def _slug(text: str) -> str:
 _BY_SLUG = {_slug(m.name): m for m in MONSTERS.values()} | {
     _slug(key): m for key, m in MONSTERS.items()
 }
+
+
+def _short_names() -> dict[str, Monster]:
+    """"Werewolf" is one in human form, "succubus" half of a name."""
+    short = {}
+    for key, monster in MONSTERS.items():
+        kind, _, form = key.rpartition("-")
+        if form in ("human", kind):
+            short[kind] = monster
+        if "/" in monster.name:
+            short |= {_slug(part): monster for part in monster.name.split("/")}
+    return short
+
+
+_BY_SLUG = _short_names() | _BY_SLUG
 
 
 def find_monster(ref: str) -> Monster | None:

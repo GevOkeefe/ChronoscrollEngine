@@ -77,7 +77,7 @@ class AfflictionsMixin:
         self, enemy: Enemy, rider: Rider | None, target: Character | Companion, damage: int = 0
     ) -> list[str]:
         """The extra effect of a hit that left its target standing."""
-        if rider is None or target.hp <= 0 or enemy.hp <= 0:
+        if rider is None or target.hp <= 0 or enemy.hp <= 0 or rider.grabs:
             return []
         if isinstance(target, Companion):
             return self._rider_on_companion(rider, target)
@@ -114,7 +114,7 @@ class AfflictionsMixin:
             if rider.stable and target.status == "dying":
                 target.stabilize()
                 lines.append(self.record(f"{target.name} is stable"))
-            lines += self.aftermath(target, amount)
+            lines += self.aftermath(target, amount, enemy.id)
         if not saved and target.hp:
             lines += self._afflict(enemy, rider, target)
         return lines
@@ -231,6 +231,13 @@ class AfflictionsMixin:
             target = self.state.characters.get(affliction.target_id)
             if affliction.beats and affliction.source_id not in standing:
                 self._wear_off(affliction)
+            elif affliction.rouses and (
+                affliction.source_id not in able or target is None or not target.hp
+            ):
+                self._free(affliction)
+                if target:
+                    self.record(
+                        f"{target.name} is no longer charmed by {affliction.source}", PASSED)
             elif affliction.escape_dc and not affliction.spell and not affliction.clings and (
                 affliction.source_id not in able or target is None or not target.hp
             ):
@@ -301,6 +308,9 @@ class AfflictionsMixin:
                 continue
             if affliction.harm == "stone":
                 self.resist_stone(character, affliction)
+                continue
+            if affliction.rouses:
+                self.shake_off(character, affliction)
                 continue
             hardy = "poisoned" in affliction.conditions and self.hardy(character)
             source = next((

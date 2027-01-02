@@ -340,11 +340,13 @@ class Character(BaseModel):
         if not self.temp_hp:
             self.temp_from = ""
         remaining = amount - absorbed
+        # Drained life makes nobody easier to kill outright.
+        outright = self.max_hp + self.drained
         if remaining == 0:
             return f"{self.name}'s temporary HP absorbs {absorbed} damage"
         if self.hp == 0:
             self.death_successes = 0
-            self.death_failures = 3 if remaining >= self.max_hp else min(
+            self.death_failures = 3 if remaining >= outright else min(
                 3, self.death_failures + (2 if critical else 1)
             )
             return f"{self.name} takes {remaining} damage while down ({self.status})"
@@ -353,7 +355,7 @@ class Character(BaseModel):
         if self.hp > 0:
             return f"{self.name} takes {remaining} damage ({self.hp}/{self.max_hp} HP)"
         self.set_condition("unconscious", True)
-        if overflow >= self.max_hp:
+        if overflow >= outright:
             self.death_failures = 3
             return f"{self.name} takes {remaining} damage and is killed outright"
         return f"{self.name} takes {remaining} damage and falls unconscious"

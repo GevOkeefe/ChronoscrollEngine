@@ -118,7 +118,7 @@ def resume(turn: TurnContext) -> None:
         return
     targets = turn.prey()
     if targets and any(e.id == active for e in turn.living_enemies()):
-        turn.enemy_turn(active, targets[turn.die(len(targets)) - 1])
+        turn.enemy_turn(active, turn.whom(active, targets[turn.die(len(targets)) - 1]))
     if turn.living_enemies():
         _advance(turn)
 
@@ -210,7 +210,8 @@ def _advance(turn: TurnContext) -> None:
             if encounter.manual:  # the human DM decides what it does
                 turn.record(f"It is {enemy.name}'s turn")
                 return
-            turn.enemy_turn(enemy.id, targets[turn.die(len(targets)) - 1])
+            turn.enemy_turn(enemy.id, turn.whom(
+                enemy.id, targets[turn.die(len(targets)) - 1]))
             turn.end_enemy_turn(enemy.id)
             if not turn.living_enemies():
                 return  # it fell by attacking

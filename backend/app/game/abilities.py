@@ -120,7 +120,7 @@ def use(
 
 def _turn_away(turn: TurnContext, actor: Character, kinds: tuple[str, ...]) -> None:
     """Turn Undead and Turn the Unholy."""
-    unholy = [e for e in turn.living_enemies() if MONSTERS[e.monster].kind in kinds]
+    unholy = [e for e in turn.foes() if MONSTERS[e.monster].kind in kinds]
     named = " or ".join("fiends" if kind == "fiend" else kind for kind in kinds)
     if not unholy:
         raise RuleError(f"There are no {named} to turn")

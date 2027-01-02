@@ -110,6 +110,16 @@ class Affliction(BaseModel):
     weakened: int = 0  # Strength it has taken
     unhealing: Literal["", "all", "natural"] = ""  # what cannot heal its victim
     hinders: bool = False  # disadvantage on checks and Wisdom saves
+    # A charm: whether any harm allows a new saving throw, or only what others do.
+    rouses: Literal["", "any", "others"] = ""
+
+
+class Restless(BaseModel):
+    """Someone who will not stay dead, see `game/rising.py`."""
+
+    character_id: str
+    monster: str
+    slow: bool = False  # only in the course of a long rest
 
 
 class Encounter(BaseModel):
@@ -133,6 +143,7 @@ class Encounter(BaseModel):
     stealth: dict[str, int] = Field(default_factory=dict)
     stealth_left: int = 0
     surprised: list[str] = Field(default_factory=list)
+    restless: list[Restless] = Field(default_factory=list)
     # Travelling actions since creatures last appeared, see `game/wandering.py`.
     quiet: int = 0
 

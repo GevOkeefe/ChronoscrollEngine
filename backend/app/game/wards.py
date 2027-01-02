@@ -53,6 +53,7 @@ class WardsMixin:
         """One attack by a creature, from the roll to everything that follows from it.
         `using` names the attack or the spell, for the log."""
         lines = self._settle_strike(enemy, attack, target, advantage, using, spell)
+        self.mark_fallen(attack, target)
         return lines + self.strike_back(enemy, attack, target)
 
     def _settle_strike(
@@ -102,6 +103,9 @@ class WardsMixin:
         if not attack.damage:  # a touch that only curses
             return [self.record(f"{prefix}, hit", FAILED),
                     *self.apply_rider(enemy, attack.rider, target)]
+        if self.would_grab(enemy, attack.rider, target):
+            return [self.record(f"{prefix}, hit", FAILED),
+                    *self._afflict(enemy, attack.rider, target)]
         weak = attack.melee and self.under(enemy.id, "enfeebled")
         parts = [
             (self._damage_roll([self.grown(enemy, dice)], critical), kind)
@@ -129,16 +133,23 @@ class WardsMixin:
             parts = [(amount // 2, kind) for amount, kind in parts]
         parts = self.lessen(target, parts, missile=attack.ranged and not spell)
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
+        feeds = attack.rider.feeds if attack.rider else ""
+        drunk = self.lessened(target, [(n, kind) for n, kind in parts if kind == feeds])[0]
         harm, damage = self.harm(
             target, parts, critical, magical=spell,
             halved=attack.ranged and not spell and target.worn.missile_guard,
         )
-        lines = [self.record(f"{prefix}, hit. {harm}", FAILED), *self.aftermath(target, damage)]
+        lines = [self.record(f"{prefix}, hit. {harm}", FAILED)]
+        if feeds:  # only this part of a bite drains, whatever follows
+            lines += self.feed(enemy, target, drunk)
+            lines += self.apply_rider(enemy, attack.rider, target, drunk)
+        lines += self.aftermath(target, damage, enemy.id)
         for active in thorns:
             hurt = self._hurt_enemy(enemy, active.power, "cold", magical=True)
             lines.append(self.record(f"{name_of(active)} strikes back: {hurt}", PASSED))
             lines += self.burst(enemy, target)
-        lines += self.apply_rider(enemy, attack.rider, target, damage)
+        if not feeds:
+            lines += self.apply_rider(enemy, attack.rider, target, damage)
         return lines + self.apply_rider(enemy, attack.also, target, damage)
 
     def harm(
@@ -146,9 +157,21 @@ class WardsMixin:
         magical: bool = False, halved: bool = False,
     ) -> tuple[str, int]:
         """Deal damage of some kinds ("" is unknown) to a character: what to say, and how
-        much it was. Resistance halves it, once, however many sources of it there are; then
-        a curse may double it.
-        """
+        much it was."""
+        amount, exposed = self.lessened(target, parts, magical, halved)
+        if exposed:
+            self.reveal_curse(target.cursed_by("exposes"))
+        if amount and target.worn.displaced and self.living_enemies():
+            target.effects = {**target.effects, "located": True}  # until its next turn
+        return target.take_damage(amount, critical), amount
+
+    def lessened(
+        self, target: Character, parts: list[tuple[int, str]], magical: bool = False,
+        halved: bool = False,
+    ) -> tuple[int, bool]:
+        """How much of this damage reaches a character. Resistance halves it, once, however
+        many sources of it there are; then a curse may double it, which the second value
+        tells."""
         worn = target.worn
         all_of_it = halved or self.is_stone(target) or self.under(target.id, "halves") or (
             not magical and self.under(target.id, "misty"))
@@ -169,16 +192,14 @@ class WardsMixin:
             (total // 2 if half else total) * (2 if double else 1)
             for (half, double), total in sums.items()
         )
-        if any(double and total for (_, double), total in sums.items()):
-            self.reveal_curse(curse)
-        if amount and worn.displaced and self.living_enemies():
-            target.effects = {**target.effects, "located": True}  # until its next turn
-        return target.take_damage(amount, critical), amount
+        return amount, any(double and total for (_, double), total in sums.items())
 
-    def aftermath(self, target: Character, damage: int) -> list[str]:
-        """What follows once a character is hurt: concentration, and spells that react."""
+    def aftermath(self, target: Character, damage: int, by: str = "") -> list[str]:
+        """What follows once a character is hurt: concentration, and spells that react.
+        `by`: the creature that did it, if it was one."""
         lines = self.test_concentration(target, damage)
-        lines += self.rouse(target) + self.enrage(target) if damage else []
+        if damage:
+            lines += [*self.rouse(target), *self.enrage(target), *self.startle(target, by)]
         for active, effect in self.spells_on(target.id):
             if effect.thorns and target.temp_from != active.spell:
                 lines += self.end_spells([active])  # its temporary hit points are gone

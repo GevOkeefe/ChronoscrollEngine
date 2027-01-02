@@ -86,15 +86,19 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
     turn.dismiss_companions("conjured")  # they do not last through a rest
     turn.end_lasting("minutes")
     turn.stop_sneaking()
+    risen = turn.who_rises(kind)
+    rise_at = turn.die(SHIFTS[kind]) if risen else 0
     for shift in range(1, SHIFTS[kind] + 1):
         watchers = [c for c in resting if activity(c) == f"watch_{shift}"]
         names = ", ".join(c.name for c in watchers) or "nobody"
         label = SHIFT_NAMES[shift - 1] if kind == "long" else "watch"
         turn.record(f"{label.capitalize()}: {names} on guard")
-        if turn.die(20) > ENCOUNTER_ON[kind]:
+        if shift == rise_at:
+            turn.rise(risen)
+        elif turn.die(20) > ENCOUNTER_ON[kind]:
             continue
-
-        _spawn_attackers(turn, resting)
+        else:
+            _spawn_attackers(turn, resting)
         sleepers = [c for c in resting if c not in watchers]
         trancers = [c for c in sleepers if c.race == "elf" and c.hp > 0]
         if _raise_alarm(turn, watchers, trancers):

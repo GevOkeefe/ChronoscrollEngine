@@ -29,6 +29,8 @@ def told(state: GameState, character_id: str) -> list[str]:
     """The harm on someone, for the Dungeon Master."""
     lines = []
     for harm in state.encounter.afflictions:
+        if harm.target_id == character_id and harm.rouses:
+            lines.append(f"charmed by {harm.source}")
         if harm.target_id != character_id or not harm.harm:
             continue
         name = "turned to stone" if "petrified" in harm.conditions else harm.name

@@ -220,8 +220,10 @@ class DmActionsMixin:
             raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
         self._enemies_acted.add(enemy.id)
-        if self.grow(enemy):
+        if self.grow(enemy) or self.change_shape(enemy) or self.call_spirit(enemy):
             return self.log[-1]
+        if lured := self.lure(enemy, target):
+            return " ".join(lured)
         if (cast := self.cast_as_enemy(enemy, target, advantage)) is not None:
             return cast
         told = self.use_power(enemy, target)
@@ -246,6 +248,8 @@ class DmActionsMixin:
         # Eyes that turn to stone do so up close.
         stared = [] if afar else self.gaze(enemy, monster.gaze, target)
         messages, stood = [*told, *stared], target.hp > 0
+        # A vampire bites once, and nobody it takes hold of only now.
+        bites = not afar and self.can_bite(enemy, target)
         for index, attack in enumerate(attacks):
             # A creature turns away once its target is down, and may itself fall.
             if index and target.hp == 0 or enemy.hp == 0:
@@ -257,6 +261,8 @@ class DmActionsMixin:
                 isinstance(target, Companion) or stone or self.suffering(target, "curse")
             ):
                 attack = attack.instead
+            if bites:
+                attack, bites = monster.bite, False
             how = " from afar" if afar else f" in a {attack.rushing}" if attack.rushing else ""
             using = f" ({attack.name})" if len(attacks) > 1 or how else ""
             messages += self.strike(

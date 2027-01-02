@@ -21,7 +21,9 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     Remains, RestPlan, RestProposal, _combine, _required,
 )
 from app.game.ferocity import FerocityMixin
+from app.game.lures import LuresMixin
 from app.game.powers import PowersMixin
+from app.game.rising import RisingMixin
 from app.game.strikes import StrikesMixin
 from app.game.talents import TalentsMixin, points_of
 from app.game.wandering import WanderingMixin
@@ -46,7 +48,7 @@ class Countered(Exception):
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
-    FerocityMixin, AmbushMixin, WanderingMixin,
+    FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -152,6 +154,7 @@ class TurnContext(
         encounter.bonus_used, encounter.extra_actions = False, 0
         encounter.bonus_spell, encounter.reacted = False, []
         encounter.braved, encounter.surprised = [], []
+        self.settle_spirits()
         self.record(message)
         self.end_lasting("minutes")
         self.loosen()
@@ -462,6 +465,7 @@ class TurnContext(
                 outcome = f"{target.name} is stable"
             else:
                 target.revive()
+                self.settle_spirits()
                 outcome = f"{target.name} returns to life with 1 HP"
             self.action_used = True
             self.record(f"{actor.name} casts {spell.name}{slot_text}")
@@ -478,15 +482,15 @@ class TurnContext(
             if targets[0].status == "dead":
                 raise RuleError(f"{targets[0].name} is beyond this spell")
         elif spell.area:
-            targets = self.living_enemies()
+            targets = self.foes()
             if not targets:
                 raise RuleError("There are no enemies to target")
         else:
-            targets = [self.enemy(_required(target_id, "target"))]
+            targets = [self.foe(_required(target_id, "target"))]
         if source.second:
             targets.append(
                 self.character(source.second) if spell.kind == "heal"
-                else self.enemy(source.second)
+                else self.foe(source.second)
             )
         hidden = self.attack_mode("", actor)  # before the casting gives them away
         pay()
@@ -640,6 +644,7 @@ class TurnContext(
         if standing and enemy.hp == 0:
             self.forget(enemy)
             self.loosen()
+            message += self.change_back(enemy)
             message += f"{self.stop_casters()}. {self.award_xp([enemy])}"
             self.state.loot.remains = [
                 *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)

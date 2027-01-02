@@ -168,7 +168,7 @@ class HumanDmMixin:
             else:
                 chosen = target_id
                 if action == "auto":
-                    chosen = targets[scratch.die(len(targets)) - 1]
+                    chosen = scratch.whom(enemy_id, targets[scratch.die(len(targets)) - 1])
                 if chosen not in targets:
                     raise GameError("Choose someone who is still standing")
                 scratch.enemy_turn(enemy_id, chosen)

@@ -205,8 +205,14 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       diseases and rot by a cure, or a save after each long rest (both the user's choice).
 - [ ] *(watch)* Stone in the simulation: a medusa petrifies someone in 85% of fights with four level 5 characters, a gorgon in
       76%, six cockatrices in 71% (four of level 3). The fights themselves are seldom lost (0-3%).
-- [ ] *(later)* Vampire spawn and succubus (they need a held or charmed victim), a night hag's dreams,
-      lycanthropes changing shape, risen shadows and zombies.
+- [x] **Creatures that charm and hold** (`rules/lures.py`, `game/lures.py`): vampire spawn, succubus, harpy, dryad and a sea
+      hag's Death Glare. Softened where a power would end a fight (the user's choice); every difference is in the README.
+- [x] **Changing shape and rising** (`game/rising.py`): lycanthropes, a wraith's specter, and those killed by shadows and wights.
+- [ ] *(watch)* From the simulation, lost fights before and after: a vampire spawn against three of level 4 (21%, now about 35%) and
+      four of level 4 (0%, now 4%); a succubus against two of level 4 (1%, now 6%). The others changed little.
+- [ ] *(later)* A night hag's dreams, lycanthropes that become whole animals, heroes with lycanthropy changing shape.
+- [ ] *(later)* "A werewolf leaps at you" without a tool call is not noticed (`game/told.py`): the records are called
+      "Werewolf, Human Form".
 
 ## Step 12: Wearing things, and magic items that work
 
@@ -271,7 +277,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       5-17%. Hardest for one of level 3: a giant toad (64%) and a brown bear (47%), which only come on a "hard" roll.
 - [ ] *(later)* The place is read from words, in English only. A place kept with the story (as the journal keeps people) would be surer.
 - [ ] *(later)* Creatures that hide during a fight (goblin, shadow) or pass for an object (gargoyle, animated armor, gelatinous cube).
-- [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
+- [ ] *(later)* A ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 
 ## Code health (do alongside any step that touches the file)

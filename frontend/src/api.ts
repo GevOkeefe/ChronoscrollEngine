@@ -177,6 +177,8 @@ export interface Enemy {
 /** Why a character has some of their conditions, and what ends them. */
 export interface Affliction {
   target_id: string;
+  /** The creature that caused it, or "". */
+  source_id?: string;
   source: string;
   conditions: string[];
   /** The ability of a new saving throw after each turn, or "". */
@@ -196,6 +198,8 @@ export interface Affliction {
   weakened?: number;
   unhealing?: "" | "all" | "natural";
   hinders?: boolean;
+  /** A charm: whether any harm allows a new save, or only what others do. "" is no charm. */
+  rouses?: "" | "any" | "others";
 }
 
 /** What lasting harm does, in short sentences. */
@@ -212,6 +216,10 @@ export function harmNotes(a: Affliction): string[] {
 
 /** The words that say how an affliction ends. */
 export function wayOut(affliction: Affliction): string {
+  if (affliction.rouses) {
+    const harm = affliction.rouses === "others" ? "when somebody else harms you" : "whenever you are harmed";
+    return `You will not harm it. WIS save after each turn, ${harm}, and when an ally shakes you`;
+  }
   if (affliction.harm === "stone" && affliction.ability) {
     return "A CON save after your next turn decides";
   }

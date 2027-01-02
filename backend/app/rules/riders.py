@@ -25,6 +25,13 @@ _RESTRAINED = re.compile(r"(?:target|creature) is restrained|\) and restrained")
 _SPARES = re.compile(r"other than an? ([a-z ]+?), it must")
 # The wording of harm that lasts. Its saving throws may be "against" something.
 _ANY_SAVE = re.compile(r"DC (\d+) (\w+) saving throw")
+_GRAB = re.compile(r"Instead of dealing damage, [\w ]+ can grapple the target \(escape DC (\d+)\)")
+_FEEDS = re.compile(
+    r"maximum is reduced by an amount equal to the (\w+) damage taken, "
+    r"and [\w ]+ regains hit points")
+_RISES = re.compile(
+    r"(non-evil )?humanoid (?:dies from|slain by) this attack,?(?: a new (\w+))? rises "
+    r"(?:from the corpse )?(1d4|24) hours later(?: as an? (\w+))?")
 _DRAIN = re.compile(r"(?:or|have) its hit point maximum (?:is )?reduced by an amount equal to")
 _WEAKEN = re.compile(r"Strength score is reduced by (\d*d\d+)")
 _WOUND = re.compile(r"lose \d+ \((\d+d\d+)\) hit points at the start of each of its turns")
@@ -32,6 +39,15 @@ _WEBBING = re.compile(r"is restrained by webbing\. .*?DC (\d+) Strength check")
 _STANCH = re.compile(r"DC (\d+) Wisdom \(Medicine\)")
 _CURSED_WITH = re.compile(r"cursed with ([a-z ]+)")
 _WORSENS = re.compile(r"hit point maximum (?:decreases )?by \d+ \((\d+d\d+)\)")
+
+
+@dataclass(frozen=True)
+class Rising:
+    """What becomes of someone this attack kills."""
+
+    monster: str
+    slow: bool = False  # only after a day, so not during a short rest
+    not_evil: bool = False  # the evil stay dead
 
 
 @dataclass(frozen=True)
@@ -56,6 +72,9 @@ class Rider:
     at_once: bool = False  # missing the save by 5 or more petrifies without a second one
     stanch: int = 0  # the Medicine check that closes a wound
     clings: bool = False  # a web: it holds on without the creature, and takes Strength to break
+    grabs: bool = False  # the grip comes in place of the damage, if the creature wants it
+    feeds: str = ""  # the kind of its damage that drains life and heals the creature
+    rises: Rising | None = None
 
 
 @dataclass(frozen=True)
@@ -77,10 +96,19 @@ class Traits:
     assassinate: bool = False  # the same against the slow; its hits on the surprised are critical
 
 
+def read_rising(text: str) -> Rising | None:
+    found = _RISES.search(text)
+    monster = found and (found[2] or found[4])
+    return Rising(monster, found[3] == "24", bool(found[1])) if monster else None
+
+
 def read_harm(text: str) -> Rider | None:
     """Harm that lasts, in the words of a hit, a gaze or a breath."""
     if weaken := _WEAKEN.search(text):
-        return Rider(harm="weaken", name="drained strength", dice=weaken[1], lasts="hour")
+        return Rider(harm="weaken", name="drained strength", dice=weaken[1], lasts="hour",
+                     rises=read_rising(text))
+    if feeds := _FEEDS.search(text):  # no saving throw against a vampire's bite
+        return Rider(harm="drain", name="drained life", lasts="day", feeds=feeds[1])
     if "magically cursed for 1 hour" in text and "all ability checks" in text:
         return Rider(harm="curse", name="intoxicating curse", hinders=True, lasts="hour")
     save = _ANY_SAVE.search(text)
@@ -91,7 +119,8 @@ def read_harm(text: str) -> Rider | None:
         return Rider(ability, dc, harm="stone", name="turning to stone", lasts="day",
                      conditions=("restrained",), at_once="fails by 5 or more" in rest)
     if _DRAIN.search(rest):
-        return Rider(ability, dc, harm="drain", name="drained life", lasts="day")
+        return Rider(ability, dc, harm="drain", name="drained life", lasts="day",
+                     rises=read_rising(text))
     if wound := _WOUND.search(rest):
         stanch = _STANCH.search(rest)
         return Rider(ability, dc, harm="wound", name="infernal wound", dice=wound[1],
@@ -124,6 +153,8 @@ def read_rider(text: str) -> Rider | None:
         return None
     if harm := read_harm(hit):
         return harm
+    if grab := _GRAB.search(hit):
+        return Rider(escape_dc=int(grab[1]), conditions=("grappled",), grabs=True)
     if grapple := _GRAPPLE.search(hit):
         held = ("grappled", "restrained") if _RESTRAINED.search(hit) else ("grappled",)
         return Rider(escape_dc=int(grapple[1]), conditions=held)

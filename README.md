@@ -495,8 +495,8 @@ you to 0 HP has no further effect. A troll at 0 HP is dead. Spider poison does n
 paralyzed. Companions take the extra damage but have no conditions, and do not use traits. If the AI
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
-Left to the story: falling unconscious from poison, a vampire's bite, a succubus's kiss, a night hag's
-dreams, a harpy's song, a sea hag's Death Glare, a ghost's possession, and the years its visage costs.
+Left to the story: falling unconscious from poison, a night hag's dreams, a ghost's possession, and the years its
+visage costs.
 
 ### Ambush and surprise
 
@@ -608,20 +608,57 @@ by touch count as keeping away, and acid does not eat weapons. Companions are hu
   creature's next turn ends when it falls. Companions are not affected.
 - A **duergar** spends its first turn growing: twice the weapon dice for the rest of the fight.
 
+### Creatures that charm and hold
+
+| Creature | What it does | Milder than the rules |
+|---|---|---|
+| Succubus, incubus | Charms one of you (WIS save), then kisses them each turn: 5d10+5 psychic damage, half with a CON save. Maximum HP falls by what you lose, until a long rest | Above half of your hit points a kiss leaves you at 1 HP, and it never kills outright |
+| Harpy | Sings once a fight (WIS save). Whoever listens can only hold back, while the harpy attacks | The song never holds more than half of the party, rounded up, however many harpies sing |
+| Dryad | Charms one of you (WIS save), then attacks the others | |
+| Vampire spawn | A claw that hits takes hold of you instead of hurting. **Break free** before its next turn, or it bites: part of the damage also lowers your maximum HP until a long rest and heals the vampire. It bites the paralyzed and the restrained as well | It bites only from its next turn on, regains half as much, and lets go once it has drunk |
+| Sea hag | Death Glare on someone who is frightened (WIS save), once for each of you | Takes half of your current hit points, not all of them |
+
+A vampire, which only a human Dungeon Master can bring in, charms as well, and bites whom it has charmed.
+
+**Charmed** means that you will not harm the creature that charmed you: you cannot attack it or aim a spell at it, and your
+area spells pass it by. You can do anything else. It ends
+
+- with a WIS save at the end of each of your turns, and another whenever you are harmed (during a song, only if somebody other
+  than the singer harms you);
+- when an ally spends an action on **Shake an ally**, which gives you one more save;
+- when the creature falls, or cannot act any more.
+
+After a successful save you are immune to it for the rest of the fight. Elves and half-elves have advantage on these saves,
+and **Protection from Evil** keeps fiends, fey and undead from charming you (a harpy is none of them).
+
+*Simplified:* a succubus gives no orders, so nobody has to attack their friends. By the rules only a harpy's victims save
+after each turn, the other charms last a day, and nobody can be shaken out of them. Companions are neither charmed nor held.
+Nobody has to walk toward a harpy, because positions are not tracked.
+
+### Changing shape, and the dead that rise
+
+- **Werewolves, wererats, wereboars, weretigers and werebears** in human form fight with weapons. Once they are hurt they spend a
+  turn on changing into the hybrid. They keep their wounds; their armor and attacks change, and the bites of most of them
+  carry the curse. In death they are human again. They do not take the shape of a whole animal during a fight.
+- A **wraith** calls a specter out of a character who died in this fight, once, instead of attacking (the rules allow up to seven).
+- Whoever dies after a **shadow** or a **wight** brought them down comes back while the party rests: as a shadow in any rest
+  (not if they were evil), as a zombie in a long one. It happens once, and not if they were brought back to life before. The
+  rules count 1d4 and 24 hours instead. The character can still be revived.
+
 ### Harm that lasts
 
 Some creatures leave more than a wound. The sheet names each harm, what it does and what ends it.
 
 | Harm | From | What happens | How it ends |
 |---|---|---|---|
-| Drained life | Specter, wight, wraith, clay golem | CON save, or your maximum HP falls by the damage taken. At 0 you die | Long rest |
+| Drained life | Specter, wight, wraith, clay golem | CON save, or your maximum HP falls by the damage taken. At 0 you die. A succubus's kiss and a vampire's bite take it without a save | Long rest |
 | Drained strength | Shadow | Strength falls by 1d4, without a save. At 0 you die | Any rest |
 | Turning to stone | Cockatrice (bite), basilisk and medusa (gaze), gorgon (breath) | CON save, or restrained. A second save at the end of your next turn, or petrified. A medusa petrifies at once if you miss by 5 or more | Long rest |
 | Infernal wound | Bearded devil, horned devil | CON save, or you lose HP as each of your turns begins, and more with every further wound | Healing magic, **Stanch the wound** (anyone's action, a Medicine check), or the end of the fight |
 | Disease | Death dog and otyugh (poisoned), diseased giant rat (only magic heals you) | CON save, or ill | Lesser Restoration, Lay on Hands, or a save after each long rest; failing it lowers your maximum HP |
 | Mummy rot | Mummy, mummy lord | CON save, or nothing heals you | Remove Curse, or a save after each long rest; failing it lowers your maximum HP |
 | Intoxicating curse | Lamia | Disadvantage on checks and WIS saves | Any rest, Remove Curse |
-| Lycanthropy | Wererats, werewolves and their kind | CON save, or cursed. The change of shape is left to the story | Remove Curse, or a save after each long rest |
+| Lycanthropy | Wererats, werewolves and their kind | CON save, or cursed. That a cursed character changes shape is left to the story | Remove Curse, or a save after each long rest |
 
 - **Petrified** also means half damage from everything and no poison. Creatures attack someone else. Once
   everyone standing is stone and nobody is dying, they wander off, and the party can rest.
@@ -629,7 +666,7 @@ Some creatures leave more than a wound. The sheet names each harm, what it does 
 - *Simplified:* in the rules stone, and what a golem takes, need Greater Restoration, and most diseases and
   curses never pass without magic; at these levels that would be the end of a character. A gaze strikes only the one the
   creature is about to attack, once a round, and the others look away without a penalty. A disease takes effect with
-  each long rest rather than each day. Those killed by a shadow or a wight do not rise.
+  each long rest rather than each day. Drained life makes nobody easier to kill outright: your full maximum counts.
 - Companions suffer none of this.
 
 ## Monsters that cast spells
@@ -652,7 +689,7 @@ left beside the creature.
 - **Hold Person** paralyzes: a WIS save after each of your turns ends it. **Entangle** restrains: tear
   free with **Break free**, a Strength check.
 - **Sleep** leaves you unconscious until you are harmed, or until someone uses their action to
-  **Wake an ally**. Elves and half-elves are immune.
+  **Shake an ally**. Elves and half-elves are immune.
 - **Counterspell** (mage): it stops a spell of level 2 or higher that somebody in the party casts. The slot and the
   action are lost, and the dice log says so. It cannot counter magic items, scrolls and potions, or someone
   hidden. If your own Counterspell is switched on, you can counter its counter, unless you have just cast a bonus-action
