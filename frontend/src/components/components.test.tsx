@@ -36,6 +36,14 @@ const stubCalls = () => {
   return calls;
 };
 
+test("the start page shows the logo, and its name is read only once", () => {
+  const { container } = render(
+    <Lobby recent={[]} onResume={vi.fn()} onForget={vi.fn()} onJoined={vi.fn()} />);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("/logo.svg");
+  expect(screen.getByRole("heading", { level: 1, name: "Chronoscroll Engine" })).toBeTruthy();
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
 test("a chat message goes to the party, not to the DM", async () => {
   const calls = stubCalls();
   const snapshot = {

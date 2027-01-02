@@ -34,7 +34,7 @@ from app.game.human_dm import HumanDmMixin
 from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.party_events import PartyEventsMixin
-from app.game.place import place_of
+from app.game.place import Place, place_of, remember
 from app.game.place_keeper import ASKED_AFTER, PlaceMixin
 from app.game.session_actor import Hub, SessionCoordinator
 from app.game.turn_clock import Clock, TurnClockMixin, Watched
@@ -571,8 +571,12 @@ class GameTurnManager(
     async def _narrate_and_commit(
         self, session: SessionRow, turn: TurnContext, *, client_action_id: str,
         action_text: str, intent: dict, scene: str = "", end_turn: bool = False,
+        place: Place | None = None,
     ) -> TurnRow:
-        """Have the DM narrate the scratch state, then save it. Caller holds the slot."""
+        """Have the DM narrate the scratch state, then save it. Caller holds the slot.
+
+        `place` is where the party is from now on, if the engine has moved it.
+        """
         async with self._sessions() as db:
             history_rows = await repository.recent_turns(db, session.id, HISTORY_TURNS)
             names = await repository.character_names(db, session.id)
@@ -584,7 +588,7 @@ class GameTurnManager(
         context = None if human else DMContext(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
-            journal=session.journal if session.journal_on else {}, place=place_of(session),
+            journal=session.journal if session.journal_on else {}, place=place or place_of(session),
             encounters=session.encounters if intent["type"] == "free" else "off",
             draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[
@@ -629,7 +633,7 @@ class GameTurnManager(
                 input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens,
                 cached_tokens=outcome.cached_tokens,
             )
-            await self._commit(session, turn.state, row)
+            await self._commit(session, turn.state, row, place)
             failure = None
         except LLMError as exc:
             failure = str(exc)
@@ -679,7 +683,8 @@ class GameTurnManager(
         return {"cancelled": True}
 
     async def _commit(
-        self, loaded: SessionRow, state: GameState, row: TurnRow | None = None
+        self, loaded: SessionRow, state: GameState, row: TurnRow | None = None,
+        place: Place | None = None,
     ) -> None:
         """Write the state (and the turn, if any) in one transaction."""
         async with self._sessions.begin() as db:
@@ -703,6 +708,10 @@ class GameTurnManager(
                 select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id)
             )
             row.sequence = (last or 0) + 1
+            if place:  # newer than any answer of the model that is still on its way
+                session.place = place.model_copy(
+                    update={"through": row.sequence}).model_dump()
+                session.visited = remember(session.visited, place)
             db.add(row)
             await db.flush()
             await db.refresh(row)

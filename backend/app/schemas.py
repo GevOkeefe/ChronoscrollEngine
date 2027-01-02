@@ -70,10 +70,11 @@ class CharacterCreate(Choices):
 
 
 class RestPropose(_Body):
-    type: Literal["short", "long", "flee", "surrender", "negotiate"]
+    type: Literal["short", "long", "flee", "surrender", "negotiate", "travel"]
     approach: Literal[
         "", "persuasion", "intimidation", "deception", "animal_handling"
     ] = ""
+    place: _text(40) | Literal[""] = ""  # to travel to; the server looks it up in its list
 
 
 class RestRespond(_Body):

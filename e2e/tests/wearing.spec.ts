@@ -3,7 +3,8 @@ import { expectTidy } from "../tidy";
 
 test("armor counts only while it is worn, and in a fight only the shield can change", async ({ page }) => {
   await createGame(page, "The Armory");
-  await makeCharacter(page, "Ada", "Fighter", 5);
+  // A paladin's Dexterity gets one of the lowest rolls. With 18 in it, ring mail would add nothing.
+  await makeCharacter(page, "Ada", "Paladin", 5);
   const armorClass = page.locator(".stat", { hasText: "Armor" }).locator("strong");
   const dressed = Number(await armorClass.textContent());
 

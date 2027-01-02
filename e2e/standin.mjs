@@ -18,6 +18,15 @@ const JOURNAL = {
   places: [{ name: "The drowned chapel", note: "Half under water; its bell still rings" }],
   quests: [{ name: "Open the lower crypt", note: "Needs the bronze key", done: false }],
 };
+// Where the party is, for a player who says so. Any other answer is unusable, so nothing changes.
+const PLACES = [
+  { place: "the Gilded Flagon", kind: "settlement" },
+  { place: "the Old Mine beyond the Crooked River", kind: "underground" },
+];
+const placeIn = (question) => {
+  const words = question.slice(question.lastIndexOf("(player's words)")).split("Narration:")[0];
+  return PLACES.find(({ place }) => words.includes(place)) ?? {};
+};
 const usage = { prompt_tokens: 900, completion_tokens: 60 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 let told = 0;
@@ -33,7 +42,9 @@ createServer(async (request, response) => {
   const asked = JSON.parse(body);
   const schema = asked.response_format?.json_schema?.schema?.properties;
   if (schema) {
-    const content = JSON.stringify("summary" in schema ? JOURNAL : { entries: [] });
+    const content = JSON.stringify("summary" in schema ? JOURNAL
+      : "kind" in schema && "place" in schema ? placeIn(asked.messages.at(-1).content)
+        : { entries: [] });
     return json({ choices: [{ message: { content }, finish_reason: "stop" }], usage });
   }
   const text = TALES[told++ % TALES.length];

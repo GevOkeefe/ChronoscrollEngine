@@ -13,7 +13,7 @@ from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
 from app.game.journal import Journal
-from app.game.place import place_of
+from app.game.place import known_places, place_of
 from app.game.ailments import weigh
 from app.game.loot import search_blocker
 from app.game.wearing import copy_price
@@ -440,12 +440,13 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "usage": await token_usage(db, session_id),
         "journal": Journal.model_validate(session.journal).view(),
         "place": place_of(session).view(),
+        "places": known_places(session),
     }
 
 
 EXPORT_TURNS = 5000  # a safety cap for one file
 _MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]<>#|])")
-_UNNAMED = {"rest", "encounter", "skip"}  # told without a speaker, as the story shows them
+_UNNAMED = {"rest", "travel", "encounter", "skip"}  # told without a speaker, as the story shows them
 
 
 def _markdown_text(text: str) -> str:

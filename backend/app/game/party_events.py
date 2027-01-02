@@ -1,4 +1,4 @@
-"""Party decisions played as story events: rests, fleeing, surrendering, skipping a turn."""
+"""Party decisions played as story events: rests, trips, fleeing, surrendering, skipping a turn."""
 
 from app.game import combat, repository
 from app.game.common import AuthPlayer, GameError
@@ -6,6 +6,7 @@ from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, reso
 from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
 from app.game.place import place_of
 from app.game.rest import activities, check_can_rest, participants, resolve_night
+from app.game.travel import TRAVEL, check_can_travel, resolve_travel
 from app.models import SessionRow, new_id
 from app.rules.character import RuleError
 
@@ -21,8 +22,10 @@ class PartyEventsMixin:
             session.encounters = how_often
         return await self._publish_snapshot(player.session_id)
 
-    async def propose_rest(self, player: AuthPlayer, kind: str, approach: str = "") -> dict:
-        """Propose a party decision: a rest, or a way out of the current fight."""
+    async def propose_rest(
+        self, player: AuthPlayer, kind: str, approach: str = "", place: str = ""
+    ) -> dict:
+        """Propose a party decision: a rest, a trip, or a way out of the current fight."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
@@ -35,11 +38,15 @@ class PartyEventsMixin:
                         raise GameError("Someone who is conscious must decide that", 409)
                     self._require_turn(turn, character.id)
                 check_can_leave(turn, kind, approach)
+            elif kind == TRAVEL:
+                check_can_travel(turn, place_of(session), self._destination(session, place))
             else:
                 check_can_rest(turn)
             self._suggestions.check(player.id)
             self._table_suggestions.check(player.session_id)
-            state.rest = RestProposal(kind=kind, proposed_by=character.id, approach=approach)
+            state.rest = RestProposal(
+                kind=kind, proposed_by=character.id, approach=approach,
+                place=place if kind == TRAVEL else "")
 
         snapshot = await self._mutate(player.session_id, change, owner=player.id)
         self._suggestions.record(player.id)
@@ -122,6 +129,8 @@ class PartyEventsMixin:
             turn = TurnContext(state, character.id)
             if state.rest.kind in ENCOUNTER_KINDS:
                 needed = conscious(turn) or participants(turn)
+            elif state.rest.kind == TRAVEL:
+                needed = participants(turn)
             else:
                 if activity not in activities(state.rest.kind):
                     raise RuleError(f"A {state.rest.kind} rest has no such watch")
@@ -168,7 +177,7 @@ class PartyEventsMixin:
         """The engine resolves the event; the DM only narrates it."""
         turn = TurnContext(state, actor_id, self._rng)
         proposal = turn.state.rest
-        kind = proposal.kind
+        kind, place = proposal.kind, None
         if kind in ENCOUNTER_KINDS:
             ended = resolve_departure(turn, proposal)
             # A failed attempt costs the proposer their turn.
@@ -181,6 +190,11 @@ class PartyEventsMixin:
             }[kind]
             scene = f"{action} {'It works.' if ended else 'It fails and the fight goes on.'}"
             intent = {"type": "encounter", "choice": kind}
+        elif kind == TRAVEL:
+            there = self._destination(session, proposal.place)
+            place, scene = resolve_travel(turn, place_of(session), there, session.encounters)
+            action = f"The party travels to {there.name}."
+            intent = {"type": TRAVEL, "place": there.name}
         else:
             completed = resolve_night(turn, proposal, place_of(session).kind)
             action = f"The party settles down for a {kind} rest."
@@ -193,6 +207,6 @@ class PartyEventsMixin:
         turn.action_used = True
         await self._narrate_and_commit(
             session, turn, client_action_id=f"event-{new_id()}", action_text=action,
-            intent=intent, scene=scene,
+            intent=intent, scene=scene, place=place,
         )
         return await self.snapshot(session.id)

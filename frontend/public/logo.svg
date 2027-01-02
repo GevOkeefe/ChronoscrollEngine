@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Chronoscroll Engine</title>
+  <defs>
+    <linearGradient id="roll" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf0d2"/>
+      <stop offset="1" stop-color="#b99a62"/>
+    </linearGradient>
+    <linearGradient id="sand" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4c765"/>
+      <stop offset="1" stop-color="#b57a22"/>
+    </linearGradient>
+    <clipPath id="glass"><path d="M48 40H208C208 100 149 104 149 130S208 158 208 216H48C48 158 107 156 107 130S48 100 48 40Z"/></clipPath>
+  </defs>
+  <path d="M48 40H208C208 100 149 104 149 130S208 158 208 216H48C48 158 107 156 107 130S48 100 48 40Z" fill="#f0e1bb"/>
+  <g clip-path="url(#glass)">
+    <path d="M48 46H208V58H48Z" fill="#8a6a38" opacity=".35"/>
+    <path d="M72 70H184M82 84H150M164 84H174" stroke="#6b4c22" stroke-width="6" stroke-linecap="round"/>
+    <path d="M40 98Q128 108 216 98V132H40Z" fill="url(#sand)"/>
+    <path d="M128 128V190" stroke="#c8912f" stroke-width="8"/>
+    <path d="M40 214Q98 202 128 164Q158 202 216 214Z" fill="url(#sand)"/>
+  </g>
+  <path d="M48 40H208C208 100 149 104 149 130S208 158 208 216H48C48 158 107 156 107 130S48 100 48 40Z" fill="none" stroke="#24170a" stroke-width="7" stroke-linejoin="round"/>
+  <rect x="28" y="16" width="200" height="32" rx="16" fill="url(#roll)" stroke="#24170a" stroke-width="6"/>
+  <rect x="28" y="208" width="200" height="32" rx="16" fill="url(#roll)" stroke="#24170a" stroke-width="6"/>
+  <circle cx="30" cy="32" r="23" fill="#e3cd9c" stroke="#24170a" stroke-width="6"/>
+  <path d="M30.0 12.2L22.2 14.4L16.1 19.5L12.8 26.4L12.5 33.8L15.3 40.5L20.3 45.3L26.7 47.6L33.2 47.0L38.7 44.0L42.3 39.1L43.6 33.4L42.5 27.9L39.4 23.6L34.9 21.0L30.0 20.5L25.5 22.0L22.3 25.0L20.6 29.0L20.8 33.0L22.4 36.4L25.2 38.6L28.4 39.5L31.5 38.9L33.8 37.3L35.2 35.0L35.4 32.6L34.6 30.5L33.2 29.1L31.5 28.6L30.0 28.8" fill="none" stroke="#7a5a2c" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="226" cy="32" r="23" fill="#e3cd9c" stroke="#24170a" stroke-width="6"/>
+  <path d="M226.0 12.2L218.2 14.4L212.1 19.5L208.8 26.4L208.5 33.8L211.3 40.5L216.3 45.3L222.7 47.6L229.2 47.0L234.7 44.0L238.3 39.1L239.6 33.4L238.5 27.9L235.4 23.6L230.9 21.0L226.0 20.5L221.5 22.0L218.3 25.0L216.6 29.0L216.8 33.0L218.4 36.4L221.2 38.6L224.4 39.5L227.5 38.9L229.8 37.3L231.2 35.0L231.4 32.6L230.6 30.5L229.2 29.1L227.5 28.6L226.0 28.8" fill="none" stroke="#7a5a2c" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="30" cy="224" r="23" fill="#e3cd9c" stroke="#24170a" stroke-width="6"/>
+  <path d="M30.0 204.2L22.2 206.4L16.1 211.5L12.8 218.4L12.5 225.8L15.3 232.5L20.3 237.3L26.7 239.6L33.2 239.0L38.7 236.0L42.3 231.1L43.6 225.4L42.5 219.9L39.4 215.6L34.9 213.0L30.0 212.5L25.5 214.0L22.3 217.0L20.6 221.0L20.8 225.0L22.4 228.4L25.2 230.6L28.4 231.5L31.5 230.9L33.8 229.3L35.2 227.0L35.4 224.6L34.6 222.5L33.2 221.1L31.5 220.6L30.0 220.8" fill="none" stroke="#7a5a2c" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="226" cy="224" r="23" fill="#e3cd9c" stroke="#24170a" stroke-width="6"/>
+  <path d="M226.0 204.2L218.2 206.4L212.1 211.5L208.8 218.4L208.5 225.8L211.3 232.5L216.3 237.3L222.7 239.6L229.2 239.0L234.7 236.0L238.3 231.1L239.6 225.4L238.5 219.9L235.4 215.6L230.9 213.0L226.0 212.5L221.5 214.0L218.3 217.0L216.6 221.0L216.8 225.0L218.4 228.4L221.2 230.6L224.4 231.5L227.5 230.9L229.8 229.3L231.2 227.0L231.4 224.6L230.6 222.5L229.2 221.1L227.5 220.6L226.0 220.8" fill="none" stroke="#7a5a2c" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

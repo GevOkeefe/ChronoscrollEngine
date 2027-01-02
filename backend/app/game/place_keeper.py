@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from app.game import place, repository
 from app.game.common import AuthPlayer, GameError
-from app.game.journal import Told, one_line
+from app.game.journal import Told, name_key, one_line
 from app.llm.base import LLMError
 from app.models import SessionRow, TurnRow
 
@@ -84,6 +84,7 @@ class PlaceMixin:
             stale = stored.through > before.through or not place.asked_for(fresh)
             if now and not stale:
                 fresh.place = now.model_dump()
+                fresh.visited = place.remember(fresh.visited, now)
         if now is None:
             raise LLMError("The answer about the place was unusable")
         if not stale and now.view() != before.view():
@@ -108,7 +109,37 @@ class PlaceMixin:
             last = await db.scalar(
                 select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id))
             # Counts as the answer for every turn so far, so one on its way is not stored.
-            session.place = place.Place(
-                kind=kind, name=one_line(name, place.MAX_NAME), through=last or 0,
-            ).model_dump()
+            now = place.Place(
+                kind=kind, name=one_line(name, place.MAX_NAME), through=last or 0)
+            session.place = now.model_dump()
+            session.visited = place.remember(session.visited, now)
         return await self._publish_snapshot(player.session_id)
+
+    async def forget_place(self, player: AuthPlayer, name: str) -> dict:
+        """Take a place off the list. It returns if the party does."""
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            if session.dm_player_id:
+                if session.dm_player_id != player.id:
+                    raise GameError("The Dungeon Master keeps the list of places", 403)
+            else:
+                self._require_host(player)
+            kept = place.forget(session.visited, name)
+            if kept is None:
+                raise GameError("There is no such place on the list", 404)
+            if name_key((session.rest or {}).get("place", "")) == name_key(name):
+                raise GameError("The party is about to travel there. Call that off first", 409)
+            session.visited = kept
+        return await self._publish_snapshot(player.session_id)
+
+    @staticmethod
+    def _destination(session: SessionRow, name: str) -> place.Place:
+        """The known place of this name. Nobody can travel to one that was made up."""
+        if session.dm_player_id:
+            raise GameError("The Dungeon Master decides where the party goes", 403)
+        if not place.asked_for(session):
+            raise GameError("This game does not keep track of the place", 409)
+        there = place.find(session.visited, name)
+        if there is None:
+            raise GameError("The party knows no such place", 404)
+        return there

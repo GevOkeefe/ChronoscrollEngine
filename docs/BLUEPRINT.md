@@ -51,6 +51,7 @@ CREATE TABLE sessions (                         -- "Session"
   journal_through integer   NOT NULL DEFAULT 0,        -- last turn the journal covers
   journal_on   boolean      NOT NULL DEFAULT true,     -- the host's switch
   place        jsonb        NOT NULL DEFAULT '{}',     -- kind, name, last turn it covers
+  visited      jsonb        NOT NULL DEFAULT '[]',     -- named places the party knows, latest first
   turn_seconds integer      NOT NULL DEFAULT 0,        -- turn timer: 0 (off), 60, 120, 300
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
@@ -150,8 +151,8 @@ Interactive reference: `/api/docs`.
 | `POST /api/character` | Create your character |
 | **`GET /api/character/{id}`** | Current character state |
 | `GET`, `POST /api/character/rolls` | See or roll ability score sets (at most three) |
-| `POST /api/session/{id}/rest`, `DELETE` | Propose or call off a party rest |
-| `PUT /api/session/{id}/rest/plan` | Choose sleep or a watch; the night plays when all are ready |
+| `POST /api/session/{id}/rest`, `DELETE` | Propose or call off a party decision: a rest, a trip, a way out of a fight |
+| `PUT /api/session/{id}/rest/plan` | Agree (for a rest: sleep or a watch); it plays when all are ready |
 | `POST /api/session/{id}/rest/start` | Host starts without waiting |
 
 There is deliberately no endpoint that edits a character. Abilities come from server
@@ -505,6 +506,9 @@ initiative. The host's setting is `sessions.encounters` (migration 0024).
 After every reply `game/told.py` looks for creatures the model described without calling `spawn_enemy`: any kind if the
 player went for a fight, otherwise only creatures that threaten the party in the same or the next sentence. Then the model
 is asked once more for the missing calls, and if it fails the server adds them under the usual limits.
+`awakened` does the same for statues, armor, swords, chests and trees that come alive. At the very end `fill_ranks` compares each kind that
+joined in this turn with the number in the reply, and adds the missing ones within the encounter budget. `without_figures` (`game/story.py`)
+cuts damage, hit points and dice that the model copied into its reply.
 
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
@@ -580,6 +584,12 @@ free action or check outside a fight. The model answers with a kind and a name; 
 cancels the one before and reads its turns as well, and an answer is stored only if nothing newer is. `place_of` returns an
 unknown place when nobody keeps it up to date, so callers need no checks of their own. It reaches the prompt, chance meetings and
 the night's attackers (`residents`). `PATCH /api/session/{id}/place` corrects it: the kind for the host, the name for a human DM only.
+
+Every named place also goes onto `sessions.visited` (`remember`, migration 0026, at most twelve). A trip (`game/travel.py`) is a
+`RestProposal` of the kind `travel` that carries only a name; `_destination` looks it up in that list, so nobody travels to a place they
+made up. `resolve_travel` runs `met_on_the_way` (shared with `chance_meeting`) for three stages and returns where the party ends up.
+`_commit` stores that with the turn and marks it as newer than any answer of the model still on its way.
+`DELETE /api/session/{id}/places?name=` takes one off the list.
 
 A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
 commit with an empty narrative until answered, the DM's tools reuse `execute_tool`

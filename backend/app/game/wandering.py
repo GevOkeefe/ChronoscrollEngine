@@ -114,11 +114,15 @@ class WanderingMixin:
         self, action: str, how_often: str, replies: list[str], remembered: str = "",
     ) -> str:
         """Who comes, for the Dungeon Master to tell; empty when nobody does."""
-        encounter = self.state.encounter
         if how_often not in COMES_ON or self.living_enemies() or not travels(action):
             return ""
         place = where(action, replies, remembered)
-        if place is None:
+        return self.met_on_the_way(place, how_often) if place else ""
+
+    def met_on_the_way(self, place: str, how_often: str) -> str:
+        """Who comes on one stage of the way through such a place; mostly nobody."""
+        encounter = self.state.encounter
+        if how_often not in COMES_ON or self.living_enemies():
             return ""
         encounter.quiet += 1
         if encounter.quiet <= len(self.state.characters) + PAUSE:

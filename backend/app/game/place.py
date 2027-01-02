@@ -10,6 +10,7 @@ the prompt. Nothing here touches the database; `place_keeper` does.
 import asyncio
 import json
 import logging
+import re
 
 from pydantic import BaseModel
 
@@ -32,6 +33,10 @@ KINDS: dict[str, str] = {
     "mountains": "in the mountains or hills", "swamp": "in a swamp", "water": "by or on the water",
     "desert": "in a desert", "snow": "in snow and ice",
 }
+
+
+MAX_VISITED = 12  # how many places the party remembers
+_NO_NAME = re.compile(r"(?:an?|some)\s", re.IGNORECASE)  # "a forest trail"
 
 
 class Place(BaseModel):
@@ -99,6 +104,25 @@ def settle(before: Place, data: dict, through: int) -> Place | None:
     return Place(kind=kind, name=name, through=through)
 
 
+def remember(visited: list[dict], place: Place) -> list[dict]:
+    """The places the party knows, this one first. Only one with a name can be found again."""
+    if not place.kind or not place.name or _NO_NAME.match(place.name):
+        return visited
+    others = [one for one in visited if name_key(one["name"]) != name_key(place.name)]
+    return [{"kind": place.kind, "name": place.name}, *others][:MAX_VISITED]
+
+
+def forget(visited: list[dict], name: str) -> list[dict] | None:
+    """The list without this place, or None if it is not on it."""
+    kept = [one for one in visited if name_key(one["name"]) != name_key(name)]
+    return kept if len(kept) < len(visited) else None
+
+
+def find(visited: list[dict], name: str) -> Place | None:
+    return next(
+        (Place(**one) for one in visited if name_key(one["name"]) == name_key(name)), None)
+
+
 def asked_for(session) -> bool:
     """Whether the model keeps track of it in this game (a row of `sessions`)."""
     return bool(
@@ -110,6 +134,11 @@ def place_of(session) -> Place:
     if session.dm_player_id or asked_for(session):
         return Place.model_validate(session.place)
     return Place()
+
+
+def known_places(session) -> list[dict]:
+    """The list as the players see it; empty when nobody keeps track of the place."""
+    return session.visited if session.dm_player_id or asked_for(session) else []
 
 
 def prompt_section(place: Place) -> str:

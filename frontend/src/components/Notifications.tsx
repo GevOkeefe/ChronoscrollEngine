@@ -25,12 +25,14 @@ export function noticesFor(snapshot: Snapshot, characterId: string): Notice[] {
   if (rest && !rest.plans[me.id]?.ready) {
     const who = snapshot.characters.find((c) => c.id === rest.proposed_by)?.name ?? "Someone";
     const resting = rest.kind === "short" || rest.kind === "long";
+    const trip = rest.kind === "travel";
     // Characters at 0 HP are not asked about a fight.
-    if (resting || me.hp > 0) {
+    if (resting || trip || me.hp > 0) {
+      const what = trip ? `travelling to ${rest.place}` : PROPOSALS[rest.kind];
       notices.push({
         id: "proposal",
-        text: `${who} suggests ${PROPOSALS[rest.kind]}. Your answer is needed.`,
-        panel: resting ? "Rest" : "Encounter",
+        text: `${who} suggests ${what}. Your answer is needed.`,
+        panel: resting ? "Rest" : trip ? "Known places" : "Encounter",
       });
     }
   }

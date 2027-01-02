@@ -3,7 +3,7 @@
 A charm is an `Affliction` with `rouses` set: it names the creature its victim will not harm.
 It ends with a saving throw after each turn or after harm, when an ally shakes its victim, or
 once the creature falls or cannot act. Where the official power would end a fight by itself
-it is milder here; the README lists every difference.
+it is milder here; docs/guide/monsters.md lists every difference.
 """
 
 from app.game.state import (

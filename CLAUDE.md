@@ -6,7 +6,8 @@ Guidance for working in this repository.
 
 **Chronoscroll Engine**: a D&D companion with an AI Dungeon Master, playable alone or by up to six
 players. Stack: React 19 + TypeScript (Vite) / FastAPI + SQLAlchemy async / PostgreSQL 16.
-Docs: `README.md` (player-facing behaviour, accounts, class abilities, companions, lasting spells, loot) and
+Docs: `README.md` (what the project is, setup, troubleshooting), `docs/guide/` (player-facing behaviour, one page per
+topic: playing, characters, combat, spells, items, monsters, dungeon-master, simplifications) and
 `docs/BLUEPRINT.md` (architecture write-up for a technical manager; the original brief was
 phases I-IV: data model and API, single-player core, state/AI engine, multiplayer). When code and
 BLUEPRINT disagree, the code is right; update the doc if you change what it describes.
@@ -26,7 +27,7 @@ BLUEPRINT disagree, the code is right; update the doc if you change what it desc
    and `ledger.py` guard against invented items, creatures and money. Never trust model text.
 5. **Game rules are 2014 SRD data in `backend/app/var/srd`** (plus a little 2024 equipment), levels
    1-5. For any mechanics question, check https://www.dndbeyond.com (the user's instruction) and keep
-   simplifications documented in the README.
+   simplifications documented in `docs/guide/`: next to the feature, or in `simplifications.md`.
 
 ## Layout
 
@@ -47,11 +48,12 @@ backend/app/
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
-                        prompt, tools, model loop), told (creatures a reply describes but never adds), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
+                        prompt, tools, model loop), told (creatures a reply describes but never adds, or too few of), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper, place (where the
-                        party is, as the model answers it) and its background place_keeper,
+                        party is, as the model answers it, and the places it knows) and its background place_keeper,
+                        travel (a trip to a known place, a party decision like a rest),
                         repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
@@ -73,6 +75,7 @@ backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
 frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
                         CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, DmPanel, LevelUp,
                         Reference, Account, Sidebar, Notifications); vitest + Testing Library
+frontend/public/        logo.svg (start page, README) and favicon.svg (browser tab, game header)
 e2e/                    Playwright smoke test on a throwaway copy of the app; tidy.ts checks layout
 ```
 
@@ -126,6 +129,7 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
 - Add or adjust tests with every behaviour change (`tests/test_*.py`, `*.test.ts(x)`). After a change
   to the look of the page, run `./e2e/run.sh`: it finds spilled, cut and unreadable text.
 - Anthropic adapter is tested with a stubbed client only; it has not been run against the live API.
+- Describe features in `docs/guide/`, not in the README, which stays a short project description.
 - Markdown docs: clear headers and lists; code in fenced blocks with a language tag.
 - Commits: one short line naming the features or fixes included (see `git log`).
 - Never commit `.env` (ignored); `.env.example` documents every setting.

@@ -269,8 +269,10 @@ export interface Player {
 }
 
 export interface RestProposal {
-  kind: "short" | "long" | "flee" | "surrender" | "negotiate";
+  kind: "short" | "long" | "flee" | "surrender" | "negotiate" | "travel";
   approach: string;
+  /** Where to, if the party means to travel. */
+  place?: string;
   proposed_by: string;
   plans: Record<string, { activity: string; hit_dice: number; ready: boolean }>;
 }
@@ -328,6 +330,8 @@ export interface Snapshot {
   journal?: Journal;
   /** Where the party is; null while the game does not know. */
   place?: { kind: PlaceKind; name: string } | null;
+  /** The named places it has been to, the latest first. */
+  places?: { kind: PlaceKind; name: string }[];
   companions?: Companion[];
   spells?: ActiveSpell[];
   chat?: ChatMessage[];

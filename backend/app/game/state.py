@@ -163,12 +163,13 @@ class RestPlan(BaseModel):
 
 
 class RestProposal(BaseModel):
-    """A decision the whole party agrees on: a rest, or a way out of a fight."""
+    """A decision the whole party agrees on: a rest, a trip, or a way out of a fight."""
 
-    kind: Literal["short", "long", "flee", "surrender", "negotiate"]
+    kind: Literal["short", "long", "flee", "surrender", "negotiate", "travel"]
     proposed_by: str  # character id
     plans: dict[str, RestPlan] = Field(default_factory=dict)
     approach: str = ""  # the skill used to negotiate
+    place: str = ""  # the name of the known place to travel to
 
 
 class Remains(BaseModel):

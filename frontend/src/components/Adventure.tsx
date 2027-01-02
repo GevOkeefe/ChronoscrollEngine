@@ -88,7 +88,7 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
         <article key={turn.id}>
           {turn.character_id && (
             <p className="action">
-              {!["rest", "encounter", "skip"].includes(turn.intent?.type) && (
+              {!["rest", "travel", "encounter", "skip"].includes(turn.intent?.type) && (
                 <strong>{nameOf(turn.character_id)}: </strong>
               )}
               {turn.action_text}

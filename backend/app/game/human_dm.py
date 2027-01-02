@@ -8,6 +8,7 @@ from app.game import combat, prose, repository
 from app.game.common import AuthPlayer, GameError
 from app.game.dm import execute_tool
 from app.game.engine import GameState, TurnContext
+from app.game.travel import TRAVEL
 from app.llm.base import ToolCall
 from app.models import ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import RuleError
@@ -34,6 +35,8 @@ class HumanDmMixin:
                 if dm is None or dm.session_id != session.id or dm.removed_at:
                     raise GameError("No such player in this game", 404)
             session.dm_player_id = dm.id if dm else None
+            if dm and state.rest and state.rest.kind == TRAVEL:
+                state.rest = None  # where the party goes is this person's to decide now
             await repository.reseat_party(db, session, state)
             encounter = state.encounter
             encounter.manual = bool(dm) and not auto_monsters

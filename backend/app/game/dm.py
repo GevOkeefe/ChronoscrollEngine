@@ -22,9 +22,9 @@ from app.game.prompt_state import state_json
 from app.game.reply_length import prompt_line, reply_cap
 from app.game.story import (  # noqa: F401 (some re-exported for callers)
     HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, polish,
-    story, without_leaks,
+    story, without_figures, without_leaks,
 )
-from app.game.told import FIGHTING, how_many, missing_creatures
+from app.game.told import FIGHTING, fill_ranks, how_many, missing_creatures
 from app.llm.base import (
     CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
     ToolSpec,
@@ -670,6 +670,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
     notices: list[str] = []
     usage = _Usage()
     problem = None
+    before = {e.id for e in context.turn.living_enemies()}
     context.turn.attacks_locked = not context.turn.living_enemies()
     context.turn.shopping = bool(SHOPPING.search(action))
     context.turn.loot_only = bool(LOOTING.search(action)) and not context.turn.shopping
@@ -733,6 +734,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         reason = f"The model {problem}" if problem else "The model gave no narration"
         notices.append(f"{reason}, so the engine's account is shown.")
     narrative = _end_cleanly(polish(narrative), CUT_SHORT_NOTICE in notices)
+    narrative = without_figures(narrative)
     # Events are already fully resolved by the engine; only played actions can hand
     # things over in the telling.
     if from_model and not context.scene:
@@ -740,6 +742,14 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
             context.provider, context.model, context.turn, narrative,
             [entry.narrative for entry in context.history], usage.add_tokens,
         )
+        if context.provider.id != "mock":
+            grown, held_back = fill_ranks(context.turn, narrative, before)
+            if grown:
+                notices.append(
+                    "The Dungeon Master described more creatures than it brought into the "
+                    "game, so the missing ones were added."
+                )
+            narrative = f"{narrative}\n\n{held_back}".strip()
     return DMOutcome(
         narrative, notices, from_model,
         usage.input_tokens, usage.output_tokens, usage.cached_tokens,

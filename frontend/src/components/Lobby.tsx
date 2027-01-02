@@ -48,6 +48,7 @@ export function Lobby({ recent, onResume, onForget, onJoined }: {
 
   return (
     <main className="lobby">
+      <img className="logo" src="/logo.svg" alt="" />
       <h1>Chronoscroll Engine</h1>
       <p className="subtitle">A companion for your adventures, with an AI Dungeon Master.</p>
       {recent.length > 0 && (

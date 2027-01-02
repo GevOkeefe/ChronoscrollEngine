@@ -1,0 +1,24 @@
+# What is simplified
+
+Where the game differs from the rulebook as a whole. Smaller differences stand with each feature. Back to the [README](../../README.md).
+
+- Levels 1-5, spell levels up to 3. Class features follow the 2014 rules with these simplifications:
+  - Left out, because there are no positions or they are pure story: Divine Sense, Primeval Awareness, Step of
+    the Wind, Slow Fall, Second-Story Work, the other uses of Cunning Action (Dash, Disengage), the rest
+    of the Open Hand Technique, Repelling Blast, and Careful, Distant, Extended and Subtle Spell.
+  - A rage lasts for the whole fight, and Wild Shape gives only temporary HP.
+  - A Fast Hands potion may be magical (the book allows only ordinary objects). Destroyed undead give XP.
+- Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
+  opportunity attacks or reactions other than Shield, Counterspell and those of class features. The push and slow masteries are narrated only.
+- Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
+  tracked for the [spells that last](spells.md) only.
+- Magic items that fly, teleport, summon or grant wishes are left to the story. Untrained armor is
+  refused instead of worn at a penalty, and attuning takes no rest.
+- Multiclassing and feats in place of ability score improvements are not offered.
+- A player has one active character per game; rejoining as a new player would give fresh dice rolls.
+- One API instance only.
+
+Rules content mixes 2014-style races with 2024-style weapon mastery. It is loosely based
+on SRD concepts (published by Wizards of the Coast under CC BY 4.0) with simplified
+numbers, plus original subclasses, subraces and backgrounds. It is not an exact
+reproduction of any edition.

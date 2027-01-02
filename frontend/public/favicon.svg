@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Chronoscroll Engine</title>
+  <defs>
+    <linearGradient id="roll" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf0d2"/>
+      <stop offset="1" stop-color="#b99a62"/>
+    </linearGradient>
+    <clipPath id="glass"><path d="M10 9H54C54 25 37 25 37 32S54 39 54 55H10C10 39 27 39 27 32S10 25 10 9Z"/></clipPath>
+  </defs>
+  <path d="M10 9H54C54 25 37 25 37 32S54 39 54 55H10C10 39 27 39 27 32S10 25 10 9Z" fill="#f3e6c4"/>
+  <g clip-path="url(#glass)" fill="#d9952b">
+    <path d="M8 19H56V32H8ZM30 30H34V46H30ZM8 56Q24 52 32 40Q40 52 56 56Z"/>
+  </g>
+  <path d="M10 9H54C54 25 37 25 37 32S54 39 54 55H10C10 39 27 39 27 32S10 25 10 9Z" fill="none" stroke="#24170a" stroke-width="3"/>
+  <rect x="4" y="2" width="56" height="11" rx="5.5" fill="url(#roll)" stroke="#24170a" stroke-width="2.4"/>
+  <rect x="4" y="51" width="56" height="11" rx="5.5" fill="url(#roll)" stroke="#24170a" stroke-width="2.4"/>
+</svg>

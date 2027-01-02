@@ -10,6 +10,7 @@ import {
 import { Journal } from "./components/Journal";
 import { Settings } from "./components/Settings";
 import { PlaceLine } from "./components/PlaceLine";
+import { Places } from "./components/Places";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -159,6 +160,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
     <PlaceLine snapshot={snapshot} token={seat.token} playerId={seat.playerId}
       isHost={isHost} disabled={offline} />
   );
+  const placesPanel = (
+    <Places snapshot={snapshot} token={seat.token} playerId={seat.playerId} character={mine}
+      isHost={isHost} disabled={offline || Boolean(game.activeTurn)} />
+  );
   const turnOf = activeTurnId(snapshot);
   const turnPlayer = snapshot.characters.find((c) => c.id === turnOf)?.player_id;
   const nudgeTurn = mine && turnPlayer && turnPlayer !== seat.playerId && !offline
@@ -181,7 +186,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
   return (
     <div className="game">
       <header>
-        <h1>{snapshot.session.title}</h1>
+        <h1><img src="/favicon.svg" alt="" />{snapshot.session.title}</h1>
         <span className="join-code" title="Share this code so others can join">
           Join code <strong>{snapshot.session.join_code}</strong>
         </span>
@@ -319,6 +324,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             />
             <Whispers snapshot={snapshot} whispers={game.whispers} token={seat.token}
               playerId={seat.playerId} disabled={offline} />
+            {placesPanel}
             <Journal snapshot={snapshot} token={seat.token} isHost={isHost} disabled={offline} />
           </aside>
         </div>
@@ -463,6 +469,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
                 disabled={offline || Boolean(game.activeTurn)}
               />
             </Fold>
+            {Boolean(snapshot.places?.length) && (
+              <Fold title="Known places" folded={fighting}>{placesPanel}</Fold>
+            )}
             <Fold title="Loot" folded={fighting}>
               <LootPanel
                 snapshot={snapshot}

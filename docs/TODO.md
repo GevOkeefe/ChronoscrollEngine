@@ -2,7 +2,7 @@
 
 Source: code review of all functionality and UI (2026-12-14). Work through it top to
 bottom, one step per session. Tick a box (`- [x]`) when the step is done, tested and the
-README/BLUEPRINT are updated. Items marked *(verify)* are suspicions to confirm first.
+README, guide and BLUEPRINT are updated. Items marked *(verify)* are suspicions to confirm first.
 
 Per step: add tests with the change, run `docker compose run --rm --build tests` and
 `cd frontend && npm run typecheck && npm test`.
@@ -206,7 +206,7 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] *(watch)* Stone in the simulation: a medusa petrifies someone in 85% of fights with four level 5 characters, a gorgon in
       76%, six cockatrices in 71% (four of level 3). The fights themselves are seldom lost (0-3%).
 - [x] **Creatures that charm and hold** (`rules/lures.py`, `game/lures.py`): vampire spawn, succubus, harpy, dryad and a sea
-      hag's Death Glare. Softened where a power would end a fight (the user's choice); every difference is in the README.
+      hag's Death Glare. Softened where a power would end a fight (the user's choice); every difference is in `docs/guide/monsters.md`.
 - [x] **Changing shape and rising** (`game/rising.py`): lycanthropes, a wraith's specter, and those killed by shadows and wights.
 - [ ] *(watch)* From the simulation, lost fights before and after: a vampire spawn against three of level 4 (21%, now about 35%) and
       four of level 4 (0%, now 4%); a succubus against two of level 4 (1%, now 6%). The others changed little.
@@ -279,7 +279,11 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       background, the server checks the answer, and encounters, rests and the prompt use it. Nobody comes at night among people
       (the user's choice).
 - [ ] *(watch)* Kinds of place right in 32 scenes: 30 with gemma-4-e4b. Reading words got 12.
-- [ ] *(later)* A list or map of visited places, with travel between them.
+- [x] **Known places and travel** (`game/travel.py`, `components/Places.tsx`, migration 0026): a list of named places, and a trip as a
+      party decision that counts as three travelling actions (both the user's choice). Nobody comes between two settlements.
+- [ ] *(watch)* Trips in the simulation that meet creatures: 1 in 5.8 (Sometimes) and 1 in 4.1 (Often) for one character, 1 in 7.0
+      and 1 in 5.2 for four.
+- [ ] *(later)* A drawn map, distances and travel time.
 - [x] **Creatures that hide** (`rules/hiding.py`, `game/hiding.py`, `components/Sight.tsx`): goblins, shadows and spies slip away
       after an attack, imps and others turn invisible when badly hurt, and gargoyles and the like pass for objects. Decided by the
       user: out of reach until found, once per fight, and whoever finds one points it out to everybody.
@@ -287,11 +291,16 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       against two of level 2 (28%, now 32%), an invisible stalker against two of level 5 (16%, now 19%). The others moved by 0-4
       points. One against one, goblins, shadows and spies do not hide: that cost a hero alone 14-20 points.
 - [ ] *(later)* A phase spider or ghost stepping into the Ethereal Plane, hiding before the fight begins, light and darkness, See Invisibility.
-- [ ] *(later)* A small local model told of three ghouls while one joined.
-- [ ] *(later)* "The statue comes alive and attacks me!" and "the armor swings at me!" started no fight with gemma-4-e4b: the model told
-      it differently and added no creature. So the surprise by a gargoyle is tested by the test suite only, not in a live game.
-- [ ] *(later)* "Mira takes 8 damage" in the story: the server writes it (`game/prose.py`), in its recap of what creatures do after
-      the reply. The numbers belong in the dice log only.
+- [x] **Three ghouls told, one joined** (`fill_ranks` in `game/told.py`): the server adds the missing ones up to the fight size limit (the
+      user's choice); otherwise the story says that the others hang back.
+- [x] **Statues and the like that come alive** in the reply join as creatures (`awakened` in `game/told.py`). If only the player says so,
+      nothing happens: players create no facts.
+- [ ] *(watch)* Living statues and armor in seven live games with gemma-4-e4b: no fight began in any of them. The model woke them in ever new words; the
+      check now knows several of them, which is tested, but not all ("it rises upright as if guided by invisible strings", "every head snaps
+      toward the sound"), and it has not yet been seen to start a fight in a live game.
+      Once three skeletons rose and only stood there, so they stayed in the story until somebody attacks.
+- [x] **No damage or hit points in the story:** the server's recap says "is hurt" or "is badly hurt" (`game/prose.py`), checked with every dice
+      line the test suite produces. What the model copies ("from 22 hit points to 17") is cut out (`without_figures` in `game/story.py`).
 - [ ] *(later)* A ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

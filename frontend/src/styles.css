@@ -96,6 +96,7 @@ a { color: var(--accent); }
 /* --- lobby and character creation ------------------------------------- */
 .centered { max-width: 30rem; margin: 20vh auto; text-align: center; }
 .lobby { max-width: 46rem; margin: 9vh auto; padding: 0 1rem; display: flex; flex-direction: column; gap: 1rem; }
+.lobby > .logo { height: 8rem; margin: 0 auto -0.5rem; }
 .lobby > h1 { font-size: 2.4rem; text-align: center; margin-bottom: 0; }
 .lobby > h1::after { content: "\2726"; display: block; font-size: 1rem; color: var(--accent-deep); }
 .lobby > p { text-align: center; }
@@ -131,6 +132,7 @@ header {
   background: linear-gradient(var(--bar-top), var(--bar-bottom)); border-bottom: 2px solid var(--accent-deep); box-shadow: 0 4px 14px #0009;
 }
 header h1 { margin: 0 auto 0 0; }
+header h1 img { height: 1.15em; margin-right: 0.45em; vertical-align: -0.2em; }
 .join-code strong { font-family: ui-monospace, monospace; letter-spacing: 0.12em; color: var(--accent); }
 .model label { display: inline; }
 .model select { max-width: 18rem; }
@@ -153,6 +155,11 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .place button { padding: 0.1rem 0.5rem; font-size: 0.8rem; }
 .place form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .place form > :is(input, select) { width: auto; flex: 1 1 10rem; min-width: 0; }
+.places ul { list-style: none; margin: 0 0 0.4rem; padding: 0; }
+.places li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; justify-content: space-between; padding: 0.15rem 0; }
+.places li > span { min-width: 0; overflow-wrap: anywhere; }
+.places li > .row { margin-left: auto; }
+.places li button { flex: none; padding: 0.1rem 0.5rem; font-size: 0.8rem; }
 .log { flex: 1; overflow-y: auto; padding-inline: clamp(0.9rem, 3vw, 2.4rem); }
 .log article { padding: 0.8rem 0; border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, var(--line), transparent) 1; }
 .action { color: var(--muted); font-style: italic; border-left: 3px solid var(--accent-deep); padding-left: 0.7rem; }

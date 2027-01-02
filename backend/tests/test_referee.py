@@ -205,18 +205,43 @@ def test_the_dm_adds_a_group_with_one_call(client, fake):
     ("Goblin 1 attacks Ada: d20 [3] +4 = 7 vs AC 16, miss",
      "Goblin 1 attacks Ada and misses."),
     ("Troll 1 attacks Ada (Claw): d20 [15] +7 = 22 vs AC 16, hit. Ada takes 9 damage "
-     "(3/12 HP)", "Troll 1 attacks Ada and lands a hit. Ada takes 9 damage."),
+     "(3/12 HP)", "Troll 1 attacks Ada and lands a hit. Ada is badly hurt."),
     ("Ada attacks Ogre 1 with Mace: d20 [20] +5 = 25 vs AC 11, critical hit. Ogre 1 takes "
      "11 damage and has 48/59 HP",
-     "Ada attacks Ogre 1 with Mace and lands a critical hit. Ogre 1 takes 11 damage and "
-     "is still standing."),
+     "Ada attacks Ogre 1 with Mace and lands a critical hit. Ogre 1 is hurt."),
     ("Ada dex save 12 vs DC 15: failure. Ada takes 40 damage (2/42 HP)",
-     "Ada is caught by it. Ada takes 40 damage."),
+     "Ada is caught by it. Ada is badly hurt."),
     ("Ada perception vs DC 12: d20 [3] +5 = 8, failure", "Ada's perception fails."),
     ("Ada athletics check vs DC 12: d20 [15] +5 = 20, success",
      "Ada's athletics check succeeds."),
     ("Goblin 2 (id goblin-2) joins the encounter", "Goblin 2 joins the fight."),
     ("It is Ada's turn", "It is Ada's turn."),
+    # Harm and healing, in words.
+    ("Ada takes 9 damage (21/30 HP)", "Ada is hurt."),
+    ("Ada takes 15 damage (15/30 HP)", "Ada is badly hurt."),
+    ("A fall: Ada takes 9 damage and falls unconscious", "A fall: Ada falls unconscious."),
+    ("Ada takes 90 damage and is killed outright", "Ada is killed outright."),
+    ("Ada takes 9 damage while down (dying)", "Ada is struck while down."),
+    ("Ada takes 9 damage while down (dead)", "Ada is struck while down and dies."),
+    ("Ada's temporary HP absorbs 4 damage", "Ada comes through unharmed."),
+    ("Fang takes 8 damage and is gone", "Fang is gone."),
+    ("Ogre 1 takes 0 damage (immune to poison) and has 59/59 HP", "Ogre 1 takes no harm."),
+    ("Zombie 1 takes 9 damage (vulnerable to fire) (undead fortitude: con save 15 vs DC 14 "
+     "(-1d4 bane 3)) and has 1/22 HP", "Zombie 1 is badly hurt."),
+    ("Ogre 1 takes 4 damage and has 55/59 HP. Ogre 1 comes to its senses",
+     "Ogre 1 is hurt. Ogre 1 comes to its senses."),
+    ("Ada attacks Ogre 1 with Maul: d20 [2] +5 = 7 vs AC 11, miss, but it grazes. Ogre 1 takes "
+     "3 damage and has 56/59 HP", "Ada attacks Ogre 1 with Maul and only grazes. Ogre 1 is hurt."),
+    ("Ogre 1 wis save -1 vs DC 14: failure", "Ogre 1 is caught by it."),
+    ("Ada uses Potion of Healing: Ada regains 8 HP", "Ada uses Potion of Healing: Ada recovers."),
+    ("Ada regains 0 HP", "Ada feels no better."),
+    ("Troll 1 regenerates 10 HP", "Troll 1 recovers."),
+    ("Ada gains 5 HP (43/43 HP)", "Ada feels hardier."),
+    ("Ada casts Aid (level 3 slot)", "Ada casts Aid."),
+    ("Ada recovers spell slots: level 1, level 1", "Ada feels magic return."),
+    ("Death save 12: 1 successes, 0 failures (dying)", "Life still hangs by a thread."),
+    ("Death save 20: Ada regains 1 HP", "Ada recovers."),
+    ("Ada gains 50 gp (reward)", "Ada gains 50 gp (reward)."),  # money may be told
 ])
 def test_the_story_carries_no_dice(line, told):
     assert prose.tell([line]) == told
@@ -228,8 +253,7 @@ def test_the_killing_blow_is_told():
         "7 damage and is defeated. Each party member gains 50 XP"
     )
     assert prose.tell([line]) == (
-        "Ada attacks Goblin 1 with Mace and lands a hit. Goblin 1 takes 7 damage and is "
-        "defeated."
+        "Ada attacks Goblin 1 with Mace and lands a hit. Goblin 1 is defeated."
     )
 
 
@@ -258,4 +282,4 @@ def test_no_dice_survive_real_fights_nights_and_escapes(seed):
         if target:
             turn.enemy_turn(enemy.id, target.id)
     told = prose.tell(turn.log)
-    assert not re.search(r"d20|vs AC|vs DC|\bHP\)|\(id ", told), told
+    assert not re.search(r"d20|vs AC|vs DC|\bHP\b|\bdamage\b|\(id ", told), told

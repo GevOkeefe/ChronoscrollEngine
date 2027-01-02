@@ -1,6 +1,6 @@
 """Limited class resources (levels 1-5) and the abilities that spend them.
 
-Counts follow the 2014 SRD class tables; several effects are simplified (see README).
+Counts follow the 2014 SRD class tables; several effects are simplified (see docs/guide).
 """
 
 from dataclasses import asdict, dataclass

@@ -183,6 +183,15 @@ async def set_place(
     return await manager.set_place(player, body.kind, body.name)
 
 
+@router.delete("/session/{session_id}/places")
+async def forget_place(
+    session_id: UUID, name: Annotated[str, Query(min_length=1, max_length=40)],
+    player: Player, manager: Manager,
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.forget_place(player, name)
+
+
 @router.patch("/session/{session_id}/turn-timer")
 async def set_turn_timer(
     session_id: UUID, body: schemas.TurnTimerSelection, player: Player, manager: Manager
@@ -466,7 +475,7 @@ async def propose_rest(
     session_id: UUID, body: schemas.RestPropose, player: Player, manager: Manager
 ) -> dict:
     _same_session(player, session_id)
-    return await manager.propose_rest(player, body.type, body.approach)
+    return await manager.propose_rest(player, body.type, body.approach, body.place)
 
 
 @router.put("/session/{session_id}/rest/plan")

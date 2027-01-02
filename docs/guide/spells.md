@@ -1,0 +1,84 @@
+# Spells that last
+
+The spells that change the dice, and what the server does with them. Back to the [README](../../README.md).
+
+These spells change the dice. The server keeps track of them; the sheet, the party list and the
+enemies in the combat strip show who is under what, and the dice log says what each one added.
+
+| Spell | What it does here |
+|---|---|
+| Bless | +1d4 to attack rolls and saving throws, for up to three (one more per higher slot) |
+| Guidance, Resistance | +1d4 to the next ability check, or to the next saving throw |
+| True Strike | Advantage on your next attack, until the end of your next turn |
+| Magic Weapon *(bonus action)* | +1 to hit and damage with any weapon the character uses, which counts as magical |
+| Divine Favor *(bonus action)* | +1d4 radiant damage on your weapon hits |
+| Shield of Faith *(bonus action)* | +2 to Armor Class |
+| Shield *(reaction)* | +5 to Armor Class until your next turn; see below. No concentration |
+| Mirror Image | Three images: a d20 of 6 or more (8 with two left, 11 with one) draws an attack to one, and a hit destroys it. No concentration |
+| Sanctuary *(bonus action)* | A creature must make a WIS save to attack the target, or turns to someone else. Ends when the target attacks or casts at an enemy. No concentration |
+| Warding Bond | Another member of the party has +1 to Armor Class and saves and takes half damage; the caster takes the same damage. No concentration; ends when the caster falls |
+| Armor of Agathys | 5 temporary HP per slot level; while they last, a creature that hits you in melee takes as much cold damage. No concentration |
+| Mage Armor | Armor Class 13 + DEX while wearing no armor; no concentration |
+| Barkskin | Armor Class of at least 16 |
+| Blur | Attacks against you have disadvantage |
+| Protection from Evil | The same, from aberrations, celestials, elementals, fey, fiends and undead |
+| Haste | +2 to Armor Class, advantage on DEX saves, one more strike when you attack |
+| Invisibility | Advantage on your attacks, disadvantage on those against you, until you attack or cast |
+| Aid | +5 current and maximum HP for up to three (5 more per higher slot); no concentration |
+| False Life | 1d4 + 4 temporary HP (5 more per higher slot); no concentration |
+| Heroism | As each of the target's turns begins, temporary HP equal to the caster's modifier; it cannot be frightened |
+| Beacon of Hope | The whole party has advantage on WIS and death saves, and healing dice count as their maximum |
+| Lesser Restoration | Ends a [disease](monsters.md#harm-that-lasts), or else being blinded, deafened, paralyzed or poisoned |
+| Hunter's Mark, Hex *(bonus action)* | +1d6 damage on your hits against the target. When it falls, the mark moves to the next enemy you attack, for a bonus action |
+| Hold Person | A humanoid that fails a WIS save loses its turns; attacks have advantage and melee hits are critical. It saves again after each of its turns |
+| Blindness/Deafness | On a failed CON save it attacks with disadvantage and is attacked with advantage; it saves again after each turn. No concentration |
+| Bane | -1d4 to attacks and saves of up to three that fail a CHA save |
+| Entangle, Web | Every enemy that fails a STR save (Web: DEX) attacks with disadvantage and is attacked with advantage |
+| Slow | Up to six that fail a WIS save: -2 to Armor Class and DEX saves, one attack a turn. They save again after each turn |
+| Fear | Every enemy that fails a WIS save loses its turns running away. It saves again after each |
+| Hideous Laughter | A creature that fails a WIS save falls prone and loses its turns. It saves again after each, and with advantage when harmed. Not for an Intelligence of 4 or less |
+| Ray of Enfeeblement | A spell attack; the target's melee attacks deal half damage. It makes a CON save after each turn |
+| Stinking Cloud | Every enemy makes a CON save as each of its turns starts, or loses the turn. Not for those immune to poison |
+| Grease | Every enemy makes a DEX save or falls prone, at once and after each of its turns. No concentration |
+| Faerie Fire | Attacks have advantage against every enemy that fails a DEX save |
+| Hypnotic Pattern | Every enemy that fails a WIS save loses its turns until it is harmed |
+| Sleep | 5d8 HP of enemies (2d8 more per higher slot), weakest first, sleep until harmed. No concentration; not for undead |
+| Enhance Ability | *You choose:* advantage on checks of one ability. Bear's Endurance also lends 2d6 temporary HP. One more member of the party per higher slot |
+| Enlarge/Reduce | *You choose:* enlarge a member of the party (+1d4 weapon damage, advantage on STR checks and saves), or reduce an enemy that fails a CON save (1d4 less damage with its attacks, but at least 1, and disadvantage on STR saves) |
+| Protection from Energy | *You choose:* half damage of acid, cold, fire, lightning or thunder |
+| Bestow Curse | *You choose,* for a creature that fails a WIS save: disadvantage on saves of one ability; disadvantage on its attacks against you; a WIS save as each of its turns starts, or it wastes the turn; or +1d8 necrotic damage from your hits and spells |
+| Protection from Poison | Ends being poisoned, but not by a disease; advantage on saves against poison and half poison damage. No concentration |
+| Gaseous Form | Half damage from weapons without magic, advantage on STR, DEX and CON saves; no attacking, casting or using items. Ends at 0 HP |
+| Remove Curse | Frees someone from every [cursed item](items.md#cursed-items) and from the [curses of creatures](monsters.md#harm-that-lasts). No concentration |
+| Color Spray | 6d10 HP of enemies (2d10 more per higher slot), weakest first, are blinded until your next turn. No concentration |
+
+- **You choose:** pick the **Effect** next to the spell. The targets offered follow it, and it works
+  the same for scrolls. Without a clear choice the server refuses, and nothing is spent.
+- **Concentration:** all others need it, and you can hold only one such spell. A new one ends the
+  old. After each hit you make a CON save against 10 or half the damage, whichever is higher. It
+  also ends at 0 HP or when you are incapacitated or stunned, or with **Stop** on the sheet.
+- **Bonus action:** in a fight these spells are cast at once and leave your action free. After one,
+  only a cantrip can be cast that turn.
+- **Shield** is cast by the server, because monsters' turns do not wait for an answer. Switch it on
+  under **Spells** on your sheet (it is off at first). It is then cast, with your lowest slot, only
+  when +5 turns a hit into a miss: never against a natural 20 or a blow that would land anyway.
+  It also stops Magic Missile.
+- **Counterspell** has a switch of its own (also off at first). It is cast when a creature casts a
+  spell that is not a cantrip, with your lowest slot of level 3 or more. A spell cast at a higher
+  level than your slot takes an ability check against 10 + its level. You have one reaction a
+  round, for either spell or a [class feature](characters.md#features-that-always-work), and one Counterspell answers each spell.
+- **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
+  they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
+  hours (Mage Armor, Aid) with a long rest.
+- The same spell does not add up with itself, nor Enlarge with a Potion of Growth. Different spells do.
+- These rules follow the [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting).
+
+Simplified compared with the rules: positions are not tracked, so an area spell reaches every enemy
+and no ally. Bless and Aid go to the ally you choose, then to the others in party order. Entangled
+and webbed creatures do not try to break free, a web lasts no longer than the fight, one save
+against Sanctuary covers all of a creature's attacks that turn, True Strike works against any
+target, Enlarge is only for the party and Reduce only for enemies, no creature wakes another, Haste leaves no weariness behind, and Hex does not hinder ability
+checks. Spells that deal damage (Moonbeam, Spirit Guardians and so on) strike once and need no
+concentration, and neither do summoned creatures. With no enemy present, a spell that hinders
+enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
+the reference data; they follow the published rules from memory.

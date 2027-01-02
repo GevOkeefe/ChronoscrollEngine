@@ -11,14 +11,50 @@ _SKIPPED = re.compile(
     r"|^Colossus Slayer:|^\w+ Spell \(\d+ sorcery"
     r"|^The last charge of |^The spell can affect \d+ hit points|^Mirror Image: d20|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
+
+# "(resistant to fire)", and what kept a creature standing, with its dice.
+_NOTE = r"(?: \((?!\d)(?:[^()]|\([^()]*\))*\))*"
+
+
+def _harm(found: re.Match) -> str:
+    """How bad the blow was, by what is left. Without that in the line it just hurts."""
+    if found["amount"] == "0":
+        return " takes no harm"
+    if found["left"] and int(found["left"]) * 2 <= int(found["whole"]):
+        return " is badly hurt"
+    return " is hurt"
+
+
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
     (r" \((?:helpless|[a-z ]+ [+-]\d+)\)", ""),
     (r"^(.+) has \d+ temporary HP$", r"\1 is bolstered"),
+    # Harm and healing, in words: "takes 9 damage (resistant to fire) and has 3/12 HP".
+    (r" takes \d+ damage while down \(dead\)", " is struck while down and dies"),
+    (r" takes \d+ damage while down \(\w+\)", " is struck while down"),
+    (rf" takes \d+ damage{_NOTE} and (is defeated|is gone|is killed outright|"
+     r"falls unconscious)", r" \1"),
+    (rf" takes (?P<amount>\d+) damage{_NOTE}"
+     r"(?:(?: and has | \()(?P<left>\d+)/(?P<whole>\d+) HP\)?)?", _harm),
+    (r"'s temporary HP absorbs \d+ damage", " comes through unharmed"),
+    (r" (?:regains|gains|recovers) 0 HP(?: \(\d+/\d+(?: HP)?\))?", " feels no better"),
+    (r" (?:regains|recovers|regenerates) \d+ HP(?: \(\d+/\d+(?: HP)?\))?", " recovers"),
+    (r" gains \d+ HP \(\d+/\d+ HP\)", " feels hardier"),
+    (r" (comes round|returns to life) with 1 HP", r" \1"),
+    (r" spends no hit dice and stays at \d+/\d+ HP", " rests without tending any wounds"),
+    (r": (?:HP, )?hit dice and spell slots restored", ""),
+    (r" \(\d+/\d+ HP\)", ""),
+    (r" recovers (?:spell slots: .*|a level \d spell slot)$", " feels magic return"),
+    (r" regains a level \d spell slot$", " feels magic return"),
+    (r" turns a level \d slot into \d+ sorcery points?$", " turns a spell slot into sorcery points"),
+    (r" \(a \d*d\d+ on their next roll\)$", ""),
+    (r" \(level \d(?: slot)?\)", ""),
     (r"joins the encounter", "joins the fight"),
     (r"\. Each party member gains \d+ XP", ""),
     # Attacks: "A attacks B (Bite): <dice> vs AC 13, hit. B takes ..."
     (r"( attacks [^:]+?)(?: \([^()]*\))?: [^.]*? vs AC \d+, miss$", r"\1 and misses"),
+    (r"( attacks [^:]+?)(?: \([^()]*\))?: [^.]*? vs AC \d+, miss, but it grazes",
+     r"\1 and only grazes"),
     (r"( attacks [^:]+?)(?: \([^()]*\))?: [^.]*? vs AC \d+, (critical hit|hit)\b",
      r"\1 and lands a \2"),
     (r"^The swing cleaves (?:toward|into) ([^:]+): [^.]*? vs AC \d+, miss$",
@@ -55,8 +91,8 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r" shines with holy light \(\+\d+ to hit\)$", " shines with holy light"),
     (r" is caught in the web$", " is caught in a web"),
     # Saving throws and checks.
-    (r"^(.+?) \w+ save \d+ vs DC \d+: success", r"\1 partly escapes it"),
-    (r"^(.+?) \w+ save \d+ vs DC \d+: failure", r"\1 is caught by it"),
+    (r"^(.+?) \w+ save -?\d+ vs DC \d+: success", r"\1 partly escapes it"),
+    (r"^(.+?) \w+ save -?\d+ vs DC \d+: failure", r"\1 is caught by it"),
     (r"^(.+?) (?:str|dex|con|int|wis|cha) save vs DC \d+: .*, success$", r"\1 resists"),
     (r"^(.+?) (?:str|dex|con|int|wis|cha) save vs DC \d+: .*, failure$",
      r"\1 fails to resist"),
@@ -79,15 +115,15 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"^(.+?) perception vs DC \d+: .*, (hears them coming|notices nothing)$", r"\1 \2"),
     (r"^(.+?) (\w+) (check|saving throw): .*$", r"\1 makes a \2 \3"),
     (r"^(?:Death save|Hit die) \d+(?: [+-]\d+)?: ", ""),
-    (r": \d+ successes, \d+ failures \((\w+)\)", r" is \1"),
-    (r" \(\d+/\d+ HP\)", ""),
+    (r"^\d+ successes, \d+ failures \(dying\)", "Life still hangs by a thread"),
+    (r"^\d+ successes, \d+ failures \(stable\)", "The bleeding stops"),
+    (r"^\d+ successes, \d+ failures \(dead\)", "The struggle for life is lost"),
     # Magic items: "casts Fireball (Wand of Fireballs, 2 charges)".
     (r" \(([^()]+(?:\([^()]*\))?), \d+ charges?\)", r" with \1"),
     (r" regains \d+ charges? \(\d+/\d+\)", " glows with new power"),
     (r" \(\d+ of \d+ charges left\)", ""),
-    (r"(casts Shield \([^)]*\)): AC \d+$", r"\1"),
+    (r"(casts Shield(?: \([^)]*\))?): AC \d+$", r"\1"),
     (r"([Ii]mage\b.*? bursts), \d+ left", r"\1"),
-    (r" and has \d+/\d+ HP", " and is still standing"),
     (r" \(\d+ vs DC \d+\)", ""),
 ))
 

@@ -28,12 +28,15 @@ export function RestPanel({ snapshot, token, character, isHost, disabled }: {
     ?? (character.hp < character.max_hp ? character.hit_dice_remaining : 0);
   const { busy, error, run } = useRequest();
   const base = `/session/${snapshot.session.id}/rest`;
-  // A decision about the current fight is shown in the encounter panel instead.
-  const proposal = snapshot.rest && !DEPARTURES[snapshot.rest.kind] ? snapshot.rest : null;
+  // A decision about the current fight, or about a trip, is shown in its own panel instead.
+  const decision = snapshot.rest;
+  const proposal = decision && !DEPARTURES[decision.kind] && decision.kind !== "travel"
+    ? decision : null;
   const alive = snapshot.characters.filter((c) => c.status !== "dead");
   const blocked = snapshot.encounter.enemies.some((e) => e.hp > 0)
     ? "Not while enemies are near."
-    : alive.some((c) => c.status === "dying") ? "Someone is dying." : "";
+    : alive.some((c) => c.status === "dying") ? "Someone is dying."
+      : decision && !proposal ? "The party is deciding something else." : "";
   const off = disabled || busy || character.status === "dead";
   const send = (path: string, method: string, body?: unknown) =>
     run(() => api(base + path, { token, method, body }));
