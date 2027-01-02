@@ -71,8 +71,8 @@ languages), **Combat** (attacks and class abilities), **Spells**, **Features** a
 | Wizard | Arcane Recovery (long) | Recover used slots totalling half your level |
 
 Rangers, rogues and warlocks have no separate counter (warlock slots return on a short
-rest). In a fight you may use one **bonus action** each turn, **before** your action,
-because your action ends the turn. Counts follow the 2014 class tables.
+rest). In a fight you may use one **bonus action** each turn, before or after your action; see
+[Your turn](combat.md#your-turn-action-bonus-action-ready). Counts follow the 2014 class tables.
 
 ### Features that always work
 
@@ -84,11 +84,25 @@ because your action ends the turn. Counts follow the 2014 class tables.
 | Monk | Fists and monk weapons use DEX and deal at least 1d6. Without armor or shield, one unarmed strike more as your bonus action, if you have not spent it. From 5 **Stunning Strike**, chosen next to the weapon (1 ki, CON save). From 3 **Deflect Missiles**, see below |
 | Rogue | Sneak Attack. From 2 **Hide** as a bonus action: a Stealth check against the sharpest passive Perception among the enemies. Until your next attack, spell or turn, your attack has advantage and attacks against you disadvantage. From 5 **Uncanny Dodge**: your reaction halves the first hit of each round |
 
-- **Reactions** such as Uncanny Dodge and Protection are taken by the server the first time they help. You
-  have one a round, shared with Shield and Counterspell.
+- **Reactions** such as Uncanny Dodge and Protection are set to off, automatic or ask me; see
+  [Reactions](combat.md#reactions). You have one a round, for spells and features together.
 - **Deflect Missiles** is a reaction against arrows, bolts, thrown weapons and the like; see
   [Creatures that shoot](monsters.md#creatures-that-shoot). If you catch one (no damage is left), you can
-  **throw it back** for 1 ki: an attack with your DEX that deals a monk weapon's damage. Switch it on beside your class abilities; it is off at first.
+  **throw it back** for 1 ki: an attack with your DEX that deals a monk weapon's damage. You are asked first, unless you set it otherwise.
+
+### Heroic Inspiration
+
+The Dungeon Master gives it for a clever plan, or for playing your character's fears, flaws and promises at a
+cost. It is not the bard's Bardic Inspiration, which is a die of its own.
+
+- **Use:** when an attack, check, saving throw or death save of yours fails, you see the roll and may roll again.
+  The new roll counts, even if it is worse. With advantage only one die is rolled again. If nobody knows the
+  difficulty yet, you are asked after every roll.
+- You hold one at most, and keep it until you use it. The party list shows **Inspired**.
+- It takes no reaction. **Reactions** on your sheet has a switch to turn the question off.
+- **How it is given:** after every five actions in the players' own words, the AI model is asked whether one of
+  them stands out. The server gives it to whoever that was, at most once in ten actions for each character, and never for an
+  action that asks for inspiration. A human Dungeon Master has a button for it.
 
 ### Features you choose
 
@@ -106,7 +120,7 @@ for [swaps](#swapping-a-spell-or-an-invocation).
 | Pact Boon | Warlock 3 | Blade (any melee weapon, and it is magical), Chain (an imp, quasit, pseudodragon or sprite as familiar), Tome (three cantrips from any class) |
 | Invocations, two and a third at 5 | Warlock 2 | Agonizing Blast, Armor of Shadows, Beast Speech, Beguiling Influence, Devil's Sight, Eldritch Sight, Fiendish Vigor, Mask of Many Faces, Misty Visions, and Thirsting Blade (level 5, Pact of the Blade). Once a day, with a spell slot: Thief of Five Fates (Bane), and from level 5 Mire the Mind (Slow) and Sign of Ill Omen (Bestow Curse) |
 
-- **Two-Weapon Fighting** works with a Nick weapon you have mastered: its second strike adds your modifier.
+- **Two-Weapon Fighting** adds your modifier to the off-hand attack, and to the second strike of a Nick weapon you have mastered.
 - **At will:** spells of an invocation cost no slot and are cast on yourself.
 - **Empowered Spell** rolls the lowest damage dice again, if they show half or less.
 - **Twinned Spell** needs a spell with one target; Magic Missile, Scorching Ray and Eldritch Blast are not such spells.
@@ -153,7 +167,7 @@ those take its place, for existing characters too. Spells a character already kn
 | Subclass | Real features |
 |---|---|
 | Berserker | 3: **Frenzy**, a melee attack as a bonus action from the turn after the rage began. After the fight you are exhausted |
-| College of Lore | 3: **Cutting Words** (a switch under **Combat**, off at first): an inspiration die is taken off a creature's attack where it could spoil the hit |
+| College of Lore | 3: **Cutting Words** (a [reaction](combat.md#reactions)): an inspiration die is taken off a creature's attack where it could spoil the hit |
 | Life Domain | 1: heavy armor, domain spells, and healing spells heal 2 + the spell's level more. 2: **Preserve Life** shares five times your level in HP among those below half |
 | Circle of the Land | 2: one more cantrip and **Natural Recovery** of spell slots. 3: you choose a land, which brings its spells at 3 and 5 |
 | Champion | Critical hits on 19 and 20 (here from level 1) |

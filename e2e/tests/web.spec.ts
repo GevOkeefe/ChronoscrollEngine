@@ -1,4 +1,4 @@
-import { createGame, expect, joinGame, makeCharacter, test } from "../play";
+import { createGame, endTurn, expect, hitPoints, joinGame, makeCharacter, test } from "../play";
 import { expectTidy } from "../tidy";
 
 test("a spider's web holds a hero, who cuts it", async ({ page: host, seat }) => {
@@ -38,7 +38,7 @@ test("a spider's web holds a hero, who cuts it", async ({ page: host, seat }) =>
   const held = player.getByText(/Restrained from Giant Spider/);
   let cutting = false;
   for (let n = 0; n < 60 && !(cutting && !await held.isVisible()); n++) {
-    if (await player.getByText("You are dying").count()) {
+    if (parseInt((await hitPoints(player).textContent())!) < 24) { // two bites could end it
       await tool.selectOption({ label: "Heal a character" });
       await panel.getByLabel("Dice").fill("10d10");
       await moved(() => doIt.click());
@@ -49,6 +49,7 @@ test("a spider's web holds a hero, who cuts it", async ({ page: host, seat }) =>
       if (!cutting) await expectTidy(player, "cutting a web");
       cutting = true;
       await moved(() => go.click());
+      await endTurn(player);
     } else {
       await kind.selectOption({ label: "Hold back" });
       await moved(() => go.click());

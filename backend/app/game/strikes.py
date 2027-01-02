@@ -4,7 +4,7 @@ from app.game.state import (
     FAILED, HINDERS_ATTACKS, INCAPACITATING, PASSED, UNARMED, Enemy, _combine,
 )
 from app.rules import items
-from app.rules.blows import Blow, blow, strikes_per_action
+from app.rules.blows import Blow, blow, is_light, strikes_per_action
 from app.rules.character import Item, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import MAX_DICE, Advantage, Again
@@ -54,7 +54,7 @@ class StrikesMixin:
     def attack(
         self, target_id: str, item_ref: str | None, advantage: Advantage = "none",
         smite: int = 0, strikes_only: int = 0, charges: int = 0, reckless: bool = False,
-        stunning: bool = False, flurry: bool = False, arrow: str = "",
+        stunning: bool = False, flurry: bool = False, arrow: str = "", off_hand: bool = False,
     ) -> str:
         """Every strike of an Attack action, or only `strikes_only` extra ones."""
         self._use_action()
@@ -69,6 +69,7 @@ class StrikesMixin:
         slayer_arrow = self.nock(arrow, weapon, target) if arrow else None
         target.engaged = target.engaged or not strike.ranged
         if not strike.ranged:
+            target.facing = actor.id
             self.come_down(actor)
         standing = [e.id for e in self.living_enemies()]
 
@@ -78,6 +79,8 @@ class StrikesMixin:
             str(props.get("weapon", weapon.name)).replace("_", " ")
         ) if weapon else strike.kind
         mastery, modifier = strike.mastery, strike.modifier
+        if off_hand and mastery == "nick":
+            mastery = ""
         subclass = actor.subclass_rules
         crit_range = subclass.crit_range if subclass else 20
         bonus = strike.bonus + (self.weapon_bonus(actor) if weapon else 0)
@@ -93,14 +96,19 @@ class StrikesMixin:
             strikes.append(actor.chose("style", "two_weapon"))
         strikes += [True] * sum(e.extra_strikes for _, e in self.spells_on(actor.id))
         if strikes_only:
-            strikes = [True] * strikes_only
+            strikes = [not off_hand or actor.chose("style", "two_weapon")] * strikes_only
         else:
             self.carry_marks(target)
 
         messages = []
-        sneaked = cleaved = False
+        cleaved = False
+        encounter = self.state.encounter
+        # Strikes out of turn fall in somebody else's turn, and count anew.
+        had = encounter.once if encounter.active_id == actor.id else []
+        sneaked = "sneak" in had
         slayer = actor.chose("prey", "colossus_slayer") and not strikes_only
-        savage = actor.feat == "savage_attacker" and weapon is not None
+        savage = (
+            actor.feat == "savage_attacker" and weapon is not None and "savage" not in had)
         for full in strikes:
             self.drive_out()  # the strike before may have dropped the body a ghost was in
             if target.hp <= 0 or actor.hp <= 0:  # its flames may fell the attacker
@@ -118,8 +126,10 @@ class StrikesMixin:
             inspired = actor.take_inspiration(self.rng)
             hit, critical, roll_text = self.aim_at(
                 target, strike.to_hit + inspired, mode, crit_range,
-                roller=actor.id, weapon=weapon is not None,
+                roller=actor.id, weapon=weapon is not None, melee=not strike.ranged,
             )
+            if hit and weapon and self.catches(target, str(props.get("weapon", ""))):
+                hit = False
             # Struck up close, a held or sleeping creature cannot turn the blow aside.
             critical = critical or hit and not strike.ranged and self.under(target.id, "helpless")
             if inspired:
@@ -138,6 +148,7 @@ class StrikesMixin:
             rolled = self._damage_roll([strike.dice], critical, low_dice)
             if savage:  # once per turn, on the first hit
                 savage = False
+                had.append("savage")
                 again = self._damage_roll([strike.dice], critical, low_dice)
                 messages.append(self.record(
                     f"Savage Attacker: weapon dice {rolled} and {again}, "
@@ -153,6 +164,7 @@ class StrikesMixin:
             if actor.class_name == "rogue" and strike.agile and distracted and not sneaked:
                 rolled += self._damage_roll([f"{(actor.level + 1) // 2}d6"], critical)
                 sneaked = True
+                had.append("sneak")
             if slayer and target.hp < target.max_hp:
                 slayer = False
                 more = self._damage_roll(["1d8"], critical)
@@ -176,6 +188,8 @@ class StrikesMixin:
                     messages += self.slay_with(slayer_arrow, target)
                     slayer_arrow = None
             messages += self.extra_damage(target, critical, harm)
+            if not strike.ranged:
+                messages += self.give_back(target, critical)
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
                 messages.append(self._smite(target, smite, critical))
                 smite = 0
@@ -197,6 +211,10 @@ class StrikesMixin:
                 effect = self._apply_mastery(mastery, target, modifier)
                 if effect:
                     messages.append(self.record(effect))
+        if not strikes_only:
+            # A Nick weapon has had its second strike already.
+            light = is_light(weapon) and mastery != "nick" and not self.berserk_with(actor)
+            self.state.encounter.off_hand = weapon.id if light else ""
         if not strikes_only and actor.hp:
             messages += self._follow_up(target, weapon, strike, stunning)
         self.drive_out()
@@ -242,7 +260,7 @@ class StrikesMixin:
         target.engaged = True
         hit, critical, roll_text = self.aim_at(
             target, strike.to_hit, self.attack_mode(target.id, eyes=self.actor), crit_range,
-            roller=self.actor_id, weapon=True,
+            roller=self.actor_id, weapon=True, melee=True,
         )
         critical = critical or hit and self.under(target.id, "helpless")
         if not hit:

@@ -71,7 +71,7 @@ class PowersMixin:
         hardy = power.condition == "poisoned" and self.hardy(target)
         roll = self.check(
             target, power.ability, "advantage" if hardy else "none", save=True,
-            spell=power.magic, foe=enemy,
+            spell=power.magic, foe=enemy, dc=power.dc,
         )
         saved = roll.total >= power.dc
         lines = [self.record(

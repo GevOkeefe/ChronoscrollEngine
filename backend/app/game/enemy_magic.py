@@ -16,7 +16,7 @@ from app.game.state import (
 from app.rules.casting import DAMAGE_KINDS, HINDERS, WARDS, Casting
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
-from app.rules.dice import Advantage, roll_d20
+from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.monsters import ALL_MONSTERS, Attack
 from app.rules.spell_effects import EFFECTS, SpellEffect
 from app.rules.spells import SPELLS, Spell
@@ -156,6 +156,10 @@ class EnemyMagicMixin:
 
     def _pay(self, enemy: Enemy, casting: Casting, spell: Spell, level: int) -> bool:
         """Spend the slot and announce the spell. False: it was countered."""
+        if not spell.reaction:
+            self.spring("casts", enemy)
+            if not enemy.hp:
+                return False
         known = casting.knows(spell.key)
         if known.a_day is None:
             enemy.slots_used = {
@@ -178,11 +182,15 @@ class EnemyMagicMixin:
         for character in self.state.characters.values():
             slot = character.lowest_slot(3)
             if (
-                not character.auto_counterspell or "counterspell" not in character.spells
+                "counterspell" not in character.spells
                 or not slot or character.status != "ok" or not self.can_react(character)
                 or "blinded" in character.conditions  # it must see the casting
                 # After a bonus-action spell only a cantrip can be cast that turn.
                 or encounter.bonus_spell and character.id == encounter.active_id
+                or not self.reacts(
+                    character, "counterspell",
+                    f"{enemy.name} casts {spell.name}{f' (level {level})' if level else ''}",
+                    f"level {slot} slot")
             ):
                 continue
             character.spend_slot(slot)
@@ -191,7 +199,7 @@ class EnemyMagicMixin:
             self.record(f"{character.name} casts Counterspell (level {slot} slot)")
             if level > slot:  # it takes an ability check to undo stronger magic
                 dc, ability = 10 + level, character.rules.caster_ability
-                roll = self.check(character, ability)
+                roll = self.check(character, ability, dc=dc)
                 if roll.total < dc:
                     self.record(f"{ability} check vs DC {dc}: {roll.breakdown}, failure", FAILED)
                     return False
@@ -291,7 +299,8 @@ class EnemyMagicMixin:
                     modifier = ALL_MONSTERS[target.monster].save_modifiers[ability]
                     save = roll_d20(modifier, "none", self.rng)
                 else:
-                    save = self.check(target, ability, save=True, spell=bool(spell), foe=foe)
+                    save = self.check(
+                        target, ability, save=True, spell=bool(spell), foe=foe, dc=dc)
                 saved = save.total >= dc
                 if saved:
                     damage = rolled // 2 if half else 0
@@ -301,7 +310,8 @@ class EnemyMagicMixin:
                 )
             elif spell == "magic_missile" and not companion and (
                 target.worn.missile_proof
-                or self._has_spell(target.id, "shield") or self._raise_shield(target)
+                or self._has_spell(target.id, "shield") or self._raise_shield(
+                    target, f"Magic missiles fly at {target.name}")
             ):
                 what = "brooch" if target.worn.missile_proof else "shield"
                 lines.append(self.record(f"The {what} stops every dart at {target.name}", PASSED))
@@ -314,7 +324,8 @@ class EnemyMagicMixin:
                 outcome, damage = self.harm(target, [(damage, kind)], magical=bool(spell))
             lines.append(self.record(prefix + outcome, PASSED if saved else FAILED))
             if damage and not companion:
-                lines += self.aftermath(target, damage)
+                lines += self.aftermath(target, damage, foe.id if foe else "")
+        self.retort()
         return lines
 
     def _cast_long(
@@ -388,7 +399,8 @@ class EnemyMagicMixin:
             return struck
         caught = []
         for character in targets:
-            roll = self.check(character, effect.save, save=True, spell=True, foe=enemy)
+            roll = self.check(
+                character, effect.save, save=True, spell=True, foe=enemy, dc=casting.dc)
             saved = roll.total >= casting.dc
             self.record(
                 f"{character.name} {effect.save} save vs DC {casting.dc}: {roll.breakdown}, "
@@ -420,9 +432,10 @@ class EnemyMagicMixin:
 
     def aim_at(
         self, enemy: Enemy, bonus: int, mode: Advantage, crit_range: int = 20,
-        roller: str = "", weapon: bool = False,
+        roller: str = "", weapon: bool = False, melee: bool = False,
     ) -> tuple[bool, bool, str]:
-        """An attack roll by the party's side, against images and a Shield as well."""
+        """An attack roll by the party's side, against images, a Shield and (`melee`: a blow
+        hand to hand) a Parry as well."""
         blind = roller in self.state.characters and (
             "blinded" in self.state.characters[roller].conditions
         )
@@ -437,13 +450,34 @@ class EnemyMagicMixin:
                 if not active.power:
                     self.end_spells([active])
             return False, False, text
-        roll = self._to_hit(bonus, mode, roller, weapon)
-        self.natural = roll.natural
-        critical, armor = roll.natural >= crit_range, self.enemy_armor_class(enemy)
-        hit = critical or roll.natural != 1 and roll.total >= armor
+        roll, armor = self._to_hit(bonus, mode, roller, weapon), self.enemy_armor_class(enemy)
+        player = self.state.characters.get(roller)
+
+        def settled(roll: D20Result) -> tuple[bool, bool]:
+            critical = roll.natural >= crit_range
+            return critical or roll.natural != 1 and roll.total >= armor, critical
+
+        def once_more(roll: D20Result) -> D20Result:
+            return self.second_chance(
+                player, roll, f"{player.name} misses {enemy.name}", armor, failed=True)
+
+        hit, critical = settled(roll)
+        if not hit and player:
+            roll = once_more(roll)
+            hit, critical = settled(roll)
         if hit and not critical and roll.total < armor + EFFECTS["shield"].ac:
             if self.enemy_shields(enemy):
                 hit, armor = False, self.enemy_armor_class(enemy)
+                if player:
+                    roll = once_more(roll)
+                    hit, critical = settled(roll)
+        if hit and not critical and melee and (
+                parry := self.parries(enemy, roll.total - armor, roller)):
+            hit, armor = False, armor + parry
+            if player:
+                roll = once_more(roll)
+                hit, critical = settled(roll)
+        self.natural = roll.natural
         return hit, critical, f"{roll.breakdown} vs AC {armor}"
 
     def enemy_shields(self, enemy: Enemy) -> bool:

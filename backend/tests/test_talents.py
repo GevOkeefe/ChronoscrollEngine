@@ -247,7 +247,7 @@ def test_a_song_of_rest_helps_those_who_spend_hit_dice():
 
 def bard(**kwargs):
     turn = fighting("bard", "lore", 3, allies=1, **kwargs)
-    turn.actor.auto_cutting_words = True
+    turn.actor.reactions = {**turn.actor.reactions, "cutting_words": "auto"}
     return turn
 
 
@@ -270,7 +270,7 @@ def test_cutting_words_are_not_wasted(change):
     turn = bard()
     roll = margin(turn, 6 if change == "too far" else 2)
     if change == "off":
-        turn.actor.auto_cutting_words = False
+        turn.actor.reactions = {**turn.actor.reactions, "cutting_words": "off"}
     elif change == "spent":
         turn.actor.resources_used = {"inspiration": 9}
     elif change == "reacted":

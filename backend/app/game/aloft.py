@@ -68,6 +68,12 @@ class AloftMixin:
         start = len(self.log)
         if character.status == "dead" or character.worn.lands_softly:
             return []
+        if self.catch_falling([character]):
+            return self.log[start:]
+        return self._land(character)
+
+    def _land(self, character: Character) -> list[str]:
+        start = len(self.log)
         hurt, damage = self.harm(character, [(self._roll(FALL).total, "bludgeoning")])
         self.record(f"{character.name} falls: {hurt}", FAILED)
         self.aftermath(character, damage)
@@ -83,9 +89,12 @@ class AloftMixin:
     def drop(self, flyers: list[Character]) -> list[str]:
         """After a spell has ended: whoever has no other wings falls."""
         lines = []
-        for character in flyers if self.living_enemies() else []:
-            if not held_up(self.state, character):
-                lines += self.fall(character)
+        falling = [
+            c for c in flyers if self.living_enemies() and not held_up(self.state, c)
+            and c.status != "dead" and not c.worn.lands_softly]
+        if not self.catch_falling(falling):
+            for character in falling:
+                lines += self._land(character)
         return lines
 
     def take_wing(self, item: Item) -> str:

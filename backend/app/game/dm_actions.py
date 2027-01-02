@@ -25,7 +25,7 @@ class DmActionsMixin:
         if not 1 <= dc <= 30:
             raise RuleError("DC must be between 1 and 30")
         character = self.character(character_id)
-        result = self.check(character, name, advantage, save=save)
+        result = self.check(character, name, advantage, save=save, dc=dc)
         outcome = "success" if result.total >= dc else "failure"
         kind = "saving throw" if save else "check"
         line = self.record(
@@ -66,7 +66,7 @@ class DmActionsMixin:
         for character in rolling:
             hindered = not save and HINDERS_CHECKS & set(character.conditions)
             mode = _combine(advantage, "disadvantage" if hindered else "none")
-            result = self.check(character, name, mode, save=save)
+            result = self.check(character, name, mode, save=save, dc=dc)
             if dc is None:
                 lines.append(self.record(f"{character.name} {name} {kind}: {result.breakdown}"))
                 self.heed(character, name, result.total)

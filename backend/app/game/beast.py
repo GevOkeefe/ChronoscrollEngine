@@ -60,7 +60,7 @@ class BeastMixin:
         settle(state)
         self.action_used = True
         told = self.record(f"{actor.name} changes shape: half human, half beast, a {kind}", PASSED)
-        roll = self.check(actor, "wis", save=True)
+        roll = self.check(actor, "wis", save=True, dc=dc)
         held = roll.total >= dc
         self.record(f"{actor.name} wis save vs DC {dc}: {roll.breakdown}, "
                     f"{'success' if held else 'failure'}", PASSED if held else FAILED)

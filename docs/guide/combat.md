@@ -3,6 +3,8 @@
 Turns, surprise, hiding, meetings on the road and ways out of a fight. Back to the [README](../../README.md).
 
 - [Combat turns](#combat-turns)
+- [Your turn: action, bonus action, ready](#your-turn-action-bonus-action-ready)
+- [Reactions](#reactions)
 - [Ambush and surprise](#ambush-and-surprise)
 - [Hiding and searching](#hiding-and-searching)
 - [Light and darkness](#light-and-darkness)
@@ -72,6 +74,66 @@ this game's Dexterity value for them.
   asks the model once more to register exactly those, and the turn says so in a notice. Creatures
   you only claimed yourself are never added this way.
 - A character created or removed mid-fight never leaves the turn stuck.
+
+## Your turn: action, bonus action, ready
+
+Above the action box three marks show what you have left: **action**, **bonus action** and **reaction**.
+
+- **The bonus action** can come before or after the action. If you still have a useful one after a declared
+  action, your turn stays open: the dice show at once, and the box offers what is left and **End turn**.
+  Using the bonus action ends the turn as well. Without one, the turn ends with the action.
+- **One story per turn:** the Dungeon Master tells your action, your bonus action and the creatures' answer
+  together when the turn ends, so a longer turn costs no second reply. What you describe in your own words is
+  answered at once and ends the turn. A human Dungeon Master can answer each part by itself.
+- **Off-hand attack** (bonus action): after an attack with a light melee weapon, one strike with another light
+  weapon you carry. Your modifier is not added to its damage, unless you chose Two-Weapon Fighting. It does not
+  work with a shield. A Nick weapon you have mastered gives this strike within the action instead. Sneak Attack
+  still counts once a turn.
+- **Ready an action:** choose a strike or a spell, and what to wait for:
+
+  | Wait for | It goes off |
+  |---|---|
+  | A creature attacks you, or an ally you name | Before the attack |
+  | A creature casts a spell | Before the spell |
+  | A creature comes out of hiding | At once |
+
+  It happens once, takes your reaction and lapses at your next turn. A readied attack is one strike. A readied
+  spell spends its slot at once and needs your concentration until then; only spells that do their harm at once
+  can be readied.
+
+## Reactions
+
+A reaction is something you do outside your turn, once a round. **Reactions** under **Combat** on your sheet
+lists those your character has. Each is set to:
+
+| Setting | What happens |
+|---|---|
+| **Off** | It is never used |
+| **Automatic** | The server uses it whenever it helps |
+| **Ask me** | The fight stops and asks you |
+
+At first you are asked about whatever costs a spell slot, ki or a die; the rest is automatic.
+
+- **When asked** you see what is at stake, the cost and the time left: 20 seconds. Without an answer the game
+  goes on without the reaction. In one turn the questions wait two minutes at most; after that only what costs
+  nothing is still used.
+- The others read whom they are waiting for, and the host can press **Don't wait**. The turn timer stands still.
+  Turn alerts, if they are on, also announce a question.
+- You are asked only if the reaction can change something.
+
+| Reaction | Who | When |
+|---|---|---|
+| Opportunity attack | Everybody with a melee weapon | A creature you fight hand to hand slips away to hide, or runs from Fear |
+| Shield, Counterspell, Hellish Rebuke, Absorb Elements, Feather Fall | Who knows the spell | See [spells](spells.md#reaction-spells) |
+| Cutting Words, Uncanny Dodge, Deflect Missiles, Protection, Giant Killer | By class | See [class features](characters.md#features-that-always-work) |
+
+**If the party flees**, each creature that fights hand to hand strikes once at somebody who did not get clear.
+Creatures have [reactions of their own](monsters.md#reactions-of-creatures).
+
+Simplified: there are no positions, so "was fighting you hand to hand and leaves" stands for leaving your reach.
+One character gets the opportunity attack, the last one who fought that creature. As in the
+[rules](https://www.dndbeyond.com/sources/dnd/br-2024/playing-the-game), teleporting never provokes one, and
+neither does stepping into the Ethereal Plane.
 
 ## Ambush and surprise
 

@@ -154,6 +154,7 @@ def test_one_of_a_stack_is_used():
 def test_a_dungeon_master_hands_out_a_real_scroll():
     turn = context(hero("wizard"))
     turn.grant_item("c1", "Scroll of Magic Missile", 1, "gear")
+    turn.rng = ScriptedRng(fallback=3)  # another spell than the first
     turn.grant_item("c1", "Spell Scroll (1st)", 1, "gear")
     found = [i for i in turn.actor.items if i.gear.scroll]
     assert found[0].name == "Spell Scroll (Magic Missile)" and len(found) == 2

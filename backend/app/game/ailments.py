@@ -127,7 +127,7 @@ class AilmentsMixin:
     def _withstand(
         self, target: Character, ability: str, dc: int, foe: Enemy | None = None
     ) -> tuple[bool, int, list[str]]:
-        roll = self.check(target, ability, save=True, foe=foe)
+        roll = self.check(target, ability, save=True, foe=foe, dc=dc)
         saved = roll.total >= dc
         return saved, roll.total, [self.record(
             f"{target.name} {ability} save vs DC {dc}: {roll.breakdown}, "
@@ -237,7 +237,7 @@ class AilmentsMixin:
         if not wounds:
             raise RuleError(f"{target.name} has no wound that needs stanching")
         self._use_action()
-        roll = self.check(actor, "medicine")
+        roll = self.check(actor, "medicine", dc=wounds[0].dc)
         closed = roll.total >= wounds[0].dc
         self.action_used = True
         line = self.record(

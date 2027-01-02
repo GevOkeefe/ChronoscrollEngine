@@ -111,14 +111,7 @@ as if you had talked them out of it.
   also ends at 0 HP or when you are incapacitated or stunned, or with **Stop** on the sheet.
 - **Bonus action:** in a fight these spells are cast at once and leave your action free. After one,
   only a cantrip can be cast that turn.
-- **Shield** is cast by the server, because monsters' turns do not wait for an answer. Switch it on
-  under **Spells** on your sheet (it is off at first). It is then cast, with your lowest slot, only
-  when +5 turns a hit into a miss: never against a natural 20 or a blow that would land anyway.
-  It also stops Magic Missile.
-- **Counterspell** has a switch of its own (also off at first). It is cast when a creature casts a
-  spell that is not a cantrip, with your lowest slot of level 3 or more. A spell cast at a higher
-  level than your slot takes an ability check against 10 + its level. You have one reaction a
-  round, for either spell or a [class feature](characters.md#features-that-always-work), and one Counterspell answers each spell.
+- **Reactions** are never cast as an action; see [Reaction spells](#reaction-spells).
 - **How long:** spells of up to 10 minutes last ten rounds, or until the fight ends; outside a fight
   they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
   hours (Mage Armor, Aid) with a long rest.
@@ -137,3 +130,19 @@ Charm Person or Suggestion: they only stop fighting. Hunger of Hadar strikes onc
 Retreat, Gust of Wind, Magic Circle, illusions and languages stay in the story. With no enemy present, a spell that hinders
 enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
 the reference data; they follow the published rules from memory.
+
+## Reaction spells
+
+Each has its setting (off, automatic or ask me) under [Reactions](combat.md#reactions). One reaction a round.
+
+| Spell | When | What it does |
+|---|---|---|
+| Shield | +5 would turn a hit into a miss, or Magic Missile strikes you | +5 to Armor Class until your next turn, with your lowest slot. Never offered against a natural 20 or a blow that lands anyway |
+| Counterspell | A creature casts a spell that is not a cantrip | Stops it, with your lowest slot of level 3 or more. A spell of a higher level takes an ability check against 10 + its level. One Counterspell answers each spell |
+| Hellish Rebuke | A creature you can see has hurt you | 2d10 fire damage, 1d10 more for each higher slot, half on a DEX save |
+| Absorb Elements | Acid, cold, fire, lightning or thunder is about to hurt you | Half of that damage until your next turn, and your first melee hit in that turn deals 1d6 more per slot level |
+| Feather Fall | Somebody in the party falls in a fight | No damage. In the story you can also cast it by hand |
+
+If a spell can use several slots, the question lets you choose one; automatic takes the cheapest.
+[Absorb Elements](https://www.dndbeyond.com/spells/2368-absorb-elements) is not in the reference data and follows the
+published rules.

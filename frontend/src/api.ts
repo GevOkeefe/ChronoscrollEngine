@@ -65,6 +65,17 @@ export interface AbilityUse {
   cure?: boolean;
 }
 
+export type ReactionMode = "off" | "auto" | "ask";
+
+export interface ReactionSetting {
+  key: string;
+  name: string;
+  about: string;
+  cost: string;
+  mode: ReactionMode;
+  modes: ReactionMode[];
+}
+
 export interface Character {
   resources?: Resource[];
   abilities_available?: ClassAbility[];
@@ -128,18 +139,15 @@ export interface Character {
   hp: number;
   max_hp: number;
   temp_hp: number;
-  /** The server may cast Shield when it stops a hit. */
-  auto_shield?: boolean;
-  auto_counterspell?: boolean;
-  /** And spend an inspiration die where it spoils an attack. */
-  auto_cutting_words?: boolean;
-  /** And a monk's ki on throwing a caught missile back. */
-  auto_throw_back?: boolean;
-  /** What could cut a web, while one holds somebody. */
+  /** A d20 they may roll again, given for good play. */
+  heroic_inspiration?: boolean;
+  /** What they can do out of turn, and whether the server asks first. */
+  reactions?: ReactionSetting[];
   /** With lycanthropy: the beast, and whether it can come out now. */
   beast?: { kind: string; changed: boolean; ready: boolean };
   /** Up in the air, out of reach of what can neither fly nor shoot. */
   flying?: boolean;
+  /** What could cut a web, while one holds somebody. */
   web_cutters?: { name: string; item?: string; spell?: string }[];
   /** What was chosen among the class features, by choice. */
   features?: Record<string, string[]>;
@@ -271,7 +279,8 @@ export interface Turn {
   client_action_id: string;
   character_id: string | null; // null: the human Dungeon Master's own entry
   action_text: string;
-  intent: { type: string };
+  /** `untold`: the story of it follows when the turn is over. */
+  intent: { type: string; untold?: boolean };
   log: string[];
   /** One tag per log line from the party's side: "passed", "failed" or "". */
   log_outcomes?: string[];
@@ -352,6 +361,12 @@ export interface Snapshot {
     manual?: boolean;
     /** By whoever is acting now. */
     bonus_used?: boolean;
+    extra_actions?: number;
+    /** The action is taken, and the turn is open for one of `bonus_options`. */
+    acted?: boolean;
+    bonus_options?: string[];
+    /** Whose reaction is spent in this round. */
+    reacted?: string[];
     awaiting?: string | null;
     /** Stealth rolled before a fight, by character. */
     stealth?: Record<string, number>;
@@ -547,7 +562,9 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch" | "cut" | "again" | "change";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch" | "cut" | "again" | "change" | "ready" | "end";
+  /** What sets off a readied action. */
+  trigger?: "attacks" | "casts" | "appears";
   skill?: string;
   save?: boolean;
   group?: boolean;
@@ -722,6 +739,10 @@ export function coins(copper: number): string {
   ].filter(([amount]) => amount);
   return parts.map(([amount, unit]) => `${amount} ${unit}`).join(" ") || "0 gp";
 }
+
+/** Whether an action still waits for a human Dungeon Master's answer. */
+export const awaitsAnswer = (turn: Turn) =>
+  !turn.narrative && Boolean(turn.character_id) && !turn.intent?.untold && turn.intent?.type !== "end";
 
 /** Id of whoever's turn it is in combat, or null when nobody is fighting. */
 export function activeTurnId(snapshot: Snapshot): string | null {

@@ -67,6 +67,9 @@ class Enemy(BaseModel):
     spent: list[str] = Field(default_factory=list)  # powers used up, or still recharging
     reckless: bool = False  # easy to hit until its next turn
     large: bool = False  # a duergar that has grown
+    facing: str = ""  # the character it last exchanged blows with, hand to hand
+    splits: int = 0  # how often this ooze has been cut in two
+    offspring: bool = False  # it came from such a cut, and is worth no experience of its own
     stunned_by: str = ""  # the monk whose next turn must end before it can act again
     stunned_turns: int = 0  # how many of the monk's turns have still to end
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
@@ -130,6 +133,13 @@ class Restless(BaseModel):
     slow: bool = False  # only in the course of a long rest
 
 
+class Untold(BaseModel):
+    """Something done in a turn that is still open: the Dungeon Master tells it at its end."""
+
+    action: str
+    log: list[str]
+
+
 class Encounter(BaseModel):
     enemies: list[Enemy] = Field(default_factory=list)
     # Some outlast the fight, until a rest.
@@ -147,6 +157,12 @@ class Encounter(BaseModel):
     bonus_used: bool = False  # by whoever's turn it is
     bonus_spell: bool = False  # it was a spell, so only a cantrip may follow
     extra_actions: int = 0  # from Action Surge
+    # The action is taken, and the turn stays open for a bonus action, see `open_turn.py`.
+    acted: bool = False
+    big_spell: bool = False  # the action was a spell of level 1 or more: no bonus-action spell
+    off_hand: str = ""  # the light weapon just attacked with: another one may strike too
+    untold: list[Untold] = Field(default_factory=list)
+    once: list[str] = Field(default_factory=list)  # what one hit of this turn has had already
     reacted: list[str] = Field(default_factory=list)  # characters, until their next turn
     braved: list[str] = Field(default_factory=list)  # "character:power" that no longer works
     # Before a fight, see `game/ambush.py`: who is sneaking, with the roll, and for how many
@@ -157,6 +173,9 @@ class Encounter(BaseModel):
     light: str = ""  # of the place, filled in as the game is loaded; see `game/light.py`
     doused: bool = False  # the party has put out its light
     restless: list[Restless] = Field(default_factory=list)
+    # Characters the Dungeon Master has lately given inspiration, and for how many actions
+    # of the party they get no more.
+    inspired: dict[str, int] = Field(default_factory=dict)
     # Travelling actions since creatures last appeared, see `game/wandering.py`.
     quiet: int = 0
 
@@ -165,6 +184,11 @@ class Encounter(BaseModel):
         if 0 <= self.current < len(self.order):
             return self.order[self.current].id
         return None
+
+    def begin_turn(self) -> None:
+        """Nothing of this turn has been used yet."""
+        self.bonus_used = self.bonus_spell = self.acted = self.big_spell = False
+        self.extra_actions, self.off_hand, self.untold, self.once = 0, "", [], []
 
 
 class RestPlan(BaseModel):
@@ -266,6 +290,11 @@ class ActiveSpell(BaseModel):
     dice: str = ""
     to_hit: int = 0
     fresh: bool = False  # it has struck in this turn already
+    # For a readied action, see `game/readied.py`: what sets it off, whom it guards, and the
+    # weapon or the spell that waits. `power` is then the level of the spell.
+    trigger: str = ""
+    ward: str = ""
+    waits: str = ""
 
 
 class GameState(BaseModel):
@@ -284,8 +313,9 @@ class Intent(BaseModel):
 
     type: Literal[
         "free", "check", "attack", "cast", "use_item", "death_save", "pass",
-        "escape", "wake", "stanch", "cut", "again", "change",
+        "escape", "wake", "stanch", "cut", "again", "change", "ready", "end",
     ] = "free"
+    trigger: Literal["attacks", "casts", "appears"] | None = None  # of a readied action
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False
     group: bool = False  # the whole party attempts the check together

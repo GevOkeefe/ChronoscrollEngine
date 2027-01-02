@@ -108,3 +108,17 @@ test("closes the socket on unmount without reconnecting", () => {
   expect(FakeSocket.all[0].closed).toBe(true);
   expect(FakeSocket.all).toHaveLength(1);
 });
+
+test("a question lasts until it is settled or the connection drops", () => {
+  const { result } = renderHook(() => useGameSocket("s1", "secret"));
+  const socket = FakeSocket.all[0];
+  act(() => socket.onopen?.());
+  socket.receive(snapshot(1));
+  socket.receive({ type: "question", question: { id: "q", left: 12 } });
+  expect(result.current.question).toMatchObject({ id: "q", until: Date.now() + 12_000 });
+  socket.receive({ type: "question", question: null });
+  expect(result.current.question).toBeNull();
+  socket.receive({ type: "question", question: { id: "r", left: 12 } });
+  socket.drop();
+  expect(result.current.question).toBeNull();
+});

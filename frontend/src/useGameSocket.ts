@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import { activeTurnId, api, type ChatMessage, type Snapshot, type Whisper } from "./api";
+import type { Question } from "./components/Ask";
 import type { TurnTime } from "./components/TurnClock";
 
 export interface ActiveTurn {
@@ -21,6 +22,7 @@ export type ServerMessage =
   | { type: "whisper"; message: Whisper }
   | { type: "nudge"; from: string; character: string }
   | { type: "turn_clock"; clock: TurnTime | null }
+  | { type: "question"; question: Question | null }
   | { type: "pong" };
 
 export type ConnectionStatus = "connecting" | "open" | "closed" | "unauthorized" | "removed";
@@ -37,6 +39,8 @@ export interface GameState {
   nudge: { from: string; count: number } | null;
   /** The time left for the turn that is up, if the host has set a limit. */
   clock: TurnTime | null;
+  /** What a player has to decide before the turn goes on. */
+  question: Question | null;
 }
 
 export const initialState: GameState = {
@@ -48,6 +52,7 @@ export const initialState: GameState = {
   whispers: [],
   nudge: null,
   clock: null,
+  question: null,
 };
 
 type Action =
@@ -74,6 +79,7 @@ export function gameReducer(state: GameState, action: Action): GameState {
         status: action.status,
         activeTurn: action.status === "open" ? state.activeTurn : null,
         clock: action.status === "open" ? state.clock : null,
+        question: action.status === "open" ? state.question : null,
       };
     case "snapshot": {
       if (state.snapshot && action.state.version < state.snapshot.version) return state;
@@ -111,6 +117,8 @@ export function gameReducer(state: GameState, action: Action): GameState {
       return { ...state, activeTurn: { ...state.activeTurn, draft: action.text } };
     case "turn_clock":
       return { ...state, clock: action.clock };
+    case "question":
+      return { ...state, question: action.question };
     case "turn_finished":
       return { ...state, activeTurn: null };
     case "turn_failed":
@@ -163,6 +171,9 @@ export function useGameSocket(sessionId: string, token: string): GameState {
         // Two computers' clocks may differ, so the server sends the seconds that are left.
         if (message.type === "turn_clock" && message.clock) {
           message.clock.until = Date.now() + message.clock.left * 1000;
+        }
+        if (message.type === "question" && message.question) {
+          message.question.until = Date.now() + message.question.left * 1000;
         }
         dispatch(message);
         if (message.type === "snapshot" && fetchWhispers) {

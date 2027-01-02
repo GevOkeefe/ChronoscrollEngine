@@ -7,6 +7,7 @@ from app.game import repository
 from app.game.common import AuthPlayer, GameError
 from app.game.engine import GameState, TurnContext
 from app.models import CharacterRow, PlayerRow, SessionRow, new_id
+from app.rules import reactions
 from app.rules.character import Character, RuleError
 from app.rules.choosing import choose, swap
 from app.rules.creation import MAX_ROLL_SETS, Choices, create_character, roll_ability_set
@@ -126,31 +127,13 @@ class CharactersMixin:
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
-    async def set_reactions(
-        self, player: AuthPlayer, shield: bool | None, counterspell: bool | None,
-        cutting_words: bool | None = None, throw_back: bool | None = None,
+    async def set_reaction(
+        self, player: AuthPlayer, reaction: str, mode: str
     ) -> dict:
-        """Whether the server may spend Shield, Counterspell, Cutting Words or the ki to throw
-        a caught missile back for the player's character."""
+        """Whether a reaction of the player's character is off, automatic or asked about."""
 
         async def change(db, session, state: GameState) -> None:
-            character = self._own_character(player, state)
-            if shield and "shield" not in [*character.spells, *character.feat_spells]:
-                raise GameError(f"{character.name} does not know Shield")
-            if counterspell and "counterspell" not in character.spells:
-                raise GameError(f"{character.name} does not know Counterspell")
-            if cutting_words and not character.has("cutting_words"):
-                raise GameError(f"{character.name} does not know Cutting Words")
-            if throw_back and not character.has("deflect_missiles"):
-                raise GameError(f"{character.name} cannot catch missiles")
-            if throw_back is not None:
-                character.auto_throw_back = throw_back
-            if cutting_words is not None:
-                character.auto_cutting_words = cutting_words
-            if shield is not None:
-                character.auto_shield = shield
-            if counterspell is not None:
-                character.auto_counterspell = counterspell
+            reactions.set_mode(self._own_character(player, state), reaction, mode)
 
         return await self._mutate(player.session_id, change, owner=player.id)
 

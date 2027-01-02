@@ -5,6 +5,7 @@ from app.game.clock import light_at
 from app.game.common import AuthPlayer, GameError
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
+from app.game.open_turn import one_action
 from app.game.place import place_of
 from app.game.rest import activities, check_can_rest, participants, resolve_night
 from app.game.travel import (
@@ -41,6 +42,8 @@ class PartyEventsMixin:
                     if character.hp == 0:
                         raise GameError("Someone who is conscious must decide that", 409)
                     self._require_turn(turn, character.id)
+                    if state.encounter.acted:
+                        raise one_action(character)
                 check_can_leave(turn, kind, approach)
             elif kind == TRAVEL:
                 here, there = place_of(session), self._destination(session, place)
@@ -100,13 +103,27 @@ class PartyEventsMixin:
         """Pass the turn of the player who is up. Caller holds the slot."""
         turn = TurnContext(state, state.encounter.active_id, self._rng)
         name = turn.actor.name
-        # The rules still require a death saving throw from the dying.
-        if turn.actor.status == "dying":
-            turn.record_death_save(turn.actor)
-        else:
-            turn.record(f"{name}'s turn is skipped")
-        if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
-            combat.end_turn(turn)
+        if turn.state.encounter.acted:  # the turn was open only for a bonus action
+
+            def finish() -> None:
+                turn.untold_before = turn.state.encounter.untold
+                combat.end_turn(turn)
+                turn.end_if_won()
+
+            await self._play(session.id, turn, finish)
+            await self._tell_turn(session, turn)
+            return
+
+        def act() -> None:
+            # The rules still require a death saving throw from the dying.
+            if turn.actor.status == "dying":
+                turn.record_death_save(turn.actor)
+            else:
+                turn.record(f"{name}'s turn is skipped")
+            if turn.actor.status != "ok" or not turn.log[-1].startswith("Death save"):
+                combat.end_turn(turn)
+
+        await self._play(session.id, turn, act)
         turn.state.rest = None
         turn.action_used = True
         await self._narrate_and_commit(
@@ -189,10 +206,15 @@ class PartyEventsMixin:
         proposal = turn.state.rest
         kind, place = proposal.kind, None
         if kind in ENCOUNTER_KINDS:
-            ended = resolve_departure(turn, proposal)
-            # A failed attempt costs the proposer their turn.
-            if not ended and combat.active_id(turn) == proposal.proposed_by:
-                combat.end_turn(turn)
+
+            def leave() -> bool:
+                gone = resolve_departure(turn, proposal)
+                # A failed attempt costs the proposer their turn.
+                if not gone and combat.active_id(turn) == proposal.proposed_by:
+                    combat.end_turn(turn)
+                return gone
+
+            ended = await self._play(session.id, turn, leave)
             action = {
                 "flee": "The party tries to flee.",
                 "surrender": "The party surrenders.",
@@ -210,14 +232,15 @@ class PartyEventsMixin:
                 place, scene = resolve_teleport(
                     turn, here, there, turn.state.characters[bearer.id], session.clock)
             else:
-                place, scene = resolve_travel(
+                place, scene = await self._play(session.id, turn, lambda: resolve_travel(
                     turn, here, there, session.encounters,
-                    plan(session.visited, session.roads, here, there), session.clock)
+                    plan(session.visited, session.roads, here, there), session.clock))
             action = f"The party travels to {there.name}."
             intent = {"type": TRAVEL, "place": there.name}
         else:
             here = place_of(session)
-            completed = resolve_night(turn, proposal, here.kind)
+            completed = await self._play(
+                session.id, turn, lambda: resolve_night(turn, proposal, here.kind))
             if completed and here.kind:  # the sun has risen, or set, meanwhile
                 light = light_at(session.clock + turn.minutes, here.kind, here.light)
                 place = here.model_copy(update={"light": light})

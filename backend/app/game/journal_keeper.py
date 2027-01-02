@@ -69,6 +69,7 @@ class JournalMixin:
                 select(TurnRow).where(
                     TurnRow.session_id == session_id,
                     TurnRow.sequence > session.journal_through,
+                    ~repository.UNTOLD,
                 ).order_by(TurnRow.sequence).limit(CHUNK_TURNS)
             ))
             names = await repository.character_names(db, session_id)

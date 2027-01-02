@@ -1,12 +1,13 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ABILITIES, harmNotes, label, signed, spellHint, wayOut,
-  type AbilityUse, type ActiveSpell, type Affliction, type Character, type ClassAbility, type Item, type Note,
+  type AbilityUse, type ActiveSpell, type Affliction, type ReactionMode, type Character, type ClassAbility, type Item, type Note,
   type Rules,
 } from "../api";
 import type { Shortcut } from "./Adventure";
 import { About } from "./About";
 import { Bag } from "./Bag";
+import { Reactions } from "./Reactions";
 import { useConfirm } from "./Confirm";
 
 /** Rulebook passages, each folded away under its name. */
@@ -174,7 +175,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onAutoThrowBack, onWear, swaps,
+  onReaction, onWear, swaps,
   sneaking = false,
 }: {
   character: Character;
@@ -185,14 +186,8 @@ export function CharacterSheet({
   afflictions?: Affliction[];
   /** Given, the character can let go of the spell they concentrate on. */
   onStopSpell?: () => void;
-  /** Given, the player can let the server cast Shield when it stops a hit. */
-  onAutoShield?: (on: boolean) => void;
-  /** The same for Counterspell, when a creature casts. */
-  onAutoCounterspell?: (on: boolean) => void;
-  /** And for a bard's Cutting Words, when a creature hits. */
-  onAutoCuttingWords?: (on: boolean) => void;
-  /** And for a monk's ki, when they catch a missile. */
-  onAutoThrowBack?: (on: boolean) => void;
+  /** Given, the player can set when each reaction is used. */
+  onReaction?: (reaction: string, mode: ReactionMode) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   onCopy?: (itemId: string) => void;
@@ -479,22 +474,11 @@ export function CharacterSheet({
               ))}
             </ul>
           )}
-          {onAutoCuttingWords && c.class_name === "bard" && c.subclass === "lore" && c.level >= 3 && (
-            <label className="check">
-              <input type="checkbox" checked={Boolean(c.auto_cutting_words)}
-                onChange={(e) => onAutoCuttingWords(e.target.checked)} />{" "}
-              Use Cutting Words when a die could spoil a creature&apos;s hit (spends an inspiration)
-            </label>
-          )}
-          {onAutoThrowBack && c.class_name === "monk" && c.level >= 3 && (
-            <label className="check">
-              <input type="checkbox" checked={Boolean(c.auto_throw_back)}
-                onChange={(e) => onAutoThrowBack(e.target.checked)} />{" "}
-              Throw a caught missile back at whoever sent it (spends 1 ki)
-            </label>
-          )}
           {play && play.enemies.length > 0 && (
-            <small>In a fight: one bonus action each turn, used before your action.</small>
+            <small>In a fight: one bonus action each turn, before or after your action.</small>
+          )}
+          {Boolean(c.reactions?.length) && (
+            <Reactions reactions={c.reactions!} onChange={onReaction} />
           )}
         </>
       ))}
@@ -515,20 +499,6 @@ export function CharacterSheet({
                 Free casting {c.feat_cast_used ? "used until a long rest" : "available"}.
               </small>
             </p>
-          )}
-          {onAutoShield && spells.some((s) => s.key === "shield") && (
-            <label className="check">
-              <input type="checkbox" checked={Boolean(c.auto_shield)}
-                onChange={(e) => onAutoShield(e.target.checked)} />{" "}
-              Cast Shield when it would stop a hit (uses your lowest spell slot)
-            </label>
-          )}
-          {onAutoCounterspell && c.spells.includes("counterspell") && (
-            <label className="check">
-              <input type="checkbox" checked={Boolean(c.auto_counterspell)}
-                onChange={(e) => onAutoCounterspell(e.target.checked)} />{" "}
-              Cast Counterspell when a creature casts a spell, except cantrips (uses a level 3 slot)
-            </label>
           )}
           <ul className="spells">
             {spells.map(({ key, spell }) => (

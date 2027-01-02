@@ -1,5 +1,7 @@
 """A person as Dungeon Master: switching the DM, narrating, and the DM's toolbox."""
 
+from collections.abc import Callable
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,50 +43,72 @@ class HumanDmMixin:
             await repository.reseat_party(db, session, state)
             encounter = state.encounter
             encounter.manual = bool(dm) and not auto_monsters
-            if not state.characters:
-                return
-            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
-            if not dm and scratch.state.encounter.awaiting:
-                combat.end_turn(scratch)  # nobody is left to answer that action
-            combat.resume(scratch)
-            scratch.end_if_won()
-            await self._keep(db, session, state, scratch, dm)
 
-        return await self._mutate(player.session_id, change, owner=player.id)
+        snapshot = await self._mutate(player.session_id, change, owner=player.id)
+        if not (snapshot["characters"] and snapshot["encounter"]["order"]):
+            return snapshot
+
+        async def begin(db, session, state: GameState) -> tuple[TurnContext, Callable]:
+            if not state.characters:
+                raise GameError("Nobody has made a character yet", 409)
+            scratch = TurnContext(state, next(iter(state.characters)), self._rng)
+
+            def go_on() -> None:
+                if not session.dm_player_id and scratch.state.encounter.awaiting:
+                    combat.end_turn(scratch)  # nobody is left to answer that action
+                combat.resume(scratch)
+                scratch.end_if_won()
+
+            return scratch, go_on
+
+        return await self._settle(player, begin)
 
     async def dm_narrate(
         self, player: AuthPlayer, text: str, turn_id: str | None, end_turn: bool
     ) -> dict:
         """The Dungeon Master writes: in answer to an action, or on their own."""
 
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
-            row = None
-            if turn_id:
-                row = await db.get(TurnRow, turn_id)
-                if row is None or row.session_id != session.id:
-                    raise GameError("No such action", 404)
-                if row.narrative:
-                    raise GameError("That action has already been answered", 409)
+        async with self._coordinator.slot(player.session_id, player.id):
+            async with self._sessions() as db:
+                session = await db.get_one(SessionRow, player.session_id)
+                state = await repository.load_state(db, session)
+                dm = await self._require_dm(db, session, player)
+                if turn_id:
+                    await self._unanswered(db, session, turn_id)
             log: list[str] = []
             outcomes: list[str] = []
             if end_turn and state.encounter.awaiting and state.characters:
                 scratch = TurnContext(state, state.encounter.awaiting, self._rng)
-                combat.end_turn(scratch)
-                scratch.end_if_won()
-                self._adopt(state, scratch.state)
-                log, outcomes = scratch.log, scratch.outcomes
+
+                def go_on() -> None:
+                    combat.end_turn(scratch)
+                    scratch.end_if_won()
+
+                await self._play(session.id, scratch, go_on)
+                state, log, outcomes = scratch.state, scratch.log, scratch.outcomes
             told = "\n\n".join(filter(None, [text, prose.tell(log)]))
-            if row is None:
-                await self._add_dm_entry(db, session, dm, log, told, outcomes)
-            else:
+
+            async def answer(db: AsyncSession) -> None:
+                row = await self._unanswered(db, session, turn_id)
                 # Older rows have no tags; pad them so each line keeps its own.
                 earlier = [*row.log_outcomes, *[""] * (len(row.log) - len(row.log_outcomes))]
                 row.narrative, row.log = told, [*row.log, *log]
                 row.log_outcomes = [*earlier, *outcomes]
                 row.model_id = dm.display_name
 
-        return await self._mutate(player.session_id, change, owner=player.id)
+            await self._commit(
+                session, state, also=answer if turn_id else None,
+                row=None if turn_id else self._entry(session.id, dm, log, told, outcomes))
+            return await self._publish_snapshot(session.id)
+
+    @staticmethod
+    async def _unanswered(db: AsyncSession, session: SessionRow, turn_id: str) -> TurnRow:
+        row = await db.get(TurnRow, turn_id)
+        if row is None or row.session_id != session.id:
+            raise GameError("No such action", 404)
+        if row.narrative:
+            raise GameError("That action has already been answered", 409)
+        return row
 
     async def send_whisper(self, player: AuthPlayer, to_player_id: str, message: str) -> dict:
         """A private message between the human Dungeon Master and one player.
@@ -128,36 +152,39 @@ class HumanDmMixin:
     async def dm_act(self, player: AuthPlayer, tool: str, args: dict) -> dict:
         """The Dungeon Master uses the same tools as the AI, without its limits."""
 
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
+        async def begin(db, session, state: GameState) -> tuple[TurnContext, Callable]:
+            await self._require_dm(db, session, player)
             if not state.characters:
                 raise GameError("Nobody has made a character yet", 409)
             scratch = TurnContext(state, next(iter(state.characters)), self._rng)
             scratch.human_dm = True
-            told = dict(args)
-            if tool == "spawn_enemy":  # a person decides who lies in wait
-                scratch.lying_in_wait = told.pop("ambush", False) is True
-            if tool == "heal_enemy":  # a person's tool only: the AI is never offered it
-                _heal_enemy(scratch, args)
-            elif tool == "cure":  # a temple or a healer in the story
-                _cure(scratch, args)
-            else:
-                result = execute_tool(scratch, ToolCall("dm", tool, told))
-                if result.is_error:
-                    raise GameError(result.content)
-            combat.sync(scratch)  # a fight may have begun, grown or finished
-            scratch.end_if_won()
-            await self._keep(db, session, state, scratch, dm)
 
-        return await self._mutate(player.session_id, change, owner=player.id)
+            def act() -> None:
+                told = dict(args)
+                if tool == "spawn_enemy":  # a person decides who lies in wait
+                    scratch.lying_in_wait = told.pop("ambush", False) is True
+                if tool == "heal_enemy":  # a person's tool only: the AI is never offered it
+                    _heal_enemy(scratch, args)
+                elif tool == "cure":  # a temple or a healer in the story
+                    _cure(scratch, args)
+                else:
+                    result = execute_tool(scratch, ToolCall("dm", tool, told))
+                    if result.is_error:
+                        raise GameError(result.content)
+                combat.sync(scratch)  # a fight may have begun, grown or finished
+                scratch.end_if_won()
+
+            return scratch, act
+
+        return await self._settle(player, begin)
 
     async def dm_monster(
         self, player: AuthPlayer, enemy_id: str, action: str, target_id: str
     ) -> dict:
         """Play the turn of the monster that is up."""
 
-        async def change(db, session, state: GameState) -> None:
-            dm = await self._require_dm(db, session, player)
+        async def begin(db, session, state: GameState) -> tuple[TurnContext, Callable]:
+            await self._require_dm(db, session, player)
             enemy = next(
                 (e for e in state.encounter.enemies if e.id == enemy_id and e.hp > 0), None
             )
@@ -170,20 +197,23 @@ class HumanDmMixin:
                 if c.hp > 0 and possessor(state, c.id) is None
             ]
             targets += [c.id for c in state.companions]
-            if action == "hold" or action == "auto" and not targets:
-                scratch.record(f"{enemy.name} holds back")
-            else:
-                chosen = target_id
-                if action == "auto":
-                    chosen = scratch.whom(enemy_id, targets[scratch.die(len(targets)) - 1])
-                if chosen not in targets:
-                    raise GameError("Choose someone who is still standing")
-                scratch.enemy_turn(enemy_id, chosen)
-            combat.end_turn(scratch)
-            scratch.end_if_won()
-            await self._keep(db, session, state, scratch, dm)
 
-        return await self._mutate(player.session_id, change, owner=player.id)
+            def act() -> None:
+                if action == "hold" or action == "auto" and not targets:
+                    scratch.record(f"{enemy.name} holds back")
+                else:
+                    chosen = target_id
+                    if action == "auto":
+                        chosen = scratch.whom(enemy_id, targets[scratch.die(len(targets)) - 1])
+                    if chosen not in targets:
+                        raise GameError("Choose someone who is still standing")
+                    scratch.enemy_turn(enemy_id, chosen)
+                combat.end_turn(scratch)
+                scratch.end_if_won()
+
+            return scratch, act
+
+        return await self._settle(player, begin)
 
     @staticmethod
     async def _require_dm(
@@ -218,13 +248,28 @@ class HumanDmMixin:
         last = await db.scalar(
             select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id)
         )
-        db.add(TurnRow(
-            id=new_id(), session_id=session.id, character_id=None,
+        row = HumanDmMixin._entry(session.id, dm, log, narrative, outcomes)
+        row.sequence = (last or 0) + 1
+        db.add(row)
+
+    @classmethod
+    def _log_entry(cls, session_id: str, dm: PlayerRow | None, turn: TurnContext) -> TurnRow:
+        """What happened on the scratch copy, told in the story."""
+        return cls._entry(session_id, dm, turn.log, prose.tell(turn.log), turn.outcomes)
+
+    @staticmethod
+    def _entry(
+        session_id: str, dm: PlayerRow | None, log: list[str], narrative: str,
+        outcomes: list[str] | None = None,
+    ) -> TurnRow:
+        """An entry nobody's action led to. `_commit` gives it its place in the story."""
+        return TurnRow(
+            id=new_id(), session_id=session_id, character_id=None,
             client_action_id=f"dm-{new_id()}", action_text="", intent={"type": "dm"},
             log=list(log), log_outcomes=list(outcomes or [""] * len(log)),
             narrative=narrative, notices=[], provider_id="human",
-            model_id=dm.display_name if dm else "the game", sequence=(last or 0) + 1,
-        ))
+            model_id=dm.display_name if dm else "the game",
+        )
 
 
 class _HealEnemyArgs(BaseModel):

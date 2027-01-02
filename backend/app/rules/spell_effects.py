@@ -174,6 +174,9 @@ EFFECTS: dict[str, SpellEffect] = {
     "shield": SpellEffect(
         "self", "behind a shield", "+5 to armor class until your next turn",
         rounds=1, concentration=False, reaction=True, ac=5),
+    "absorb_elements": SpellEffect(  # see `game/retorts.py`
+        "self", "charged", "half damage of one kind until your next turn, when your first "
+        "melee hit deals more of it", rounds=2, concentration=False, reaction=True),
     "mirror_image": SpellEffect(
         "self", "mirrored", "attacks may strike one of three images instead",
         concentration=False, images=3),
@@ -405,6 +408,16 @@ SUSTAINED: dict[str, SpellEffect] = {
 
 # Not spells: what magic weapons leave behind, and the hold over a called elemental.
 COMMAND = "elemental_command"
+# What somebody holds ready, see `game/readied.py`: a strike, or a spell.
+READIED = {
+    "ready_attack": SpellEffect(
+        "self", "ready", "one strike as a reaction when the moment comes, before your next turn",
+        rounds=1, concentration=False),
+    "ready_spell": SpellEffect(
+        "self", "ready", "a spell that goes off when the moment comes, before your next turn",
+        rounds=1),
+}
+
 DEEDS: dict[str, SpellEffect] = {
     "dread": SpellEffect(  # until the end of the wielder's next turn
         "enemy", "frightened", "it attacks with disadvantage", rounds=2, concentration=False,

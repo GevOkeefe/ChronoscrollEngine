@@ -18,7 +18,7 @@ from app.rules.data import MONSTERS, SKILLS
 from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.potions import potion
 from app.rules.spell_effects import (
-    BEASTLY, CHOICES, COMMAND, DEEDS, EFFECTS, SUSTAINED, SpellEffect,
+    BEASTLY, CHOICES, COMMAND, DEEDS, EFFECTS, READIED, SUSTAINED, SpellEffect,
 )
 from app.rules.spells import SPELLS, Spell
 from app.rules.srd import key_for
@@ -32,6 +32,8 @@ LENT = ("strength", "staff", "beast")
 
 
 def effect_of(active: ActiveSpell) -> SpellEffect:
+    if active.trigger:
+        return READIED[active.spell]
     if active.spell == "beast":
         return BEASTLY[active.choice]
     if active.spell in DEEDS:
@@ -64,6 +66,8 @@ def choose(spell: str, choice: str) -> tuple[str, SpellEffect | None]:
 
 
 def name_of(active: ActiveSpell) -> str:
+    if active.trigger:
+        return "Readied " + (SPELLS[active.waits].name if active.waits in SPELLS else "strike")
     return active.potion or SPELLS[active.spell].name
 
 
@@ -248,11 +252,12 @@ class MagicMixin:
     def check(
         self, character: Character, name: str, advantage: Advantage = "none",
         save: bool = False, bonus: int = 0, spell: bool = False, foe: Enemy | None = None,
+        dc: int | None = None,
     ) -> D20Result:
         """A character's check or saving throw, with the spells on them.
 
         `spell`: it is a save against one, which some magic items help with. `foe`: the
-        creature whose doing it is.
+        creature whose doing it is. `dc`: what it takes, if that is known by now.
         """
         if save and spell and character.worn.spell_saves:
             advantage = _combine(advantage, "advantage")
@@ -280,7 +285,9 @@ class MagicMixin:
         if save and name == "dex" and "restrained" in character.conditions:
             advantage = _combine(advantage, "disadvantage")
         roll = character.check(name, advantage, self.rng, save=save, bonus=bonus)
-        return self._with_spells(roll, character.id, "save" if save else "check", name)
+        kind = "save" if save else "check"
+        roll = self._with_spells(roll, character.id, kind, name)
+        return self.second_chance(character, roll, f"{character.name}'s {name} {kind}", dc)
 
     def adept(self, character: Character, ability: str) -> bool:
         """Whether a spell gives advantage on checks with this ability."""
@@ -715,7 +722,7 @@ class MagicMixin:
         if not damage:
             return []
         dc = max(10, damage // 2)
-        roll = self.check(character, "con", save=True)
+        roll = self.check(character, "con", save=True, dc=dc)
         held = roll.total >= dc
         lines = [self.record(
             f"{character.name} concentration vs DC {dc}: {roll.breakdown}, "

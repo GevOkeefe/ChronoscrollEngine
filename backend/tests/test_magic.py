@@ -41,7 +41,7 @@ def caster(class_name="cleric", *spells, level=5, enemies=("ogre",), allies=0, r
 def again(turn, *rolls, fallback=10):
     """The same character's next turn."""
     turn.action_used = False
-    turn.state.encounter.bonus_used = turn.state.encounter.bonus_spell = False
+    turn.state.encounter.begin_turn()
     turn._enemies_acted.clear()
     turn.log.clear()
     turn.rng = ScriptedRng(*rolls, fallback=fallback)
@@ -61,7 +61,7 @@ def log(turn):
 def test_the_table_agrees_with_the_srd():
     records = {srd.key_for(r["name"]): r for r in srd.load("Spells")}
     records["protection_from_evil"] = records["protection_from_evil_and_good"]
-    unlisted = {"hex", "armor_of_agathys", "paralyzing_ray"}  # the last is a wand's
+    unlisted = {"hex", "armor_of_agathys", "absorb_elements", "paralyzing_ray"}  # the last is a wand's
     assert set(EFFECTS) - set(records) == unlisted
     for key, effect in (EFFECTS | SUSTAINED).items():
         if key in unlisted or key == "witch_bolt":
@@ -88,7 +88,7 @@ def test_only_spells_outside_the_table_are_story_effects():
 
 
 # The last two need something to undo: see test_fields.py.
-ELSEWHERE = ("shield", "greater_invisibility", "misty_step", "dispel_magic")
+ELSEWHERE = ("shield", "absorb_elements", "greater_invisibility", "misty_step", "dispel_magic")
 OPEN_TO = {"silence": "priest", "animal_friendship": "wolf"}  # others work on a goblin
 
 

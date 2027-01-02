@@ -53,9 +53,15 @@ class WardsMixin:
     ) -> list[str]:
         """One attack by a creature, from the roll to everything that follows from it.
         `using` names the attack or the spell, for the log."""
+        if attack.melee and not isinstance(target, Companion):
+            enemy.facing = target.id
+        self.spring("attacks", enemy, target)
+        if not enemy.hp:
+            return []
         lines = self._settle_strike(enemy, attack, target, advantage, using, spell)
         self.mark_fallen(attack, target)
         self.show(enemy)
+        self.retort()
         return lines + self.strike_back(enemy, attack, target)
 
     def _settle_strike(
@@ -88,10 +94,12 @@ class WardsMixin:
         armor = target.armor_class if companion else self.armor_class(target)
         critical = roll.natural == 20
         hit = critical or roll.natural != 1 and roll.total >= armor
-        if hit and not critical and not companion and self._raise_shield(target, roll.total):
+        if hit and not critical and not companion and self._raise_shield(
+                target, f"{enemy.name} hits {target.name}: {roll.total} against AC {armor}",
+                roll.total):
             hit, armor = False, self.armor_class(target)
         elif hit and not critical:
-            roll = self.cut_short(enemy, roll, armor)
+            roll = self.cut_short(enemy, target, roll, armor)
             hit = roll.total >= armor
         # Struck up close, the paralyzed and the sleeping cannot turn the blow aside.
         if hit and attack.melee and not companion and NUMB & set(target.conditions):
@@ -136,7 +144,7 @@ class WardsMixin:
             parts = [(amount // 2, kind) for amount, kind in parts]
         missile = attack.ranged and not spell
         announced = sum(amount for amount, _ in parts)
-        parts = self.lessen(target, parts, missile)
+        parts = self.lessen(enemy, target, parts, missile)
         caught = missile and announced and not sum(amount for amount, _ in parts)
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
         feeds = attack.rider.feeds if attack.rider else ""
@@ -166,6 +174,7 @@ class WardsMixin:
     ) -> tuple[str, int]:
         """Deal damage of some kinds ("" is unknown) to a character: what to say, and how
         much it was."""
+        self.absorb(target, parts)
         amount, exposed = self.lessened(target, parts, magical, halved)
         if exposed:
             self.reveal_curse(target.cursed_by("exposes"))
@@ -183,7 +192,7 @@ class WardsMixin:
         worn = target.worn
         all_of_it = halved or self.is_stone(target) or self.under(target.id, "halves") or (
             not magical and self.under(target.id, "misty"))
-        resisted = set(worn.resists)
+        resisted = set(worn.resists) | self.absorbed(target)
         if target.resists_poison:
             resisted.add("poison")
         if "raging" in target.effects or "beast" in target.effects and not magical:
@@ -210,6 +219,8 @@ class WardsMixin:
         if plunges:  # out cold; whoever only floats is set down gently
             target.effects = {**target.effects, LANDED: "yes"}
             lines += self.fall(target)
+        if damage and by:
+            self.stung = (*self.stung, (target.id, by))
         if damage:
             lines += [*self.rouse(target), *self.enrage(target), *self.startle(target, by)]
         for active, effect in self.spells_on(target.id):
@@ -254,29 +265,30 @@ class WardsMixin:
         self.record(f"Mirror Image: d20 [{rolled}], an image draws the attack on {needed} or more")
         return rolled >= needed
 
-    def _raise_shield(self, target: Character, rolled: int = 0) -> bool:
+    def _raise_shield(self, target: Character, what: str, rolled: int = 0) -> bool:
         """The Shield spell, cast as a reaction if the player allows it and it would help.
 
         Without a roll it is against Magic Missile, which it stops altogether.
         """
         spell, effect = SPELLS["shield"], EFFECTS["shield"]
         if (
-            not target.auto_shield or target.status != "ok"
-            or not self.can_react(target)
+            target.status != "ok" or not self.can_react(target)
             or "shield" not in [*target.spells, *target.feat_spells]
             or any(s.spell == "shield" for s, _ in self.spells_on(target.id))
             or rolled >= self.armor_class(target, effect.ac)
         ):
             return False
         slot = target.lowest_slot(spell.level)
-        if "shield" in target.feat_spells and not target.feat_cast_used:
-            target.feat_cast_used = True
-            paid = "Magic Initiate, no slot"
-        elif slot:
-            target.spend_slot(slot)
-            paid = f"level {slot} slot"
-        else:
+        free = "shield" in target.feat_spells and not target.feat_cast_used
+        if not (free or slot):
             return False
+        paid = "Magic Initiate, no slot" if free else f"level {slot} slot"
+        if not self.reacts(target, "shield", what, paid):
+            return False
+        if free:
+            target.feat_cast_used = True
+        else:
+            target.spend_slot(slot)
         self.react(target)
         self.reveal(target)
         self.state.spells = [*self.state.spells, ActiveSpell(

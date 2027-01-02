@@ -36,7 +36,8 @@ backend/app/
   main.py               app factory; api/ routes.py (REST), ws.py (push-only socket), accounts.py
   models.py, schemas.py SQLAlchemy tables, Pydantic payloads;  alembic/versions/ 0001-00XX migrations
   game/                 turn_manager (orchestration; mixes in characters, human_dm,
-                        party_events, journal_keeper and turn_clock), common
+                        party_events, journal_keeper, turn_clock, quick, playing: the engine in a thread that
+                        can wait for an answer, and merit: who earned inspiration), common
                         (GameError, AuthPlayer, rate limiter), engine (TurnContext: player actions;
                         mixes in dm_actions and magic, the spells that last, and wards, which
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
@@ -52,7 +53,9 @@ backend/app/
                         calming: creatures that stop fighting, fields: darkness, fog, silence, deeds: what magic weapons do besides damage,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
-                        attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
+                        attacks, talents: class features in play, asking: questions to a player in the middle of a turn,
+                        open_turn: the bonus action after the action and the off hand, readied: actions held back, openings: opportunity
+                        attacks, retorts: reactions to harm, parrying and splitting, and inspiration: rolling again) with state (limits, GameState and its models), dm (AI
                         prompt, tools, model loop), told (creatures a reply describes but never adds, or too few of), threat (adds them, and asks the model when a reply
                         is suspicious), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
@@ -75,13 +78,13 @@ backend/app/
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,
                         features (class features and their choices, as data), choosing (making a
-                        choice), blows (one weapon strike, for the engine and the sheet alike)
+                        choice), reactions (which there are, and whether each is off, automatic or asked), blows (one weapon strike, for the engine and the sheet alike)
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
                         (LM Studio/Ollama/OpenRouter/OpenAI), line (background questions wait their turn), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py
 backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
 frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
-                        CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, Places, Map, DmPanel, LevelUp,
+                        CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, Places, Map, DmPanel, LevelUp, Ask, Reactions, BonusActions,
                         Reference, Account, Sidebar, Notifications); vitest + Testing Library
 frontend/public/        logo.svg (start page, README) and favicon.svg (browser tab, game header)
 e2e/                    Playwright smoke test on a throwaway copy of the app; tidy.ts checks layout
@@ -115,8 +118,8 @@ The API container runs `alembic upgrade head` on start. Schema change = new migr
 - **REST carries commands, the WebSocket carries state.** The socket is push-only (clients just
   authenticate and ping). Game state in the client comes only from server snapshots, which carry a
   per-session `version`; there are no optimistic updates. Chat, whispers, nudges, presence, the
-  turn timer and turn progress (with the reply's draft while the model writes) are separate
-  events. Turns are idempotent via `client_action_id`.
+  turn timer, questions to a player and turn progress (with the reply's draft while the model writes) are
+  separate events. Turns are idempotent via `client_action_id`.
 - **Auth:** per-seat bearer token (`Authorization: Bearer`, only its SHA-256 is stored); optional
   account token in `X-Account-Token` (scrypt hashes, 90-day logins). Game creation is limited to the
   host computer unless `ALLOW_REMOTE_HOSTING`. Traffic is plain HTTP (optional HTTPS: compose

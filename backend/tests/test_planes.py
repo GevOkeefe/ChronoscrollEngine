@@ -193,7 +193,7 @@ def test_a_flame_tongue_burns_it_as_well():
 
 def monk(**changes):
     turn = fight("goblin", class_name="monk", weapons=(), level=5)
-    turn.actor.auto_throw_back = changes.get("allowed", True)
+    turn.actor.reactions = {"throw_back": "auto" if changes.get("allowed", True) else "off"}
     return turn
 
 

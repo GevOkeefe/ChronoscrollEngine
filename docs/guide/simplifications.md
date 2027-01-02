@@ -8,8 +8,9 @@ Where the game differs from the rulebook as a whole. Smaller differences stand w
     of the Open Hand Technique, Repelling Blast, and Careful, Distant, Extended and Subtle Spell.
   - A rage lasts for the whole fight, and Wild Shape gives only temporary HP.
   - A Fast Hands potion may be magical (the book allows only ordinary objects). Destroyed undead give XP.
-- Combat has initiative and a bonus action (for class abilities and some spells), but no movement,
-  opportunity attacks or reactions other than Shield, Counterspell and those of class features. The push and slow masteries are narrated only.
+- Combat has initiative, actions, bonus actions and [reactions](combat.md#reactions), but no movement or positions. Dodge, Help, Dash and
+  Disengage are not offered as actions of their own. The push and slow masteries are narrated only.
+- [Heroic Inspiration](characters.md#heroic-inspiration) repeats only your own d20, and only after it has failed.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](spells.md) only.
 - Magic items that grant wishes are left to the story. Flying has no height, and creatures that fly gain nothing from it. Untrained armor is

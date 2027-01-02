@@ -13,6 +13,7 @@ from app.game.engine import (
     INCAPACITATING, Command, Companion, GameState, TurnContext,
 )
 from app.game.magic import tidy
+from app.game.open_turn import one_action
 from app.rules.character import RuleError
 from app.rules.monsters import ALL_MONSTERS, MONSTERS, find_monster
 from app.rules.spells import SPELLS, SUMMONING_SPELLS
@@ -78,6 +79,8 @@ def summon(turn: TurnContext, spell_key: str, form: str, name: str = "") -> str:
     actor, rules = turn.actor, SUMMONS.get(spell_key)
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to cast a spell")
+    if turn.living_enemies() and turn.state.encounter.acted:
+        raise one_action(actor)
     turn.act_freely()
     turn.calm()
     from_feat = spell_key in actor.feat_spells

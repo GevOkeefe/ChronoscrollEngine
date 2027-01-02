@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { activeTurnId, type Snapshot } from "../api";
+import { activeTurnId, awaitsAnswer, type Snapshot } from "../api";
 
 export interface Notice {
   id: string;
@@ -63,7 +63,7 @@ export function noticesFor(snapshot: Snapshot, characterId: string): Notice[] {
 /** What is waiting on a human Dungeon Master. */
 export function dmNoticesFor(snapshot: Snapshot): Notice[] {
   const notices: Notice[] = [];
-  const waiting = snapshot.turns.filter((t) => !t.narrative && t.character_id).length;
+  const waiting = snapshot.turns.filter(awaitsAnswer).length;
   if (waiting) {
     notices.push({
       id: "dm-reply",

@@ -86,6 +86,9 @@ class HidingMixin:
         """`tried` is said of one that is noticed: a model told that it "slips away" would
         have it gone from the story."""
         enemy.spent = [*enemy.spent, TRIED]
+        self.as_it_leaves(enemy)
+        if enemy.hp <= 0:
+            return
         monster = MONSTERS[enemy.monster]
         skill = monster.initiative if monster.stealth is None else monster.stealth
         roll = roll_d20(max(skill, monster.hiding.stealth), "none", self.rng)
@@ -149,6 +152,7 @@ class HidingMixin:
         enemy.hidden, enemy.invisible, enemy.ethereal = 0, False, False
         if enemy.hp > 0:
             self.record(f"{enemy.name} {back}")
+            self.spring("appears", enemy)
 
     def search(self, character: Character, total: int) -> None:
         """A check to find those who hide. On a tie things stay as they were."""
@@ -160,5 +164,6 @@ class HidingMixin:
             enemy.hidden = 0
             still = ", though it stays invisible" if self.unseen_foe(enemy) else ""
             self.record(f"{character.name} finds {enemy.name}{still}", PASSED)
+            self.spring("appears", enemy)
         if not found:
             self.record(f"{character.name} finds nobody", FAILED)

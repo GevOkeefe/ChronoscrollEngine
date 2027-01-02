@@ -13,12 +13,14 @@ import asyncio
 import re
 import secrets
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.game import abilities, atlas, clock, combat, companions, prose, repository
+from app.game import atlas, clock, combat, companions, prose, repository
+from app.game.asking import Asker
 from app.game.characters import CharactersMixin
 from app.game.common import (  # noqa: F401 (re-exported for callers)
     AuthPlayer, GameError, ProposalLimiter, hash_token,
@@ -33,9 +35,12 @@ from app.game.engine import (
 from app.game.human_dm import HumanDmMixin
 from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
+from app.game.merit import MeritMixin
+from app.game.open_turn import one_action
 from app.game.party_events import PartyEventsMixin
 from app.game.place import Place, place_of
 from app.game.place_keeper import ASKED_AFTER, PlaceMixin
+from app.game.playing import PlayingMixin
 from app.game.quick import QuickMixin
 from app.game.session_actor import Hub, SessionCoordinator
 from app.game.turn_clock import Clock, TurnClockMixin, Watched
@@ -55,6 +60,7 @@ DICE_WINDOW_SECONDS = 10
 NUDGE_COOLDOWN_SECONDS = 30  # one nudge per player this often
 LOOKUPS_PER_WINDOW = 10  # model lists per player; each one asks every provider
 LOOKUP_WINDOW_SECONDS = 30
+MAX_TURNS_AT_ONCE = 64  # in all games: one that waits for a player keeps its thread
 
 
 def _new_join_code() -> str:
@@ -66,7 +72,7 @@ Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 class GameTurnManager(
     CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, PlaceMixin, TurnClockMixin,
-    QuickMixin,
+    QuickMixin, PlayingMixin, MeritMixin,
 ):
     def __init__(
         self,
@@ -106,10 +112,16 @@ class GameTurnManager(
         self._journals: dict[str, asyncio.Task] = {}
         self._journal_failures: dict[str, tuple[int, int]] = {}
         self._places: dict[str, asyncio.Task] = {}  # questions about the place, likewise
+        # Questions about who earned inspiration, and the actions still to be judged.
+        self._merits: dict[str, asyncio.Task] = {}
+        self._deeds: dict[str, list[tuple[str, str]]] = {}
         # Turn timers, their tasks, and a turn the timer failed to move past.
         self._clocks: dict[str, Clock] = {}
         self._clock_tasks: set[asyncio.Task] = set()
         self._stalled: dict[str, Watched] = {}
+        # Turns being played, and who is asked something there, see `asking.py`.
+        self._workers = ThreadPoolExecutor(MAX_TURNS_AT_ONCE, thread_name_prefix="turn")
+        self._askers: dict[str, Asker] = {}
         self._sessions = sessions
         self._registry = registry
         self._hub = hub
@@ -284,6 +296,7 @@ class GameTurnManager(
                 session.encounter = {**session.encounter, "manual": False, "awaiting": None}
             # Disconnect before the new code can be read by anyone.
             self._hub.remove_player(player.session_id, target_id)
+            self._stop_asking(player.session_id, target_id)
         return await self._publish_snapshot(player.session_id)
 
     # --- the table: chat, join code, belongings ---------------------------
@@ -314,44 +327,6 @@ class GameTurnManager(
             session.join_code = _new_join_code()
         return await self._publish_snapshot(player.session_id)
 
-    async def use_ability(
-        self, player: AuthPlayer, ability: str, target_id: str, slot: int, amount: int,
-        cure: bool = False,
-    ) -> dict:
-        """Spend a class resource. The engine resolves it at once, without the DM."""
-        return await self._act_at_once(
-            player, lambda turn: abilities.use(turn, ability, target_id, slot, amount, cure)
-        )
-
-    async def _act_at_once(
-        self, player: AuthPlayer, act: Callable[[TurnContext], bool], told: bool = True
-    ) -> dict:
-        """Do something without the DM. `act` returns whether it took the action, which in
-        a fight ends the turn. Unless `told`, only what happens in a fight joins the story."""
-
-        async def change(db, session, state: GameState) -> None:
-            character = self._own_character(player, state)
-            turn = TurnContext(state, character.id, self._rng)
-            fighting = combat.active_id(turn) is not None
-            if fighting:
-                self._require_turn(turn, character.id)
-                if turn.state.encounter.awaiting == character.id:
-                    raise GameError("Wait for the Dungeon Master to answer", 409)
-            takes_action = act(turn)
-            turn.end_if_won()
-            if fighting and takes_action and turn.living_enemies():
-                if turn.state.encounter.extra_actions:
-                    turn.state.encounter.extra_actions -= 1
-                else:
-                    combat.end_turn(turn)
-            turn.end_if_won()
-            turn.state.rest = None
-            if not told and not fighting and not turn.curse_shown:
-                turn.log.clear()
-            await self._keep(db, session, state, turn, None)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
     # --- companions -------------------------------------------------------
 
     async def summon(self, player: AuthPlayer, spell: str, form: str, name: str) -> dict:
@@ -365,9 +340,14 @@ class GameTurnManager(
             fighting = combat.active_id(turn) is not None
             if fighting:
                 self._require_turn(turn, character.id)
-            scene = companions.summon(turn, spell, form, name)
-            if fighting:  # casting takes the turn
-                combat.end_turn(turn)
+
+            def act() -> str:
+                told = companions.summon(turn, spell, form, name)
+                if fighting:  # casting takes the turn
+                    combat.end_turn(turn)
+                return told
+
+            scene = await self._play(session.id, turn, act)
             turn.state.rest = None
             turn.action_used = True
             await self._narrate_and_commit(
@@ -493,37 +473,65 @@ class GameTurnManager(
             if fighting:
                 self._require_turn(turn, character_id)
             human = session.dm_player_id is not None
+            acted = fighting and turn.state.encounter.acted
+            if intent.type == "end" and not acted:
+                raise GameError("You still have your action: take it, or hold back", 409)
+            if acted and intent.type != "end":
+                raise one_action(turn.actor)
             if human and turn.state.encounter.awaiting == character_id:
                 raise GameError("Wait for the Dungeon Master to answer", 409)
-            if not fighting:
-                turn.minutes = clock.ACTION
-                turn.count_action()  # short spells run out as the story moves on
-            turn.resolve_intent(intent)
-            if intent.type == "free" and not fighting:
-                turn.dress_as_told(action_text)
-            turn.state.rest = None  # the story moved on, so any planned rest is off
-            # Moving the story along is what makes the area worth searching again.
-            ground = turn.state.loot
-            ground.since_search = min(SEARCH_EVERY, ground.since_search + 1)
-            ground.age_claims()
-            # Regaining consciousness on a death save leaves the turn still to be taken.
-            keeps_turn = intent.type == "death_save" and turn.actor.status == "ok"
-            ends_turn = fighting and not keeps_turn
-            if ends_turn and turn.state.encounter.extra_actions:  # Action Surge
-                turn.state.encounter.extra_actions -= 1
-                ends_turn = False
-            # Declared actions are settled already, so the DM can narrate the monsters
-            # too. A described action is still to be played out by the DM first.
-            if ends_turn and intent.type != "free":
-                combat.end_turn(turn)
+
+            def act() -> bool:
+                turn.untold_before = turn.state.encounter.untold
+                if not fighting:
+                    turn.minutes = clock.ACTION
+                    turn.count_action()  # short spells run out as the story moves on
+                turn.age_awards()
+                turn.resolve_intent(intent)
+                if intent.type == "free" and not fighting:
+                    turn.dress_as_told(action_text)
+                turn.state.rest = None  # the story moved on, so any planned rest is off
+                # Moving the story along is what makes the area worth searching again.
+                ground = turn.state.loot
+                ground.since_search = min(SEARCH_EVERY, ground.since_search + 1)
+                ground.age_claims()
+                # Regaining consciousness on a death save leaves the turn still to be taken.
+                keeps_turn = intent.type == "death_save" and turn.actor.status == "ok"
+                ends_turn = fighting and not keeps_turn
+                if intent.type not in ("free", "end", "pass"):
+                    ends_turn = ends_turn and not turn.stays_open()
+                elif turn.state.encounter.extra_actions:  # Action Surge
+                    ends_turn = ends_turn and not turn.stays_open()
+                # Declared actions are settled already, so the DM can narrate the monsters
+                # too. A described action is still to be played out by the DM first.
+                if ends_turn and intent.type != "free":
+                    combat.end_turn(turn)
+                return ends_turn
+
+            ends_turn = await self._play(session_id, turn, act)
+            if intent.type == "end":
+                row = await self._tell_turn(session, turn, client_action_id)
+                return await self._turn_response(session_id, row, duplicate=False)
+            if fighting and turn.state.encounter.acted and intent.type != "free" and not human:
+                # The dice show at once; the story follows when the turn is over.
+                turn.leave_untold(action_text)
+                row = self._engine_row(
+                    session_id, turn, client_action_id, action_text,
+                    {**intent.model_dump(), "untold": True}, "")
+                await self._commit(session, turn.state, row)
+                await self._publish_snapshot(session_id)
+                return await self._turn_response(session_id, row, duplicate=False)
             # A human DM plays a described action out, then ends the turn.
             if human and ends_turn and intent.type == "free":
                 turn.state.encounter.awaiting = character_id
+            earlier = turn.take_up()  # before an Action Surge
             row = await self._narrate_and_commit(
                 session, turn, client_action_id=client_action_id,
-                action_text=action_text, intent=intent.model_dump(),
+                action_text=f"{earlier} {action_text}".strip(), intent=intent.model_dump(),
                 end_turn=ends_turn and intent.type == "free" and not human,
             )
+            if intent.type == "free" and not human:
+                self._note_deed(session_id, character_id, action_text)
             if not fighting and intent.type in ASKED_AFTER:
                 self._keep_place(session)
             return await self._turn_response(session_id, row, duplicate=False)
@@ -538,7 +546,8 @@ class GameTurnManager(
         `place` is where the party is from now on, if the engine has moved it.
         """
         async with self._sessions() as db:
-            history_rows = await repository.recent_turns(db, session.id, HISTORY_TURNS)
+            history_rows = await repository.recent_turns(
+                db, session.id, HISTORY_TURNS, told=True)
             names = await repository.character_names(db, session.id)
         human = None
         if session.dm_player_id:
@@ -551,6 +560,7 @@ class GameTurnManager(
             journal=session.journal if session.journal_on else {}, place=place or place_of(session),
             clock=session.clock + turn.minutes,
             encounters=session.encounters if intent["type"] == "free" else "off",
+            play=lambda act: self._play(session.id, turn, act),
             draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[
                 HistoryEntry(
@@ -574,10 +584,14 @@ class GameTurnManager(
                 told = f"{scene} {prose.tell(turn.log)}".strip() if scene else ""
                 outcome = DMOutcome(told, [], False)
             narrated = len(turn.log)
-            if end_turn:
-                combat.end_turn(turn)
-            combat.sync(turn)  # a fight may have just begun, grown or finished
-            turn.end_if_won()
+
+            def go_on() -> None:
+                if end_turn and not (turn.living_enemies() and turn.stays_open()):
+                    combat.end_turn(turn)
+                combat.sync(turn)  # a fight may have just begun, grown or finished
+                turn.end_if_won()
+
+            await self._play(session.id, turn, go_on)
             narrative = outcome.narrative
             # What happened after the DM spoke joins the story, told without the
             # numbers; those stay in the log.
@@ -646,6 +660,7 @@ class GameTurnManager(
     async def _commit(
         self, loaded: SessionRow, state: GameState, row: TurnRow | None = None,
         place: Place | None = None, minutes: int = 0,
+        also: Callable[[AsyncSession], Awaitable[None]] | None = None,
     ) -> None:
         """Write the state (and the turn, if any) in one transaction. `minutes` is the time
         it took in the story."""
@@ -665,6 +680,8 @@ class GameTurnManager(
             await repository.save_state(db, session, state)
             session.version += 1
             session.clock += minutes
+            if also:
+                await also(db)
             if row is None:
                 return
             last = await db.scalar(

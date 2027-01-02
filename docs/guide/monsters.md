@@ -5,6 +5,7 @@ How creatures fight, what their hits leave behind, and the powers and spells the
 - [Monsters, spells and items](#monsters-spells-and-items)
 - [Conditions and monster hits](#conditions-and-monster-hits)
 - [Monsters that cast spells](#monsters-that-cast-spells)
+- [Reactions of creatures](#reactions-of-creatures)
 
 ## Monsters, spells and items
 
@@ -29,7 +30,7 @@ and licence).
   returns on the recharge roll. Damage resistance, immunity and
   vulnerability apply to weapons and spells. Immunity to non-magical weapons only halves
   their damage here, because magic weapons are rare. Legendary
-  actions, reactions other than Shield and most special traits are not played out by the engine.
+  actions, other reactions than [these](#reactions-of-creatures) and most special traits are not played out by the engine.
 - **What a hit does besides damage** is read from the creature's own text; see
   [Conditions and monster hits](#conditions-and-monster-hits).
 - **Creatures that cast** use their own spells; see [Monsters that cast spells](#monsters-that-cast-spells).
@@ -248,7 +249,7 @@ left beside the creature.
   **Shake an ally**. Elves and half-elves are immune.
 - **Counterspell** (mage): it stops a spell of level 2 or higher that somebody in the party casts. The slot and the
   action are lost, and the dice log says so. It cannot counter magic items, scrolls and potions, or someone
-  hidden. If your own Counterspell is switched on, you can counter its counter, unless you have just cast a bonus-action
+  hidden. Unless your own Counterspell is set to off, you can counter its counter, unless you have just cast a bonus-action
   spell.
 - **Greater Invisibility** (mage): your attacks on it have disadvantage and its attacks have advantage until its
   concentration breaks, and nobody can counter what they cannot see. Against three or more it starts
@@ -261,3 +262,17 @@ Simplified: area spells reach the whole party and spare the caster's side. A cre
 in its grip does not cast. Ice Storm counts as cold damage only, and Flame Strike as fire. Left to the story: Command,
 Suggestion, Charm Person, Geas, Darkness, Fog Cloud, Dispel Magic, Misty Step, Fly, Sanctuary,
 Barkskin, Mage Armor and most spells above level 3.
+
+## Reactions of creatures
+
+Creatures also have one reaction a round, read from their stat blocks:
+
+| Creature | What it does |
+|---|---|
+| Knight, noble, bandit captain, gladiator and others with **Parry** | Adds to its Armor Class when that stops a weapon's hit. It does not parry spells |
+| Stone giant | Catches stones from a sling |
+| Casters | Shield and Counterspell, see above |
+| Any that fight hand to hand | Strike once at somebody who fails to get clear when the party [flees](combat.md#reactions) |
+
+**Ochre jellies and black puddings split** when a slashing weapon or lightning leaves them 10 hit points or more:
+two smaller ones share what is left. Here a creature splits at most twice, and the new ones are worth no XP of their own.

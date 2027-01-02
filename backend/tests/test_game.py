@@ -71,6 +71,9 @@ class Seat:
     def character(self):
         return self.call("GET", f"/api/character/{self.character_id}").json()
 
+    def setting(self, reaction):
+        return next(r["mode"] for r in self.character()["reactions"] if r["key"] == reaction)
+
     def state(self):
         return self.call("GET", f"/api/session/{self.session_id}").json()["state"]
 
@@ -931,6 +934,9 @@ def test_upgrade_keeps_existing_saved_characters(database_url):
         f" VALUES ('{uuid4()}','{character_id}','{n}',{q},'armor','{p}',{at})"
         for at, (n, q, p) in enumerate(armor)
     )))
+    command.upgrade(config, "0028")
+    asyncio.run(sql(plain, "UPDATE characters SET auto_shield = true, class_name = 'monk', "
+                    "spells = '[\"counterspell\", \"magic_missile\"]'"))
     command.upgrade(config, "head")
     pack = asyncio.run(sql(
         plain, "SELECT name, quantity, worn FROM inventory_items ORDER BY position, worn"))[0]
@@ -942,6 +948,9 @@ def test_upgrade_keeps_existing_saved_characters(database_url):
     rows = asyncio.run(sql(plain, "SELECT * FROM characters"))[0]
     asyncio.run(sql(admin, f'DROP DATABASE "{name}" WITH (FORCE)'))
     assert rows[0]["name"] == "Vet" and rows[0]["hp"] == 5
+    # What was switched on stays automatic; what its owner had left off stays off.
+    assert json.loads(rows[0]["reactions"]) == {
+        "shield": "auto", "counterspell": "off", "throw_back": "off"}
     assert rows[0]["race"] == "human" and rows[0]["subclass"] == "evoker"
     assert "magic_missile" in rows[0]["spells"] and rows[0]["gold_cp"] == 0
     assert rows[0]["feat_spells"] == "[]" and not rows[0]["feat_cast_used"]

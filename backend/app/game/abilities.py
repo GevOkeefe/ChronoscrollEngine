@@ -1,6 +1,7 @@
 """Using a class ability: pay for it, then play out its effect."""
 
 from app.game.engine import INCAPACITATING, TurnContext
+from app.game.open_turn import one_action
 from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS
 from app.rules.resources import ABILITIES, SLOT_COST, can_use, remaining, spend
@@ -19,9 +20,11 @@ def use(
         raise RuleError(f"{actor.name} has no such ability")
     if actor.status != "ok" or INCAPACITATING & set(actor.conditions):
         raise RuleError(f"{actor.name} is in no state to do that")
-    if ability.action == "action":
-        turn.act_freely()
     encounter = turn.state.encounter
+    if ability.action == "action":
+        if encounter.acted:
+            raise one_action(actor)
+        turn.act_freely()
     fighting = bool(turn.living_enemies())
     if ability.fight_only and not fighting:
         raise RuleError(f"{ability.name} is only of use in a fight")
@@ -52,6 +55,8 @@ def use(
         turn.rage()
     elif key == "reckless":
         turn.go_reckless()
+    elif key == "off_hand":
+        turn.strike_off_hand(target_id)
     elif key == "frenzy":
         turn.frenzy(target_id)
     elif key == "hide":
@@ -81,7 +86,10 @@ def use(
         )
         turn.record(f"{actor.name} catches a second wind and regains {healed} HP")
     elif key == "action_surge":
-        encounter.extra_actions += 1
+        if encounter.acted:  # the turn is as if the action were still to come
+            encounter.acted = False
+        else:
+            encounter.extra_actions += 1
         turn.record(f"{actor.name} surges into one more action")
     elif key == "flurry":
         turn.record(f"{actor.name} unleashes a flurry of blows")

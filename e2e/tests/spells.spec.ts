@@ -42,19 +42,16 @@ test("a Cleric's Bless shows on the page and in the dice", async ({ page }) => {
 test("a Sorcerer lets the server cast Shield", async ({ page }) => {
   await createGame(page, "The Quiet Tower");
   await makeCharacter(page, "Ilse", "Sorcerer", 5);
-  await page.getByRole("tab", { name: "Spells" }).click();
-  const box = page.getByLabel(/Cast Shield when it would stop a hit/);
-  await expect(box).not.toBeChecked();
-  await box.click(); // the tick appears once the server has agreed
-  await expect(box).toBeChecked();
+  const setting = page.getByLabel("Shield: when to use it");
+  await page.getByRole("tab", { name: "Combat" }).click();
+  await expect(setting).toHaveValue("ask"); // it costs a slot, so nobody spends it unasked
+  await setting.selectOption({ label: "Automatic" }); // kept once the server has agreed
+  await expect(setting).toHaveValue("auto");
   await expectTidy(page, "shield switched on");
   await page.reload();
-  await page.getByRole("tab", { name: "Spells" }).click();
-  await expect(box).toBeChecked();
+  await page.getByRole("tab", { name: "Combat" }).click();
+  await expect(setting).toHaveValue("auto");
 
   await page.getByLabel("Action type").selectOption({ label: "Cast a spell" });
-  await page.getByLabel("Spell", { exact: true }).selectOption({ label: "Shield" });
-  await expect(page.getByText("Shield is a reaction.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Take action" })).toBeDisabled();
-  await expectTidy(page, "shield is not cast as an action");
+  await expect(page.getByLabel("Spell", { exact: true })).not.toContainText("Shield");
 });

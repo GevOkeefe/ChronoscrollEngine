@@ -5,6 +5,7 @@ mutates copies of them and persists the result.
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Literal
 from uuid import uuid4
@@ -116,10 +117,8 @@ class Character(BaseModel):
     max_hp: int
     temp_hp: int = 0
     temp_from: str = ""  # the spell that lends the temporary hit points, if they end with it
-    auto_shield: bool = False  # the server may cast Shield when it stops a hit
-    auto_counterspell: bool = False  # and Counterspell when a creature casts
-    auto_throw_back: bool = False  # and ki on throwing back a missile a monk has caught
-    auto_cutting_words: bool = False  # and spend inspiration on a creature's attack
+    reactions: dict[str, str] = Field(default_factory=dict)  # see `reactions.py`
+    heroic_inspiration: bool = False  # may be spent to roll a d20 again
     armor_class: int
     hit_dice_remaining: int
     spell_slots: dict[str, SlotPool] = Field(default_factory=dict)
@@ -417,10 +416,14 @@ class Character(BaseModel):
 
     def death_save(
         self, rng: RandomSource | None = None, bonus: int = 0, advantage: Advantage = "none",
+        again: Callable[[D20Result], D20Result] | None = None,
     ) -> str:
+        """`again`: what may still be done about a failed one."""
         if self.status != "dying":
             raise RuleError("Death saving throws are only made while dying")
         roll = roll_d20(0, advantage, rng)
+        if again and (roll.natural == 1 or roll.natural + bonus < 10):
+            roll = again(roll)
         if roll.natural == 20:
             self.heal_character(1, "luck")
             return f"Death save {roll.natural}: {self.name} regains 1 HP"

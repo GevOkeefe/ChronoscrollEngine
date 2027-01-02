@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ABILITIES, ApiError, activeTurnId, api, label, newActionId,
+  ABILITIES, ApiError, activeTurnId, api, awaitsAnswer, label, newActionId,
   type Character, type Intent, type Rules, type Seat, type Snapshot, type Turn,
 } from "../api";
 import { usable } from "./Bag";
+import { BonusAbilities, TurnMarks } from "./BonusActions";
 import { Select } from "./Select";
 import type { EarlierTurns } from "../useEarlierTurns";
 import type { ActiveTurn } from "../useGameSocket";
@@ -19,6 +20,11 @@ function guessOutcome(line: string): string {
   if (/\b(miss|failure|fails|caught)\b/.test(line)) return "failed";
   return /\b(critical hit|hit|success|succeeds|regains|clear)\b/.test(line) ? "passed" : "";
 }
+
+/** The name under entries that the game itself has written. */
+const GAME = "the game";
+const teller = (turns: Turn[], index: number) =>
+  turns.slice(0, index).reverse().find((t) => t.model_id !== GAME)?.model_id;
 
 export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
   snapshot: Snapshot;
@@ -86,7 +92,8 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
       )}
       {turns.map((turn, index) => (
         <article key={turn.id}>
-          {turn.character_id && (
+          {/* The end of a turn tells what stands above it already. */}
+          {turn.character_id && turn.action_text && turn.intent?.type !== "end" && (
             <p className="action">
               {!["rest", "travel", "encounter", "skip"].includes(turn.intent?.type) && (
                 <strong>{nameOf(turn.character_id)}: </strong>
@@ -103,12 +110,12 @@ export function NarrativeLog({ snapshot, activeTurn, onStop, history }: {
           )}
           {turn.narrative ? (
             <p className="narrative">{turn.narrative}</p>
-          ) : (
+          ) : awaitsAnswer(turn) && (
             <p className="subtitle">Waiting for the Dungeon Master&hellip;</p>
           )}
           {turn.notices.map((notice) => <p key={notice} className="notice">{notice}</p>)}
           {/* Named once, and again only when the model changes. */}
-          {turn.model_id !== turns[index - 1]?.model_id && (
+          {turn.model_id !== GAME && turn.model_id !== teller(turns, index) && (
             <small>DM: {turn.model_id}</small>
           )}
         </article>
@@ -198,11 +205,15 @@ export function ActionBar(
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
   const atWill = character.at_will ?? [];
-  const spells = [...new Set([
-    ...character.spells, ...character.feat_spells, ...atWill, ...(character.daily_spells ?? []),
-  ])];
   const talents = character.talents ?? [];
   const left = (key: string) => (character.resources ?? []).find((r) => r.key === key)?.left ?? 0;
+  // The action is taken: only what a bonus action allows is left of this turn.
+  const open = Boolean(snapshot.encounter.acted) && activeTurnId(snapshot) === character.id;
+  const canQuicken = Boolean(character.features?.metamagic?.includes("quickened")) && left("sorcery") >= 2;
+  const bonusSpell = (key: string) => Boolean(rules.spells[key]?.bonus_action);
+  const spells = [...new Set([
+    ...character.spells, ...character.feat_spells, ...atWill, ...(character.daily_spells ?? []),
+  ])].filter((key) => !rules.spells[key]?.reaction && (!open || bonusSpell(key) || canQuicken));
   const skills = [...Object.keys(rules.skills), ...ABILITIES];
 
   const pick = (key: string, options: string[]) =>
@@ -236,15 +247,32 @@ export function ActionBar(
     && afflictions.some((a) => a.clings && a.target_id === c.id));
   // Spells already cast that can strike once more this turn.
   const going = !turnOf ? [] : (snapshot.spells ?? []).filter((s) => s.caster_id === character.id
-    && s.again && s.ready !== false && !(s.again === "bonus" && snapshot.encounter.bonus_used));
+    && s.again && s.ready !== false && !(open && s.again !== "bonus") && !(s.again === "bonus" && snapshot.encounter.bonus_used));
   const beast = character.beast;
   const canChange = Boolean(turnOf && beast?.ready && !beast.changed);
   const cutter = cutters.find((c) => c.name === choice.cutter) ?? cutters[0];
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
     && !(kind === "cut" && !webbed.length) && !(kind === "again" && !going.length) && !(kind === "change" && !canChange)
-    && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
-  const active: Kind = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
+    && !(kind === "ready" && !turnOf) && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
+  const fastHands = open && talents.includes("fast_hands") && usables.some((i) => i.item_type === "potion");
+  // What may follow the action, as the server reads it.
+  const options = snapshot.encounter.bonus_options ?? [];
+  const after: Kind[] = !open ? [] : [
+    ...(spells.some((s) => options.includes(bonusSpell(s) ? rules.spells[s].name : "Quickened Spell"))
+      ? ["cast" as const] : []),
+    ...(going.length ? ["again" as const] : []),
+    ...(fastHands && options.includes("Fast Hands") ? ["use_item" as const] : []),
+  ];
+  // Spells that do their harm at once can wait for a moment; so can one blow.
+  const holdable = spells.filter((key) => {
+    const s = rules.spells[key];
+    return s && ["attack", "save", "auto"].includes(s.kind) && !s.bonus_action && !s.effect && !s.aim
+      && (s.level === 0 || Object.entries(character.spell_slots)
+        .some(([level, p]) => Number(level) >= s.level && p.max > p.used));
+  });
+  const active: Kind = open ? (after.includes(kind) ? kind : after[0] ?? "end")
+    : dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
   // A wand or staff casts a spell of its own; the rest is as for any other casting.
@@ -321,12 +349,13 @@ export function ActionBar(
     .filter(([key, cost, fits]) => fits && cost <= left("sorcery")
       && character.features?.metamagic?.includes(key))
     .map(([key, cost]) => [key, `${label(key)} (${cost} point${cost === 1 ? "" : "s"})`]);
-  const twist = twists.some(([key]) => key === choice.metamagic) ? choice.metamagic : "";
+  const twist = open && !spellInfo?.bonus_action && twists.some(([key]) => key === "quickened") ? "quickened"
+    : twists.some(([key]) => key === choice.metamagic) ? choice.metamagic : "";
   const second = others.some((t) => t.id === choice.second) ? choice.second : others[0]?.id;
   // In a fight these leave the action free, and are done at once.
   const potionQuick = active === "use_item" && item?.item_type === "potion"
     && Boolean(turnOf) && talents.includes("fast_hands");
-  const fastPotion = potionQuick && choice.hands === "bonus";
+  const fastPotion = potionQuick && (open || choice.hands === "bonus");
   const quick = fastPotion || ongoing?.again === "bonus" || ((active === "cast" || Boolean(scroll))
     && Boolean(turnOf && (spellInfo?.bonus_action || twist === "quickened")));
 
@@ -354,6 +383,14 @@ export function ActionBar(
   const hitCharges = Math.min(Number(choice.hitCharges ?? 0), onHit);
   const castCharges = itemCast && item?.charges
     ? chargesFor(itemCast.cost, Math.min(itemCast.most, item.charges.left)) : [];
+
+  const heldNow = pick("held", [...strikes, ...holdable.map((s) => `spell:${s}`)]);
+  const heldSpell = heldNow.startsWith("spell:") ? heldNow.slice(6) : "";
+  const heldSlots = heldSpell && rules.spells[heldSpell].level > 0
+    ? Object.entries(character.spell_slots)
+      .filter(([level, p]) => Number(level) >= rules.spells[heldSpell].level && p.max > p.used)
+      .map(([level]) => level) : [];
+  const trigger = pick("trigger", TRIGGERS.map(([key]) => key)) as NonNullable<Intent["trigger"]>;
 
   const buildIntent = (): Intent => {
     // Advantage and disadvantage are decided by the server.
@@ -398,6 +435,16 @@ export function ActionBar(
         return { type: "stanch", target_id: pick("bleeding", bleeding.map((c) => c.id)) };
       case "change":
         return { type: "change" };
+      case "ready":
+        return {
+          type: "ready", trigger,
+          ...(trigger === "attacks" && {
+            second_target_id: pick("ward", [character.id, ...snapshot.characters.map((c) => c.id)]),
+          }),
+          ...(heldSpell
+            ? { spell: heldSpell, slot_level: Number(pick("heldSlot", heldSlots)) || 0 }
+            : { item: heldNow }),
+        };
       case "cut":
         return {
           type: "cut", target_id: pick("webbed", webbed.map((c) => c.id)),
@@ -410,8 +457,11 @@ export function ActionBar(
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const intent = buildIntent();
-    if (quick) {
+    await act(buildIntent());
+  };
+
+  const act = async (intent: Intent) => {
+    if (quick && intent.type !== "end") {
       await send(() => api("/character/spells/quick", {
         token: seat.token,
         body: {
@@ -425,7 +475,7 @@ export function ActionBar(
       }));
       return;
     }
-    const actionText = text.trim() || (active === "free" ? "" : active === "search" ? SEARCHING : defaultText(
+    const actionText = (!open && text.trim()) || (active === "free" ? "" : active === "search" ? SEARCHING : defaultText(
       intent, active === "wake" ? sleepers : active === "stanch" ? bleeding
         : active === "cut" ? webbed : targetOptions, effect?.label,
     ));
@@ -480,8 +530,6 @@ export function ActionBar(
       && (needsTarget || (casting && spellInfo?.area) || (casting && spellInfo?.aim === "enemy"))
       && "Nobody is in sight. Choose “Search for hidden creatures”.")
     || (needsTarget && !target && (active === "attack" || ongoing ? "No enemy to attack." : "No valid target."))
-    || (active === "cast" && spellInfo?.reaction
-      && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
     || (itemCast && !scroll && castCharges.length === 0 && "Too few charges are left for this spell.")
@@ -500,8 +548,28 @@ export function ActionBar(
 
   return (
     <form ref={form} className="panel action-bar" onSubmit={submit} aria-label="Your action">
-      <div className="row">
-        {dying ? (
+      {turnOf === character.id && !dying && (
+        <TurnMarks snapshot={snapshot} character={character} />
+      )}
+      {open && (
+        <div className="open-turn">
+          <strong>
+            A bonus action is left.{!snapshot.session.dm_player_id && " The story follows when your turn ends."}
+          </strong>
+          <BonusAbilities seat={seat} snapshot={snapshot} character={character} foes={foes}
+            disabled={sending || offline} send={send} />
+        </div>
+      )}
+      {active !== "end" && <div className="row">
+        {open ? (
+          <select aria-label="Bonus action" value={active} onChange={(e) => setKind(e.target.value as Kind)}>
+            {after.map((k) => (
+              <option key={k} value={k}>
+                {k === "cast" ? "Cast a spell" : k === "again" ? "Strike again with a spell" : "Use a potion"}
+              </option>
+            ))}
+          </select>
+        ) : dying ? (
           <strong>You are dying: make a death saving throw.</strong>
         ) : stuck ? (
           <strong>You are {label(stuck).toLowerCase()}: you can only hold back this turn.</strong>
@@ -517,6 +585,7 @@ export function ActionBar(
             {webbed.length > 0 && <option value="cut">Cut the web</option>}
             {sleepers.length > 0 && <option value="wake">Shake an ally</option>}
             {bleeding.length > 0 && <option value="stanch">Stanch the wound</option>}
+            {turnOf && enemies.length > 0 && <option value="ready">Ready an action</option>}
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
@@ -534,6 +603,27 @@ export function ActionBar(
             weapons without magic, until the fight ends. If the Wisdom save fails, the beast takes
             your next turn and strikes at anybody, friends too.
           </small>
+        )}
+        {active === "ready" && (
+          <>
+            {select("trigger", "What to wait for", TRIGGERS)}
+            {trigger === "attacks" && snapshot.characters.length > 1 && select("ward", "Whom to guard", [
+              [character.id, "Myself"],
+              ...snapshot.characters.filter((c) => c.id !== character.id && c.status !== "dead")
+                .map((c): [string, string] => [c.id, c.name]),
+            ])}
+            {select("held", "What to do then", [
+              ...strikes.map((w): [string, string] => [w, `Strike with ${w}`]),
+              ...holdable.map((s): [string, string] => [`spell:${s}`, `Cast ${rules.spells[s].name}`]),
+            ])}
+            {heldSlots.length > 0 && select("heldSlot", "Slot of the held spell",
+              heldSlots.map((l): [string, string] => [l, `Level ${l} slot`]))}
+            <small>
+              It happens once, before your next turn, and takes your reaction.
+              {heldSpell && rules.spells[heldSpell].level > 0
+                && " The slot is spent now, and you concentrate on the spell until then."}
+            </small>
+          </>
         )}
         {active === "stanch" && select("bleeding", "Whose wound", bleeding.map((c) => [c.id, c.name]))}
         {active === "cut" && (
@@ -609,15 +699,15 @@ export function ActionBar(
               <span>{!itemCast || inStory ? "Story effect" : spellInfo?.aim === "self" ? "On yourself"
                 : allyKind ? "On the party" : "Against all enemies"}</span>
             )}
-            {potionQuick && select("hands", "Fast Hands", [
+            {potionQuick && !open && select("hands", "Fast Hands", [
               ["action", "As your action"], ["bonus", "As a bonus action"],
             ])}
             {!itemCast && item?.works && <small>{item.works}</small>}
             {effect && !inStory && <small>{effect.effect}</small>}
           </>
         )}
-      </div>
-      <textarea
+      </div>}
+      {!open && <textarea
         aria-label="Action description"
         placeholder={active === "free" ? "What do you do?" : "Add flavour (optional)"}
         maxLength={1000}
@@ -630,7 +720,7 @@ export function ActionBar(
             if (!sending) e.currentTarget.form?.requestSubmit();
           }
         }}
-      />
+      />}
       {error && <p className="error" role="alert">{error}</p>}
       {charms.length > 0 && !dying && (
         <p className="notice">
@@ -639,15 +729,26 @@ export function ActionBar(
         </p>
       )}
       {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
-      <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
+      {open && (
+        <button type="button" className={active === "end" ? undefined : "quiet"}
+          disabled={sending || offline} onClick={() => act({ type: "end" })}>
+          End turn
+        </button>
+      )}
+      {active !== "end" && <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…")
           : fastPotion ? "Use (bonus action)" : ongoing && quick ? "Strike (bonus action)" : quick ? "Cast (bonus action)" : "Take action"}
-      </button>
+      </button>}
     </form>
   );
 }
 
 const charges = (n: string) => `${n} charge${n === "1" ? "" : "s"}`;
+
+const TRIGGERS: [string, string][] = [
+  ["attacks", "A creature attacks"], ["casts", "A creature casts a spell"],
+  ["appears", "A creature comes out of hiding"],
+];
 
 const SEARCHING = "I search for whoever is hiding.";
 
@@ -670,6 +771,10 @@ function defaultText(
       return `I shake ${target} to bring them to their senses.`;
     case "stanch":
       return `I press down on the wound of ${target}.`;
+    case "ready":
+      return `I hold back, ready to ${intent.spell ? `cast ${label(intent.spell)}` : `strike with my ${intent.item}`}.`;
+    case "end":
+      return "I end my turn.";
     case "change":
       return "I let the beast in me out.";
     case "cut":

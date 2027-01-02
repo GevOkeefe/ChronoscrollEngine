@@ -75,7 +75,7 @@ class PossessionMixin:
         enemy.spent = [*enemy.spent, POSSESSION]
         start = len(self.log)
         self.record(f"{enemy.name} reaches into {target.name} to take their body")
-        roll = self.check(target, rule.ability, save=True, foe=enemy)
+        roll = self.check(target, rule.ability, save=True, foe=enemy, dc=rule.dc)
         saved = roll.total >= rule.dc
         self.record(
             f"{target.name} {rule.ability} save vs DC {rule.dc}: {roll.breakdown}, "

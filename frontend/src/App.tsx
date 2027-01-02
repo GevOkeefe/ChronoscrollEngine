@@ -5,13 +5,14 @@ import {
 import { useEarlierTurns } from "./useEarlierTurns";
 import { Whispers } from "./components/Whispers";
 import {
-  turnAlertPreference, useNudgeAlert, useTurnAlert,
+  turnAlertPreference, useNudgeAlert, useQuestionAlert, useTurnAlert,
 } from "./useTurnAlert";
 import { Journal } from "./components/Journal";
 import { Settings } from "./components/Settings";
 import { PlaceLine } from "./components/PlaceLine";
 import { Places } from "./components/Places";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
+import { Ask } from "./components/Ask";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
 import { Chat } from "./components/Chat";
@@ -100,6 +101,12 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
     early?.characters.find((c) => c.player_id === seat.playerId)?.id,
     alerts,
   );
+  const asksMe = game.question?.player_id === seat.playerId ? game.question.id : null;
+  useQuestionAlert(asksMe ? game.question!.title : null, alerts);
+  // On a narrow screen a question must not stay out of sight on another view.
+  useEffect(() => {
+    if (asksMe) setView("story");
+  }, [asksMe]);
   const { confirm, dialog } = useConfirm();
   // On a narrow screen the chat is on the Party view; count what arrived while away.
   const [chatSeen, setChatSeen] = useState<number | null>(null);
@@ -156,6 +163,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
     />
   );
   const isDm = dmId === seat.playerId;
+  const ask = game.question && (
+    <Ask question={game.question} sessionId={seat.sessionId} token={seat.token}
+      playerId={seat.playerId} isHost={isHost} />
+  );
   const placeLine = (
     <PlaceLine snapshot={snapshot} token={seat.token} playerId={seat.playerId}
       isHost={isHost} disabled={offline} />
@@ -307,6 +318,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
           <main className="story">
             {placeLine}
             <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} history={history} />
+            {ask}
           </main>
           <aside>
             <Party
@@ -372,21 +384,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               api(`/session/${seat.sessionId}/concentration`, {
                 token: seat.token, method: "DELETE",
               }))}
-            onAutoShield={offline ? undefined : (shield) => run(() =>
+            onReaction={offline ? undefined : (reaction, mode) => run(() =>
               api("/character/reactions", {
-                token: seat.token, method: "PATCH", body: { shield },
-              }))}
-            onAutoCounterspell={offline ? undefined : (counterspell) => run(() =>
-              api("/character/reactions", {
-                token: seat.token, method: "PATCH", body: { counterspell },
-              }))}
-            onAutoCuttingWords={offline ? undefined : (cutting_words) => run(() =>
-              api("/character/reactions", {
-                token: seat.token, method: "PATCH", body: { cutting_words },
-              }))}
-            onAutoThrowBack={offline ? undefined : (throw_back) => run(() =>
-              api("/character/reactions", {
-                token: seat.token, method: "PATCH", body: { throw_back },
+                token: seat.token, method: "PATCH", body: { reaction, mode },
               }))}
             play={{
               characters: snapshot.characters,
@@ -426,7 +426,9 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               </p>
             )}
             <CombatStrip snapshot={snapshot} clock={game.clock} onNudge={nudgeTurn} />
-            <ActionBar
+            {ask}
+            {/* Out of the way while a question waits; what was typed stays. */}
+            <div className="act-here" hidden={Boolean(asksMe)}><ActionBar
               seat={seat}
               rules={rules}
               snapshot={snapshot}
@@ -434,7 +436,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               dmBusy={Boolean(game.activeTurn)}
               offline={offline}
               shortcut={shortcut}
-            />
+            /></div>
           </main>
           <aside>
             {dmPanel}

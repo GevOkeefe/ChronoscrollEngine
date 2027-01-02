@@ -1,4 +1,4 @@
-import { createGame, expect, joinGame, makeCharacter, test } from "../play";
+import { createGame, endTurn, expect, joinGame, makeCharacter, test } from "../play";
 import { expectTidy } from "../tidy";
 
 test("a crocodile holds on until its prey breaks free, and the paralyzed hold back", async ({ page: host, seat }) => {
@@ -37,6 +37,7 @@ test("a crocodile holds on until its prey breaks free, and the paralyzed hold ba
     else {
       await kind.selectOption({ label: "Hold back" });
       await moved(() => go.click());
+      await endTurn(player);
     }
   }
   await expect(grip).toBeVisible();
@@ -48,6 +49,7 @@ test("a crocodile holds on until its prey breaks free, and the paralyzed hold ba
   await kind.selectOption({ label: "Break free" });
   await expectTidy(player, "breaking free");
   await moved(() => go.click());
+  await endTurn(player);
   await expect(player.locator(".dice-log li", { hasText: /to break free vs DC 12/ }).first()).toBeVisible();
 
   await panel.getByLabel("Action", { exact: true }).selectOption({ label: "Set a condition" });

@@ -95,6 +95,26 @@ def blow(character: Character, weapon: Item | None) -> Blow:
     )
 
 
+def is_light(weapon: Item | None) -> bool:
+    """A light weapon for hand to hand fighting."""
+    return weapon is not None and weapon.item_type == "weapon" and (
+        "light" in weapon_traits(str(weapon.properties.get("weapon", "")))
+        and weapon.properties.get("ability") != "dex"
+    )
+
+
+def second_weapon(character: Character, first: Item | None = None) -> Item | None:
+    """A light weapon for the other hand besides the first (any light one, if not given)."""
+    if any(i.worn and i.place == "shield" for i in character.items):
+        return None
+    light = [i for i in character.items if is_light(i)]
+    first = first or next(iter(light), None)
+    if not is_light(first):
+        return None
+    others = [i for i in light if i.id != first.id or i.quantity > 1]
+    return max(others, key=lambda i: blow(character, i).dice[-1], default=None)
+
+
 def strikes_per_action(character: Character, weapon: Item | None) -> int:
     """How many strikes one Attack action gives, before a monk's fist or a second weapon."""
     if weapon is None and (beast := BEASTS.get(character.effects.get("beast", ""))):

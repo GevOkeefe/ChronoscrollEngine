@@ -31,6 +31,7 @@ def _character_state(
         **({"gender": c.gender} if c.gender else {}),
         "languages": [LANGUAGES[key] for key in c.languages],
         "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
+        **({"heroic_inspiration": True} if c.heroic_inspiration else {}),
         "conditions": c.conditions, **({"suffers": harm} if harm else {}),
         **({"flying": True} if flying else {}),
     }

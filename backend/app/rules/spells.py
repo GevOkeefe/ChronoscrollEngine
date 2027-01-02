@@ -101,6 +101,7 @@ SPELLS: dict[str, Spell] = {s.key: s for s in (
     _spell(1, "Searing Smite", "P", "attack", "2d6", "1d6"),
     _spell(1, "Thunderwave", "BDSW", "save", "2d8", "1d8", "con", True, True),
     _spell(1, "Witch Bolt", "SKW", "attack", "2d12", "1d12"),
+    _spell(1, "Absorb Elements", "DRSW"),
     _spell(1, "Armor of Agathys", "K"),
     _spell(1, "Bless", "CP"),
     _spell(1, "Charm Person", "BDSKW"),
@@ -267,6 +268,7 @@ def _add_srd_spells() -> None:
                 for option, (label, chosen) in CHOICES.get(key, {}).items()
             ),
         )
+    SPELLS["hellish_rebuke"] = replace(SPELLS["hellish_rebuke"], reaction=True)
     for key, effect in SUSTAINED.items():
         # Who it is cast at follows from its kind, unless casting alone harms nobody.
         SPELLS[key] = replace(

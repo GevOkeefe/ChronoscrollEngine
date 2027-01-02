@@ -114,6 +114,9 @@ class Hub:
     def occupied(self, session_id: str) -> bool:
         return bool(self._rooms.get(session_id))
 
+    def connected(self, session_id: str, player_id: str) -> bool:
+        return any(s.player_id == player_id for s in self._rooms.get(session_id, set()))
+
     def publish_presence(self, session_id: str) -> None:
         online = sorted({s.player_id for s in self._rooms.get(session_id, set())})
         self.publish(session_id, {"type": "presence", "online": online})

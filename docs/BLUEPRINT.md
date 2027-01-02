@@ -156,6 +156,8 @@ Interactive reference: `/api/docs`.
 | `POST /api/session/{id}/rest`, `DELETE` | Propose or call off a party decision: a rest, a trip, a way out of a fight |
 | `PUT /api/session/{id}/rest/plan` | Agree (for a rest: sleep or a watch); it plays when all are ready |
 | `POST /api/session/{id}/rest/start` | Host starts without waiting |
+| `POST /api/session/{id}/answer` | Answer the open question: a reaction, or another roll (the host may only decline for others) |
+| `PATCH /api/character/reactions` | Set one reaction to off, automatic or ask |
 | `PUT /api/session/{id}/roads` | Host or human DM corrects the hours between two known places |
 
 There is deliberately no endpoint that edits a character. Abilities come from server
@@ -466,8 +468,7 @@ entries whose caster or targets are gone whenever a game is loaded. Bonus-action
 `POST /api/character/spells/quick` (no model call), and
 `DELETE /api/session/{id}/concentration` lets a spell go. `game/wards.py` settles a creature's attack
 in a fixed order: Sanctuary, images, the roll, Shield, damage, halving, a shared wound, what strikes
-back. Shield is a reaction: the server casts it if the player has allowed it
-(`characters.auto_shield`, migration 0020, `PATCH /api/character/reactions`).
+back. Shield is a reaction, see [Reactions and questions](#reactions-and-questions).
 What a hit does besides damage is parsed once from the SRD wording (`rules/riders.py`; wording it
 does not understand gives nothing) and applied by `game/afflictions.py`. `characters.conditions`
 stays the list everyone sees; `Encounter.afflictions` (in the session's JSON, no migration) says what
@@ -549,8 +550,8 @@ subclass and choices teach; `settle` also runs whenever a game is loaded, so old
 `swap` in the same file (`POST /api/character/swap`) replaces one spell and one invocation at each level; the levels used are
 kept in `Character.features` too, so a new level opens the next swap by itself.
 `rules/blows.py` works out one weapon strike for both the sheet and `game/strikes.py`, so the two
-cannot disagree. `game/talents.py` holds the rest: Hide, Frenzy, stuns, metamagic, and the reactions the
-server takes by itself (Protection, Cutting Words, Uncanny Dodge, Giant Killer), which share one a round with Shield.
+cannot disagree. `game/talents.py` holds the rest: Hide, Frenzy, stuns, metamagic, and the reactions
+of classes (Protection, Cutting Words, Uncanny Dodge, Giant Killer), which share one a round with Shield.
 
 Harm that lasts (drained life or Strength, stone, wounds, diseases, curses) is an affliction with its `harm` set, read by
 `riders.read_harm` and applied by `game/ailments.py`. The afflictions are the only record of what was taken: `weigh` adds
@@ -562,7 +563,7 @@ blocks healing. `rest.resolve_night` asks for the saves after a long rest.
 Creatures cast their own spells. `rules/casting.py` reads the SRD spellcasting block once and keeps
 the spells the engine can resolve. `game/enemy_magic.py` chooses one, spends the slot (kept on the
 `Enemy` in the session's JSON), lets the party answer with Counterspell
-(`characters.auto_counterspell`, migration 0021) and applies it. A lasting spell is an ordinary
+and applies it. A lasting spell is an ordinary
 active spell with the creature as caster; the conditions it gives are an affliction that names the
 spell, and the two always end together. `Encounter.reacted` keeps everyone to one reaction a round, and
 `Enemy.reacted` does the same for a creature. A creature counters a player's spell at the one place where it is paid
@@ -644,6 +645,41 @@ moment a monster falls. `POST /api/character/level-up` takes the new spell choic
 
 ---
 
+### Reactions and questions
+
+A player can be asked in the middle of a turn: whether to cast Shield, or to roll a d20 again. The rules code stays
+plain and synchronous. `GameTurnManager._play` (`game/playing.py`) runs it in a worker thread; where a player may
+decide, the engine calls `reacts` or `put_to` (`game/asking.py`), and that thread waits on a future while the event loop
+goes on serving everybody. The session keeps its place in the queue, as it does while the model writes.
+
+- **The question** goes to everyone as a `question` event, and again to whoever connects late. The answer comes by
+  `POST /api/session/{id}/answer`, outside the queue, and must carry the id of the question that is open.
+- **Limits:** 20 seconds a question, two minutes a turn. Without an answer, with nobody connected, or without an event
+  loop (tests, simulations), the default counts.
+- **Nothing is saved meanwhile.** The engine works on a copy of the state, no database transaction is open, and
+  `_commit` checks the version afterwards. A restart loses only the unfinished turn.
+- **Settings:** `rules/reactions.py` lists every reaction as data. `characters.reactions` (migration 0029, in place of four
+  `auto_` columns) keeps what differs from the defaults.
+
+Who reacts to what: `game/wards.py` (Shield), `game/enemy_magic.py` (Counterspell), `game/talents.py` (class features),
+`game/retorts.py` (Hellish Rebuke, Absorb Elements, Feather Fall, and creatures that parry, catch or split), `game/openings.py`
+(opportunity attacks; `Enemy.facing` is the last hand-to-hand opponent) and `game/readied.py` (readied actions, kept as an active spell
+with a `trigger`).
+
+### A turn in two halves
+
+After a declared action `OpenTurnMixin.stays_open` (`game/open_turn.py`) looks for a bonus action of use. If there is one, the
+turn is saved with its dice, an empty narrative and `untold` in its intent; the model is not called, and
+`Encounter.untold` keeps what has to be told. The bonus action, the intent `end` or a skip closes the turn: the creatures
+play, and the model gets everything in one request. Rows marked `untold` are left out of the history sent to the model and of the
+journal, so they do not use up its window.
+
+### Heroic Inspiration
+
+`game/inspiration.py` offers the second roll at the places where a character's d20 is settled, and keeps the limits (one held, ten
+actions between two awards). `game/merit.py` finds out who earned it: a background question about the players' last five free-text
+actions, with a fixed JSON answer. An AI tool for it was measured first and dropped, because the model never used it.
+
 ## Phase IV: Multiplayer
 
 ### Why REST alone is insufficient
@@ -684,7 +720,8 @@ class SessionCoordinator:
 | Slow consumers | Bounded per-socket buffer; overflow closes the socket and the client resynchronises |
 | Authorization | Token sent as the first socket message (never in the URL); players change only their own character |
 
-Event types: `snapshot`, `presence`, `turn_started`, `turn_finished`, `turn_failed`, `pong`.
+Event types: `snapshot`, `presence`, `turn_started`, `turn_draft`, `turn_finished`, `turn_failed`, `turn_clock`, `question`,
+`chat`, `whisper`, `nudge`, `pong`.
 
 ### Client event handling
 
@@ -720,7 +757,7 @@ There are no optimistic updates: the screen shows only what the server has commi
 | One API process | Locks and socket rooms are in memory | Redis, or Postgres advisory locks and `LISTEN/NOTIFY` |
 | Trusted-network security model | Hashed bearer tokens, accounts, local-only game creation, input validation, optional HTTPS with a self-made certificate | A public certificate and a security review before any public exposure |
 | Snapshot size grows with party and history | Capped at 50 turns and 6 players: about 66 KB of turns (1.3 KB each, measured) plus the sheets | Not worth deltas on a home network; compress first if it ever matters |
-| Rules coverage | 12 classes, levels 1-5, their features with choices, 47 lasting spells with concentration, the other utility spells narrated | Movement, opportunity attacks, higher levels |
+| Rules coverage | 12 classes, levels 1-5, their features with choices, 47 lasting spells with concentration, the other utility spells narrated, reactions the player decides | Movement, higher levels |
 | Dice rerolls | Sets are stored per player | Accounts, so a player cannot rejoin for fresh rolls |
 
 ## Verification

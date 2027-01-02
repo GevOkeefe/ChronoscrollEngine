@@ -139,24 +139,14 @@ test("tags show who is under a spell, once per spell", () => {
   expect(screen.getByText("Held").className).toBe("chip bad");
 });
 
-test("Shield is switched on, not cast", async () => {
-  const change = vi.fn();
-  const shortcut = vi.fn();
-  render(<CharacterSheet character={mira} rules={rules} onAutoShield={change} onShortcut={shortcut} />);
+test("a reaction is never offered as an action", async () => {
+  render(<CharacterSheet character={mira} rules={rules} onShortcut={vi.fn()} />);
   await userEvent.click(screen.getByRole("tab", { name: "Spells" }));
-  const box = screen.getByLabelText(/Cast Shield when/) as HTMLInputElement;
-  expect(box.checked).toBe(false);
-  await userEvent.click(box);
-  expect(change).toHaveBeenCalledWith(true);
   expect(screen.queryByLabelText("Cast Shield")).toBeNull();
   cleanup();
-  const without = { ...mira, spells: ["bless"] } as Character;
-  render(<CharacterSheet character={without} rules={rules} onAutoShield={change} />);
-  expect(screen.queryByLabelText(/Cast Shield when/)).toBeNull();
-  cleanup();
-  bar(true, "shield");
-  expect(screen.getByText(/Shield is a reaction/)).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Take action" }) as HTMLButtonElement).disabled).toBe(true);
+  bar(true, "bless");
+  const list = screen.getByLabelText("Spell") as HTMLSelectElement;
+  expect([...list.options].map((o) => o.text)).not.toContain("Shield");
 });
 
 test("a bond needs somebody else, and a beacon reaches everyone", () => {
@@ -239,18 +229,6 @@ test("the sheet names the spell and the creature behind a condition", () => {
   expect(screen.getByText("Hold Person from Cult Fanatic 1. CON save after each turn.")).toBeTruthy();
   expect(screen.getByText(/Bless from Cult Fanatic 1/)).toBeTruthy();
   expect(screen.queryByText(/Concentrating on/)).toBeNull();
-});
-
-test("Counterspell has a switch for those who know it", async () => {
-  const onAutoCounterspell = vi.fn();
-  const { rerender } = render(<CharacterSheet character={mira} rules={rules}
-    onAutoCounterspell={onAutoCounterspell} />);
-  await userEvent.click(screen.getByRole("tab", { name: "Spells" }));
-  expect(screen.queryByLabelText(/Cast Counterspell/)).toBeNull();
-  rerender(<CharacterSheet character={{ ...mira, spells: [...mira.spells, "counterspell"] }} rules={rules}
-    onAutoCounterspell={onAutoCounterspell} />);
-  await userEvent.click(screen.getByLabelText(/Cast Counterspell/));
-  expect(onAutoCounterspell).toHaveBeenCalledWith(true);
 });
 
 test("the charmed cannot pick their charmer, and an ally can shake them", async () => {

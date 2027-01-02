@@ -163,11 +163,13 @@ class CharacterRow(Base):
     temp_hp: Mapped[int] = mapped_column(default=0)
     temp_from: Mapped[str] = mapped_column(String(40), default="")
     armor_class: Mapped[int]
-    auto_shield: Mapped[bool] = mapped_column(default=False)
-    auto_cutting_words: Mapped[bool] = mapped_column(default=False)
-    auto_throw_back: Mapped[bool] = mapped_column(default=False)
+    # Which reactions are "off", "auto" or "ask"; see `rules/reactions.py`.
+    reactions: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"))
     features: Mapped[dict] = mapped_column(JSONB, default=dict)  # class features chosen
-    auto_counterspell: Mapped[bool] = mapped_column(default=False)
+    # The Dungeon Master's reward, see `game/inspiration.py`.
+    heroic_inspiration: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false"))
     hit_dice_remaining: Mapped[int]
     spell_slots: Mapped[dict] = mapped_column(JSONB)
     conditions: Mapped[list] = mapped_column(JSONB)

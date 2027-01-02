@@ -82,7 +82,7 @@ class CursesMixin:
             return []
         self.reveal_curse(item)
         dc = item.gear.curse.berserk_dc
-        roll = self.check(target, "wis", save=True)
+        roll = self.check(target, "wis", save=True, dc=dc)
         saved = roll.total >= dc
         lines = [self.record(
             f"{target.name} wis save vs DC {dc}: {roll.breakdown}, "

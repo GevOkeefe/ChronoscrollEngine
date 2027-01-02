@@ -108,6 +108,8 @@ def leave(state: GameState, character_id: str) -> None:
     if index is None:
         return
     del encounter.order[index]
+    if index == encounter.current:
+        encounter.begin_turn()
     if index < encounter.current:
         encounter.current -= 1
     repair(state)
@@ -197,8 +199,7 @@ def _advance(turn: TurnContext) -> None:
             character = turn.state.characters.get(entry.id)
             turn.count_round(entry.id)
             if character and _takes_turns(turn.state, character):
-                encounter.bonus_used, encounter.extra_actions = False, 0
-                encounter.bonus_spell = False
+                encounter.begin_turn()
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
                 character.effects = {  # a defense lasts until its owner's turn
                     k: v for k, v in character.effects.items()

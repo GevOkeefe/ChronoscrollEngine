@@ -5,6 +5,7 @@ Counts follow the 2014 SRD class tables; several effects are simplified (see doc
 
 from dataclasses import asdict, dataclass
 
+from app.rules.blows import second_weapon
 from app.rules.character import Character
 from app.rules.features import DAILY
 
@@ -83,6 +84,10 @@ ABILITIES = {a.key: a for a in (
             feature="turn_unholy"),
     Ability("wild_shape", "Wild Shape", "wild_shape", "action",
             "Take a beast's resilience: temporary HP equal to four times your level."),
+    Ability("off_hand", "Off-hand attack", "", "bonus",
+            "After an attack with a light weapon: one strike with the other. Your ability "
+            "modifier adds to its damage only with the Two-Weapon Fighting style.",
+            target="enemy", fight_only=True),
     Ability("second_wind", "Second Wind", "second_wind", "bonus",
             "Regain 1d10 + your level in hit points."),
     Ability("action_surge", "Action Surge", "action_surge", "free",
@@ -165,6 +170,8 @@ def resource_view(character: Character) -> list[dict]:
 
 def can_use(character: Character, ability: Ability) -> bool:
     """Whether the character has this ability at all, spent or not."""
+    if ability.key == "off_hand":
+        return second_weapon(character) is not None
     return (
         (not ability.feature or character.has(ability.feature))
         and (not ability.resource or maximum(character, ability.resource) > 0)

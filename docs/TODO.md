@@ -327,6 +327,19 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Ghosts softened** (the user's choice): each tries to possess once per fight. Two ghosts against four of level 5: 78% won (86% without
       possession, 71% before the change). One ghost: 0-6 points less than without.
 
+## Step 16: Inspiration, reactions and fuller turns
+
+- [x] **The fight waits for an answer** (`game/asking.py`, `game/playing.py`, `components/Ask.tsx`), 20 seconds at most.
+- [x] **Reactions: off, automatic or ask me** (the user's choice; `rules/reactions.py`, `components/Reactions.tsx`, migration 0029).
+- [x] **Heroic Inspiration** (`game/inspiration.py`, `game/merit.py`), given by the Dungeon Master (the user's choice). With gemma-4-e4b: as a tool 0 of 3
+      deserving actions, as a question of its own 7 of 7, and no false award in 13 ordinary groups.
+- [x] **Bonus action after the action, off-hand attack, readied actions** (`game/open_turn.py`, `game/readied.py`, `components/BonusActions.tsx`). Dodge and Help were not wanted.
+- [x] **New reactions** (`game/openings.py`, `game/retorts.py`): opportunity attacks, Hellish Rebuke, Absorb Elements, Feather Fall; creatures parry, catch stones and split.
+- [x] Sneak Attack and Savage Attacker count once a turn, the off hand included (`Encounter.once`).
+- [ ] *(watch)* From the simulation (150 fights each, won before and after all of this): one and two characters move by 4 points at most. Four characters win more:
+      four bugbears at level 3 25% to 48%, eight goblins at level 3 66% to 90%, three knights at level 5 66% to 82%, four ogres at level 5 73% to 91%.
+      Most of it is the off-hand attack, then inspiration. To decide: leave it, or allow four and more a stronger meeting.
+
 ## Code health (do alongside any step that touches the file)
 
 - [x] Split `Sidebar.tsx` (six components) into one file per component.

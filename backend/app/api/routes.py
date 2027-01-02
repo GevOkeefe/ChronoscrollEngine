@@ -285,6 +285,14 @@ async def cancel_turn(session_id: UUID, player: Player, manager: Manager) -> dic
     return await manager.cancel_turn(player)
 
 
+@router.post("/session/{session_id}/answer")
+async def answer(
+    session_id: UUID, body: schemas.Answer, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.answer(player, str(body.question_id), body.answer)
+
+
 @router.post("/session/{session_id}/dm/narrate")
 async def dm_narrate(
     session_id: UUID, body: schemas.DmNarration, player: Player, manager: Manager
@@ -354,10 +362,8 @@ async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager
 
 
 @router.patch("/character/reactions")
-async def set_reactions(body: schemas.Reactions, player: Player, manager: Manager) -> dict:
-    return await manager.set_reactions(
-        player, body.shield, body.counterspell, body.cutting_words, body.throw_back
-    )
+async def set_reaction(body: schemas.SetReaction, player: Player, manager: Manager) -> dict:
+    return await manager.set_reaction(player, body.reaction, body.mode)
 
 
 @router.post("/character/features")

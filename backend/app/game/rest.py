@@ -55,7 +55,7 @@ def _raise_alarm(turn: TurnContext, watchers: list[Character], trancers: list[Ch
         *((c, "none") for c in watchers), *((c, "disadvantage") for c in trancers)
     ):
         bonus = character.proficiency_bonus if character.feat == "alert" else 0
-        roll = turn.check(character, "perception", advantage, bonus=bonus)
+        roll = turn.check(character, "perception", advantage, bonus=bonus, dc=WATCH_DC)
         heard = roll.total >= WATCH_DC
         turn.record(
             f"{character.name} perception vs DC {WATCH_DC}: {roll.breakdown}, "

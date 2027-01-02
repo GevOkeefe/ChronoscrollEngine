@@ -303,26 +303,30 @@ def test_no_choosing_in_a_fight(client, fake):  # noqa: F811
 def test_the_cutting_words_switch_is_for_bards_who_know_them(client):  # noqa: F811
     host = host_game(client)
     path = "/api/character/reactions"
-    refused = host.call("PATCH", path, json={"cutting_words": True})
-    assert refused.status_code == 422 and "Cutting Words" in refused.text
+    refused = host.call("PATCH", path, json={"reaction": "cutting_words", "mode": "auto"})
+    assert refused.status_code == 422 and "no such reaction" in refused.text
     guest = Seat(client, client.post("/api/session/join", json={
         "join_code": host.join_code, "player_name": "Bard"}).json())
     guest.make_character("bard", level=3, subclass="lore")
-    assert guest.call("PATCH", path, json={"cutting_words": True}).status_code == 200
-    assert guest.character()["auto_cutting_words"] is True
+    assert guest.setting("cutting_words") == "ask"  # it costs a die
+    wanted = {"reaction": "cutting_words", "mode": "auto"}
+    assert guest.call("PATCH", path, json=wanted).status_code == 200
+    assert guest.setting("cutting_words") == "auto"
 
 
 def test_the_switch_for_throwing_missiles_back_is_for_monks(client):  # noqa: F811
     host = host_game(client)
     path = "/api/character/reactions"
-    refused = host.call("PATCH", path, json={"throw_back": True})
-    assert refused.status_code == 422 and "cannot catch missiles" in refused.text
+    refused = host.call("PATCH", path, json={"reaction": "throw_back", "mode": "auto"})
+    assert refused.status_code == 422 and "no such reaction" in refused.text
     guest = Seat(client, client.post("/api/session/join", json={
         "join_code": host.join_code, "player_name": "Monk"}).json())
     guest.make_character("monk", level=3, subclass="open_hand")
-    assert guest.character()["auto_throw_back"] is False
-    assert guest.call("PATCH", path, json={"throw_back": True}).status_code == 200
-    assert guest.character()["auto_throw_back"] is True
+    assert guest.setting("throw_back") == "ask"
+    assert guest.setting("deflect_missiles") == "auto"  # it costs nothing
+    wanted = {"reaction": "throw_back", "mode": "off"}
+    assert guest.call("PATCH", path, json=wanted).status_code == 200
+    assert guest.setting("throw_back") == "off"
 
 
 def test_told_matches_the_choices():
@@ -389,9 +393,9 @@ def test_a_swap_that_is_refused(out, into, why):
 def test_giving_up_shield_switches_it_off():
     wizard = made("wizard", level=2)
     wizard.spells = [*[s for s in wizard.spells if s != "shield"], "shield"]
-    wizard.auto_shield = True
+    wizard.reactions = {**wizard.reactions, "shield": "auto"}
     swap(wizard, "spell", "shield", min(offer(wizard, "spell")[1]))
-    assert not wizard.auto_shield
+    assert "shield" not in wizard.reactions
 
 
 def test_a_warlock_swaps_an_invocation():

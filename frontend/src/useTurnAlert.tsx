@@ -35,6 +35,15 @@ export function useNudgeAlert(nudge: { from: string; count: number } | null, ena
   }, [count, from, enabled]);
 }
 
+/** The turn waits for an answer, and not for long: that reaches a background tab as well. */
+export function useQuestionAlert(title: string | null, enabled: boolean) {
+  useEffect(() => {
+    if (title && enabled && supported() && Notification.permission === "granted" && document.hidden) {
+      new Notification(`${title}?`, { body: "Decide quickly.", tag: "chronoscroll-question" });
+    }
+  }, [title, enabled]);
+}
+
 /** Opt-in switch; the browser asks for permission only when it is turned on. */
 export function TurnAlertToggle({ enabled, onChange }: {
   enabled: boolean;

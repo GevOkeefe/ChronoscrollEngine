@@ -120,7 +120,8 @@ class LuresMixin:
             MONSTERS[enemy.monster].kind in e.veiled_from for _, e in self.spells_on(target.id)
         ):
             modes.append("advantage")
-        roll = self.check(target, ability, _combine(*modes), save=True, spell=True, foe=enemy)
+        roll = self.check(
+            target, ability, _combine(*modes), save=True, spell=True, foe=enemy, dc=dc)
         saved = roll.total >= dc
         self.record(
             f"{target.name} {ability} save vs DC {dc}: {roll.breakdown}, "

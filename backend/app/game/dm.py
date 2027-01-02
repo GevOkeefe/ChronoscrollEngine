@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
@@ -235,6 +235,10 @@ class ChangeGoldArgs(_Args):
     reason: str = "Trade"
 
 
+class AwardInspirationArgs(_Args):
+    character_id: str
+
+
 class SetConditionArgs(_Args):
     character_id: str
     condition: str
@@ -296,6 +300,8 @@ _TOOLS = {t.name: t for t in (
           lambda c, a: c.change_gold(a.character_id, a.amount_gp, a.reason)),
     _Tool("set_condition", "Apply or clear a condition on a character.", SetConditionArgs,
           lambda c, a: c.set_condition(a.character_id, a.condition, a.active)),
+    _Tool("award_inspiration", "Reward a player's clever idea.",
+          AwardInspirationArgs, lambda c, a: c.award_inspiration(a.character_id)),
 )}
 
 
@@ -310,7 +316,12 @@ def _schema(model: type[_Args]) -> dict:
             "additionalProperties": False}
 
 
-TOOL_SPECS = [ToolSpec(t.name, t.description, _schema(t.args)) for t in _TOOLS.values()]
+# What only a person uses: models are asked about it in the background, see `merit.py`.
+_BY_HAND = {"award_inspiration"}
+TOOL_SPECS = [
+    ToolSpec(t.name, t.description, _schema(t.args)) for t in _TOOLS.values()
+    if t.name not in _BY_HAND
+]
 SPAWN_SPEC = next(t for t in TOOL_SPECS if t.name == "spawn_enemy")
 
 
@@ -320,7 +331,7 @@ def execute_tool(turn: TurnContext, call: ToolCall) -> ToolResult:
     A rejected call must leave the scratch state untouched, so it runs on a copy
     that replaces the state only on success.
     """
-    tool = _TOOLS.get(call.name)
+    tool = _TOOLS.get(call.name) if call.name not in _BY_HAND or turn.human_dm else None
     if tool is None:
         return ToolResult(call.id, f"Unknown tool {call.name!r}", True)
     if call.arguments is None:
@@ -354,6 +365,8 @@ class DMContext:
     clock: int | None = None  # the time in the story, see `clock.py`
     encounters: str = "off"  # how often creatures cross the party's path, see `wandering`
     met: str = ""  # who has just done so
+    # How to run engine code that may have to wait for a player's answer, see `asking.py`.
+    play: Callable[[Callable[[], object]], Awaitable] | None = None
     draft: Draft | None = None  # given, the reply is shown while it is being written
 
     @property
@@ -377,7 +390,7 @@ class DMOutcome:
 
 def build_prompt(context: DMContext, action: str, include_story: bool = True) -> str:
     turn = context.turn
-    results = "\n".join(f"- {fence(line)}" for line in turn.log) or "- none"
+    results = "\n".join(f"- {fence(line)}" for line in [*turn.before, *turn.log]) or "- none"
     sections = [f"Adventure: {fence(context.title)}"]
     if context.clock is not None:
         sections.append(time_line(context.clock))
@@ -533,7 +546,8 @@ def _end_cleanly(text: str, cut_short: bool) -> str:
 
 
 def _engine_account(context: DMContext) -> str:
-    return f"{context.scene} {prose.tell(context.turn.log)}\n\nWhat do you do?".strip()
+    told = prose.tell([*context.turn.before, *context.turn.log])
+    return f"{context.scene} {told}\n\nWhat do you do?".strip()
 
 
 @dataclass
@@ -577,8 +591,21 @@ async def _step(context: DMContext, conversation, allow_tools: bool, usage: "_Us
     return step
 
 
+async def _unhurried(
+    context: DMContext, act: Callable[[], list[ToolResult]], limit: asyncio.Timeout
+) -> list[ToolResult]:
+    """Run tools. Should a player be asked something, the model is given that time back."""
+    if context.play is None:
+        return act()
+    asker = context.turn.asker
+    before = asker.waited if asker else 0.0
+    results = await context.play(act)
+    limit.reschedule(limit.when() + context.turn.asker.waited - before)
+    return results
+
+
 async def _converse(
-    context: DMContext, action: str, notices: list[str], usage: _Usage
+    context: DMContext, action: str, notices: list[str], usage: _Usage, limit: asyncio.Timeout,
 ) -> str:
     system, user, tools = prompt_for(context, action)
     conversation = _start(context, system, user, tools)
@@ -592,11 +619,15 @@ async def _converse(
             notices.append(step.notice)
         if not step.tool_calls or not allow_tools:
             break
-        results = [
-            execute_tool(context.turn, call) if index < MAX_CALLS_PER_ROUND
-            else ToolResult(call.id, "Too many tool calls at once", True)
-            for index, call in enumerate(step.tool_calls)
-        ]
+
+        def run_tools(calls: list[ToolCall] = step.tool_calls) -> list[ToolResult]:
+            return [
+                execute_tool(context.turn, call) if index < MAX_CALLS_PER_ROUND
+                else ToolResult(call.id, "Too many tool calls at once", True)
+                for index, call in enumerate(calls)
+            ]
+
+        results = await _unhurried(context, run_tools, limit)
         conversation.add_tool_results(results)
     return without_leaks("\n\n".join(texts))
 
@@ -642,8 +673,8 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
                 entry.narrative for entry in context.history[-KNOWN_FOR:]
             ], context.place.kind)
     try:
-        async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
-            narrative = await _converse(context, action, notices, usage)
+        async with asyncio.timeout(TURN_TIMEOUT_SECONDS) as limit:
+            narrative = await _converse(context, action, notices, usage, limit)
             if narrative:
                 forgotten = await add_forgotten(
                     context, narrative, action, usage, execute_tool, SPAWN_SPEC)

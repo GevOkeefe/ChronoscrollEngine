@@ -24,6 +24,8 @@ def fight(*enemies, allies=1, class_name="fighter", **kwargs):
     turn.state.encounter.round = 3
     for enemy in turn.state.encounter.enemies:
         enemy.spent, enemy.hidden, enemy.invisible = [], 0, False
+    for character in turn.state.characters.values():  # see test_openings.py
+        character.reactions = {"opportunity": "off"}
     turn.log.clear()
     turn.outcomes.clear()
     return turn

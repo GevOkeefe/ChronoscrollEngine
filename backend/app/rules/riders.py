@@ -93,6 +93,9 @@ class Traits:
     surprise_attack: str = ""  # dice added to each hit on someone it surprised
     sneak_attack: str = ""  # dice added once a turn, as a rogue does
     ambusher: bool = False  # advantage against those it surprised
+    parry: int = 0  # added to its armor class against one blow, as its reaction
+    splits: bool = False  # cut or struck by lightning, it becomes two
+    catches_rocks: bool = False
     assassinate: bool = False  # the same against the slow; its hits on the surprised are critical
 
 
@@ -201,9 +204,14 @@ def read_traits(record: dict) -> Traits:
         found = re.search(r"extra \d+ \((\d+d\d+)\)", texts.get(name, ""))
         return found[1] if found else ""
 
+    reactions = {a["name"]: a["desc"] for a in record.get("reactions") or []}
+    parry = re.search(r"adds (\d) to its AC", reactions.get("Parry", ""))
     stopped = re.search(r"If the \w+ takes ([^,]+),", texts.get("Regeneration", ""))
     return Traits(
         pack_tactics="Pack Tactics" in texts,
+        parry=int(parry[1]) if parry else 0,
+        splits="Split" in reactions,
+        catches_rocks="Rock Catching" in reactions,
         martial_advantage=extra("Martial Advantage"),
         surprise_attack=extra("Surprise Attack"),
         sneak_attack=extra("Sneak Attack"),

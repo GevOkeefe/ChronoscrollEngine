@@ -43,6 +43,11 @@ story, and so do guards doing their duty.
   mimics and animated armor are too strong for a single hero of level 1, so none joins there.
 - The checks of words read English replies only.
 
+**Inspiration:** a model that is telling a story does not think of rewarding players (none of three clear cases in a test). So it is
+asked separately, after every five actions in the players' own words: which one stands out, and what kind is it? The server decides what that is worth.
+With gemma-4-e4b, 7 of 7 deserving actions were found and none of 13 ordinary groups was rewarded, in about 1.5 seconds each.
+The question runs in the background, so nobody waits for it.
+
 **Story text:** the narration carries no dice, damage or hit points; the numbers stay in the dice
 log above each reply. What the server adds to the story says it in words: somebody "is hurt", or "is badly hurt" with half
 of their hit points or less. If the model copies such numbers into its reply, that part of the sentence is cut.
@@ -61,7 +66,7 @@ While a person is DM, the AI is not asked anything:
   their turn.
 - **The DM panel** has a box for replying to an action or narrating freely, and a
   toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
-  take items and gold, set conditions and add companions.
+  take items and gold, set conditions, add companions and give [inspiration](characters.md#heroic-inspiration).
   Tick **Lying in wait** to let new monsters [ambush](combat.md#ambush-and-surprise) the party; otherwise they never do.
   During a fight, creatures [hide](combat.md#hiding-and-searching) by themselves; you can still harm one nobody sees.
 - **The place:** **Change** above the story sets [where the party is](playing.md#where-the-party-is): name, kind and light.
@@ -79,6 +84,7 @@ While a person is DM, the AI is not asked anything:
   standing), up to 100,000 gp at once and any damage dice the game can roll.
 - **Monster turns:** the DM chooses a target, uses **Auto attack**, or has it hold back.
   **Monsters attack automatically** lets the server play every monster instead.
+- **Reactions:** if a monster's turn makes a player decide, your button waits with everyone until they answer, 20 seconds at most.
 - **Rests, loot searches, summoning and escapes** work as before; the game writes a short
   plain account, and the DM can add to it.
 

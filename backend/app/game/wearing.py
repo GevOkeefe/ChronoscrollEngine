@@ -218,7 +218,7 @@ class WearingMixin:
                 encounter.bonus_used = encounter.bonus_spell = True
             if spell.level > highest:
                 needed = 10 + spell.level
-                roll = self.check(actor, ability)
+                roll = self.check(actor, ability, dc=needed)
                 read = roll.total >= needed
                 self.record(
                     f"{actor.name} {ability} check to read the scroll vs DC {needed}: "
@@ -256,7 +256,7 @@ class WearingMixin:
         actor.gold_cp -= price * 100
         actor.remove_item(item.id)
         self.record(f"{actor.name} spends {price} gp on fine ink to copy {spell.name}")
-        roll = self.check(actor, "arcana")
+        roll = self.check(actor, "arcana", dc=dc)
         copied = roll.total >= dc
         self.record(
             f"{actor.name} arcana check to copy the spell vs DC {dc}: {roll.breakdown}, "

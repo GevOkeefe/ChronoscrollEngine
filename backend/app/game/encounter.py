@@ -45,17 +45,22 @@ def check_can_leave(turn: TurnContext, kind: str, approach: str) -> None:
 
 
 def _flee(turn: TurnContext, runners: list[Character]) -> bool:
-    escaped = 0
+    caught = []
     for character in runners:
         skill = max(("athletics", "acrobatics"), key=character.skill_modifier)
-        roll = turn.check(character, skill)
+        roll = turn.check(character, skill, dc=FLEE_DC)
         passed = roll.total >= FLEE_DC
-        escaped += passed
+        if not passed:
+            caught.append(character)
         turn.record(
             f"{character.name} {skill} to get away vs DC {FLEE_DC}: {roll.breakdown}, "
             f"{'clear' if passed else 'caught'}", PASSED if passed else FAILED,
         )
-    if escaped * 2 >= len(runners):  # a group check: half the party carries the rest
+    turn.leave_party_openings(caught)
+    if not turn.living_enemies():  # one of them met its end on a shield of ice, say
+        turn.end_if_won()
+        return True
+    if len(caught) * 2 <= len(runners):  # a group check: half the party carries the rest
         turn.stay_haunted()
         turn.end_encounter("The party escapes; the encounter is over")
         return True
@@ -85,7 +90,7 @@ def _negotiate(turn: TurnContext, proposal: RestProposal) -> bool:
         for c in standing
     )
     dc = min(MAX_DC, NEGOTIATE_BASE_DC + len(turn.living_enemies()))
-    roll = turn.check(speaker, proposal.approach, "advantage" if helped else "none")
+    roll = turn.check(speaker, proposal.approach, "advantage" if helped else "none", dc=dc)
     success = roll.total >= dc
     turn.record(
         f"{speaker.name} {proposal.approach} vs DC {dc}: {roll.breakdown}, "

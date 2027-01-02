@@ -34,7 +34,7 @@ def struck(turn, *rolls, target="c1", enemy="goblin-1", fallback=1):
 
 def shielded(**kwargs):
     turn = wizard("shield", **kwargs)
-    turn.actor.auto_shield = True
+    turn.actor.reactions = {**turn.actor.reactions, "shield": "auto"}
     return turn
 
 
@@ -71,7 +71,7 @@ def test_shield_needs_the_switch_a_slot_and_a_clear_head(change):
     turn = shielded()
     actor = turn.actor
     if change == "switch":
-        actor.auto_shield = False
+        actor.reactions = {**actor.reactions, "shield": "off"}
     elif change == "slots":
         for pool in actor.spell_slots.values():
             pool.used = pool.max
@@ -388,6 +388,7 @@ def test_laughter_fells_and_blows_may_end_it():
 
 def test_a_stinking_cloud_asks_for_a_save_every_turn():
     turn = wizard("stinking_cloud", enemies=("goblin", "zombie"))
+    turn.actor.reactions = {"opportunity": "off"}
     turn.cast("stinking_cloud", 3, None)
     assert turn.state.spells[0].targets == ["goblin-1"]  # the undead do not breathe
     turn.rng = ScriptedRng(1)
@@ -459,15 +460,16 @@ def test_the_shield_switch_is_the_players_own(client):  # noqa: F811
     if "shield" not in spells:
         spells = [*spells[:-1], "shield"]
     own = seat.make_character("wizard", spells=spells)
-    assert own["auto_shield"] is False
-    response = seat.call("PATCH", "/api/character/reactions", json={"shield": True})
+    assert [r["mode"] for r in own["reactions"] if r["key"] == "shield"] == ["ask"]
+    wanted = {"reaction": "shield", "mode": "auto"}
+    response = seat.call("PATCH", "/api/character/reactions", json=wanted)
     assert response.status_code == 200
-    assert seat.state()["characters"][0]["auto_shield"] is True
-    assert client.patch("/api/character/reactions", json={"shield": True}).status_code == 401
-    bad = seat.call("PATCH", "/api/character/reactions", json={"shield": "maybe"})
+    assert seat.setting("shield") == "auto"
+    assert client.patch("/api/character/reactions", json=wanted).status_code == 401
+    bad = seat.call("PATCH", "/api/character/reactions", json={**wanted, "mode": "maybe"})
     assert bad.status_code == 422
     guest = Seat(client, client.post("/api/session/join", json={
         "join_code": seat.join_code, "player_name": "Guest"}).json())
     guest.make_character()
-    refused = guest.call("PATCH", "/api/character/reactions", json={"shield": True})
-    assert refused.status_code == 422 and "does not know Shield" in refused.text
+    refused = guest.call("PATCH", "/api/character/reactions", json=wanted)
+    assert refused.status_code == 422 and "no such reaction" in refused.text

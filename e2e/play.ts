@@ -92,6 +92,14 @@ export async function makeCharacter(
   await expect(hitPoints(page)).toHaveText(promised!); // the sheet that was previewed
 }
 
+/** A turn in a fight stays open after the action while a bonus action is left: end it. */
+export async function endTurn(page: Page) {
+  const end = page.getByRole("button", { name: "End turn" });
+  if (!await end.isVisible()) return;
+  await end.click();
+  await expect(end).toBeHidden();
+}
+
 export async function act(page: Page, text: string) {
   const before = await story(page).count();
   await page.getByLabel("Action description").fill(text);

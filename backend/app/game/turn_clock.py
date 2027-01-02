@@ -99,6 +99,8 @@ class TurnClockMixin:
     async def stop_clocks(self) -> None:
         """At shutdown, before the database goes away."""
         self._clocks.clear()
+        for asker in list(self._askers.values()):
+            asker.close()
         running = list(self._clock_tasks)
         for task in running:
             task.cancel()
@@ -118,7 +120,7 @@ class TurnClockMixin:
         """Start, keep, pause or stop the clock to match the state of the game."""
         turn = watched_turn(snapshot)
         # While the DM is answering nobody can act, and an empty table is not hurried.
-        if (turn is None or self._hub.active_turn(session_id)
+        if (turn is None or self._hub.active_turn(session_id) or self.open_question(session_id)
                 or not self._hub.occupied(session_id)):
             self._stop_clock(session_id)
             return

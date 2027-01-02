@@ -11,6 +11,7 @@ from app.game.ailments import AilmentsMixin
 from app.game.aloft import AloftMixin
 from app.game.ambush import AmbushMixin
 from app.game.archery import ArcheryMixin
+from app.game.asking import AskerMixin
 from app.game.beast import BeastMixin
 from app.game.calling import CallingMixin
 from app.game.calming import CalmingMixin
@@ -28,12 +29,17 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
 from app.game.ferocity import FerocityMixin
 from app.game.fields import FieldsMixin
 from app.game.hiding import HidingMixin
+from app.game.inspiration import InspirationMixin
 from app.game.instants import InstantsMixin
 from app.game.light import LightMixin, gloom
 from app.game.lures import LuresMixin
 from app.game.nightmares import NightmaresMixin
+from app.game.open_turn import OpenTurnMixin
+from app.game.openings import OpeningsMixin
 from app.game.possession import PossessionMixin
 from app.game.powers import PowersMixin
+from app.game.readied import ReadiedMixin
+from app.game.retorts import RetortsMixin
 from app.game.rising import RisingMixin
 from app.game.strikes import StrikesMixin
 from app.game.sustained import Strike, SustainedMixin
@@ -63,6 +69,8 @@ class TurnContext(
     FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin, HidingMixin,
     PossessionMixin, LightMixin, CallingMixin, DeedsMixin, SustainedMixin, CalmingMixin,
     FieldsMixin, InstantsMixin, AloftMixin, BeastMixin, NightmaresMixin,
+    AskerMixin, InspirationMixin, OpenTurnMixin, ReadiedMixin,
+    OpeningsMixin, RetortsMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -168,8 +176,8 @@ class TurnContext(
         encounter = self.state.encounter
         encounter.enemies, encounter.order = [], []
         encounter.current = encounter.round = 0
-        encounter.bonus_used, encounter.extra_actions = False, 0
-        encounter.bonus_spell, encounter.reacted = False, []
+        encounter.begin_turn()
+        encounter.reacted = []
         encounter.braved, encounter.surprised = [], []
         self.settle_spirits()
         self.record(message)
@@ -215,7 +223,8 @@ class TurnContext(
             if enemy.hp <= 0 or companion.hp <= 0:
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
-            hit, critical, roll_text = self.aim_at(enemy, attack.to_hit, mode)
+            hit, critical, roll_text = self.aim_at(
+                enemy, attack.to_hit, mode, melee=attack.melee)
             prefix = f"{companion.name} attacks {enemy.name} ({attack.name}): {roll_text}"
             if not hit:
                 self.record(f"{prefix}, miss", FAILED)
@@ -239,6 +248,11 @@ class TurnContext(
             return
         if self.under(enemy.id, "loses_turn"):
             tags = [e.tag for _, e in self.spells_on(enemy.id) if e.loses_turn]
+            if any(s.spell == "fear" for s, _ in self.spells_on(enemy.id)):
+                self.as_it_leaves(enemy)
+                enemy.engaged = False
+                if enemy.hp <= 0:
+                    return
             self.record(f"{enemy.name} is {tags[0]} and does nothing")
             return
         enemy.prone = False
@@ -274,7 +288,11 @@ class TurnContext(
         failures = character.death_failures
         bonus = sum(amount for amount, _ in self._extras(character.id, "save", "death"))
         hopeful = any("death" in e.advantage_on for _, e in self.spells_on(character.id))
-        message = character.death_save(self.rng, bonus, "advantage" if hopeful else "none")
+        message = character.death_save(
+            self.rng, bonus, "advantage" if hopeful else "none",
+            lambda roll: self.second_chance(
+                character, roll, f"{character.name}'s death save", 10 - bonus),
+        )
         return self.record(message, FAILED if character.death_failures > failures else PASSED)
 
     # --- player actions ---------------------------------------------------
@@ -293,14 +311,16 @@ class TurnContext(
         stuck = INCAPACITATING & set(actor.conditions)
         if (
             stuck and actor.status == "ok" and self.living_enemies()
-            and intent.type not in ("pass", "death_save")
+            and intent.type not in ("pass", "death_save", "end")
         ):
             raise RuleError(f"{actor.name} is {min(stuck)} and can only hold back")
         if actor.status == "ok" and self.berserk_with(actor) and intent.type in (
             "check", "escape", "wake", "stanch", "cut"
         ):
             self.act_freely()
-        if intent.type == "death_save":
+        if intent.type == "end":
+            self.action_used = True
+        elif intent.type == "death_save":
             self.record_death_save(actor)
             self.action_used = True
         elif actor.status != "ok":
@@ -343,6 +363,10 @@ class TurnContext(
             )
         elif intent.type == "again":
             self.strike_again(_required(intent.spell, "spell"), intent.target_id)
+        elif intent.type == "ready":
+            self.hold_ready(
+                intent.trigger or "", intent.second_target_id or "", intent.item or "",
+                intent.spell or "", intent.slot_level)
         elif intent.type == "change":
             self.change_form()
         elif intent.type == "escape":
@@ -389,14 +413,16 @@ class TurnContext(
             raise RuleError(f"Cast {spell.name} from the Companions panel")
         if spell.reaction:
             raise RuleError(
-                f"{spell.name} is a reaction: switch it on under Spells on your sheet, and "
-                "it is cast when it stops a hit"
+                f"{spell.name} is a reaction: it is cast when its moment comes, as you choose "
+                "under Reactions on your sheet"
             )
         # In a fight some spells take the bonus action, and then only a cantrip may follow.
         encounter = self.state.encounter
         quick = metamagic == "quickened" or spell.bonus_action and bool(self.living_enemies())
         if quick and encounter.bonus_used:
             raise RuleError("You have already used your bonus action this turn")
+        if quick and encounter.big_spell:
+            raise RuleError("After a spell with your action no bonus-action spell is possible")
         if encounter.bonus_spell and spell.level:
             raise RuleError("After a bonus-action spell only a cantrip can be cast this turn")
         # Asking for no particular slot uses the feat's free casting if it is left.
@@ -433,6 +459,8 @@ class TurnContext(
                 self.heightened = other if metamagic == "heightened" else ""
             if quick:
                 encounter.bonus_used = encounter.bonus_spell = True
+            elif spell.level:
+                encounter.big_spell = bool(self.living_enemies())
             self._show_hand(spell, choice)
             if self.counters(spell, slot_text, seen):
                 raise Countered
@@ -590,9 +618,15 @@ class TurnContext(
 
     def _attack_roll(
         self, bonus: int, armor_class: int, advantage: Advantage, crit_range: int = 20,
-        roller: str = "", weapon: bool = False,
+        roller: str = "", weapon: bool = False, what: str = "",
     ) -> tuple[bool, bool, str]:
+        """`what` names the attack for a player who may roll again."""
         roll = self._to_hit(bonus, advantage, roller, weapon)
+        if what and roller in self.state.characters and (
+            roll.natural == 1 or roll.natural < crit_range and roll.total < armor_class
+        ):
+            roll = self.second_chance(
+                self.state.characters[roller], roll, what, armor_class, failed=True)
         critical = roll.natural >= crit_range
         hit = critical or (roll.natural != 1 and roll.total >= armor_class)
         return hit, critical, f"{roll.breakdown} vs AC {armor_class}"
@@ -643,7 +677,7 @@ class TurnContext(
             message += self.wake(enemy) + self.shake_caster(enemy, amount)
         if standing and enemy.hp == 0:
             message += self.fallen(enemy)
-        return message
+        return message + self.split(enemy, damage_type)
 
     def fallen(self, enemy: Enemy) -> str:
         """What follows a creature's last breath: to be added to the line that tells of it."""
@@ -652,7 +686,9 @@ class TurnContext(
         if MONSTERS[enemy.monster].haunts:
             self.state.encounter.haunted = 0
         told = self.change_back(enemy)
-        told += f"{self.stop_casters()}. {self.award_xp([enemy])}"
+        told += self.stop_casters()
+        if gained := self.award_xp([enemy]):
+            told += f". {gained}"
         self.state.loot.remains = [
             *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)
         ][-MAX_LISTED_ENEMIES:]
@@ -663,7 +699,10 @@ class TurnContext(
         party = [c for c in self.state.characters.values() if c.status != "dead"]
         if not party:
             return "No one is left to learn from it"
-        share = sum(MONSTERS[e.monster].xp for e in overcome) // len(party)
+        share = sum(
+            MONSTERS[e.monster].xp for e in overcome if not e.offspring) // len(party)
+        if not share:
+            return ""
         for character in party:
             character.xp += share
         return f"Each party member gains {share} XP"

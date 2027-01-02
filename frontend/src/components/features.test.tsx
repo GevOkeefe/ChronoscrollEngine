@@ -162,9 +162,9 @@ test("Fast Hands use a potion as a bonus action", async () => {
   }]);
 });
 
-test("the sheet uses abilities that cost nothing, and has the Cutting Words switch", async () => {
+test("the sheet uses abilities that cost nothing, and the switches for reactions", async () => {
   const onUse = vi.fn();
-  const onAutoCuttingWords = vi.fn();
+  const onReaction = vi.fn();
   render(<CharacterSheet
     character={{
       ...ora, class_name: "bard", subclass: "lore", effects: { exhausted: "2", sacred: "3" },
@@ -172,30 +172,23 @@ test("the sheet uses abilities that cost nothing, and has the Cutting Words swit
         key: "hide", name: "Hide", resource: "", action: "bonus", description: "Out of sight.",
         target: "", needs_slot: false, needs_amount: false, fight_only: true,
       }],
+      reactions: [{
+        key: "cutting_words", name: "Cutting Words", about: "Spoils a hit.",
+        cost: "an inspiration die", mode: "ask", modes: ["off", "auto", "ask"],
+      }],
     } as unknown as Character}
-    rules={rules} onAutoCuttingWords={onAutoCuttingWords}
+    rules={rules} onReaction={onReaction}
     play={{ characters: [ora], enemies: [{ id: "g1", name: "Goblin" }], disabled: false, onUse }} />);
   expect(screen.getByText("Exhausted (level 2)")).toBeTruthy();
   expect(screen.getByText("Sacred weapon (+3 to hit)")).toBeTruthy();
   await userEvent.click(screen.getByRole("tab", { name: "Combat" }));
   await userEvent.click(screen.getByRole("button", { name: "Use Hide" }));
   expect(onUse).toHaveBeenCalledWith(expect.objectContaining({ ability: "hide" }));
-  await userEvent.click(screen.getByLabelText(/Use Cutting Words/));
-  expect(onAutoCuttingWords).toHaveBeenCalledWith(true);
-});
-
-test("a monk decides whether ki goes into throwing missiles back", async () => {
-  const onAutoThrowBack = vi.fn();
-  const monk = (level: number) => (
-    <CharacterSheet character={{ ...ora, class_name: "monk", level } as unknown as Character}
-      rules={rules} onAutoThrowBack={onAutoThrowBack}
-      play={{ characters: [ora], enemies: [], disabled: false, onUse: vi.fn() }} />);
-  const { rerender } = render(monk(2));
-  await userEvent.click(screen.getByRole("tab", { name: "Combat" }));
-  expect(screen.queryByLabelText(/Throw a caught missile back/)).toBeNull();
-  rerender(monk(3));
-  await userEvent.click(screen.getByLabelText(/Throw a caught missile back/));
-  expect(onAutoThrowBack).toHaveBeenCalledWith(true);
+  const setting = screen.getByLabelText("Cutting Words: when to use it") as HTMLSelectElement;
+  expect(setting.value).toBe("ask");
+  expect(screen.getByText("Spoils a hit. Costs an inspiration die.")).toBeTruthy();
+  await userEvent.selectOptions(setting, "Automatic");
+  expect(onReaction).toHaveBeenCalledWith("cutting_words", "auto");
 });
 
 const swaps = [

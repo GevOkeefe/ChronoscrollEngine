@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactElement } from "react";
 import {
-  ABILITIES, api, label, useRequest, type Rules, type Snapshot, type Turn,
+  ABILITIES, api, awaitsAnswer, label, useRequest, type Rules, type Snapshot, type Turn,
 } from "../api";
 import { CharacterSheet } from "./CharacterSheet";
 import { MonsterPicker } from "./MonsterPicker";
@@ -20,6 +20,7 @@ const ACTIONS: Record<string, { title: string; fields: Field[] }> = {
   damage_character: { title: "Harm a character", fields: ["character", "dice", "reason"] },
   heal_character: { title: "Heal a character", fields: ["character", "dice"] },
   cure: { title: "Cure lasting harm", fields: ["character"] },
+  award_inspiration: { title: "Give inspiration", fields: ["character"] },
   damage_enemy: { title: "Harm a monster", fields: ["enemy", "dice"] },
   grant_item: { title: "Give an item", fields: ["character", "item", "quantity", "type"] },
   remove_item: { title: "Take an item", fields: ["character", "owned", "quantity"] },
@@ -46,7 +47,7 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
   const base = `/session/${snapshot.session.id}/dm`;
   const { characters, encounter, turns } = snapshot;
 
-  const unanswered = turns.filter((t) => !t.narrative && t.character_id);
+  const unanswered = turns.filter(awaitsAnswer);
   // The oldest waiting action comes first unless the DM chose otherwise.
   const target: Turn | undefined = replyTo === ""
     ? undefined
@@ -147,6 +148,7 @@ export function DmPanel({ snapshot, rules, token, onLookUp }: {
       case "heal_character":
         return { character_id, dice: written("dice", "1d6") };
       case "cure":
+      case "award_inspiration":
         return { character_id };
       case "damage_enemy":
         return { enemy_id: pick("enemy", living.map((e) => e.id)), dice: written("dice", "1d6") };

@@ -155,10 +155,7 @@ def swap(character: Character, kind: str, out: str, into: str) -> str:
         **character.features, mark: [*character.picked(mark), str(character.level)]}
     if kind == "spell":
         character.spells = [into if s == out else s for s in character.spells]
-        if out == "shield":
-            character.auto_shield = False
-        if out == "counterspell":
-            character.auto_counterspell = False
+        character.reactions = {k: v for k, v in character.reactions.items() if k != out}
         return f"{character.name} learns {SPELLS[into].name} in place of {SPELLS[out].name}"
     character.features = {**character.features, kind: [
         into if i == out else i for i in character.picked(kind)]}

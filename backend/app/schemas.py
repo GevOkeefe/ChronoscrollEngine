@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.game.engine import Intent
 from app.rules.creation import Choices
+from app.rules.reactions import Mode
 
 _PRINTABLE = r"^[^\x00-\x1f\x7f<>]+$"
 
@@ -174,11 +175,18 @@ class DmNarration(_Body):
     end_turn: bool = False
 
 
+class Answer(_Body):
+    """To a question in the middle of a turn: the key of an option, or "no"."""
+
+    question_id: UUID
+    answer: _text(40)
+
+
 class DmAction(_Body):
     tool: Literal[
         "ability_check", "party_check", "spawn_enemy", "damage_character",
         "heal_character", "damage_enemy", "heal_enemy", "grant_item", "remove_item", "change_gold",
-        "set_condition", "add_companion", "cure",
+        "set_condition", "add_companion", "cure", "award_inspiration",
     ]
     args: dict[str, str | int | bool] = Field(max_length=8)
 
@@ -197,13 +205,11 @@ class UseAbility(_Body):
     cure: bool = False  # Lay on Hands: end a disease or poison instead of healing
 
 
-class Reactions(_Body):
-    """Which reactions the server may take; one left out stays as it is."""
+class SetReaction(_Body):
+    """Whether the server takes a reaction by itself, asks, or never takes it."""
 
-    shield: bool | None = None
-    counterspell: bool | None = None
-    cutting_words: bool | None = None
-    throw_back: bool | None = None
+    reaction: _text(40)
+    mode: Mode
 
 
 class ChooseFeatures(_Body):

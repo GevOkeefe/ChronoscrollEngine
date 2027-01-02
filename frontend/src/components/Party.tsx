@@ -46,7 +46,7 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                     low={character.max_hp / 4} high={character.max_hp / 2} optimum={character.max_hp}
                     aria-label={`${character.name} hit points`} />
                   {(character.conditions.length > 0 || character.status !== "ok" || enchanted
-                    || character.flying) && (
+                    || character.flying || character.heroic_inspiration) && (
                     <span className="chips">
                       {character.status !== "ok" && (
                         <span className="chip bad">{label(character.status)}</span>
@@ -54,6 +54,12 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                       {character.conditions.map((c) => (
                         <span key={c} className="chip bad">{label(c)}</span>
                       ))}
+                      {character.heroic_inspiration && (
+                        <span className="chip good"
+                          title="Heroic Inspiration: one failed d20 can be rolled again">
+                          Inspired
+                        </span>
+                      )}
                       {character.flying && (
                         <span className="chip"
                           title="Creatures that can neither fly nor shoot attack at a disadvantage. Striking hand to hand brings the flyer down until their next turn">

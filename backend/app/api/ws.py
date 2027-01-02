@@ -67,6 +67,9 @@ async def session_socket(websocket: WebSocket, session_id: UUID) -> None:
         clock = websocket.app.state.manager.turn_clock(room)
         if clock:
             await websocket.send_json({"type": "turn_clock", "clock": clock})
+        question = websocket.app.state.manager.open_question(room)
+        if question:
+            await websocket.send_json({"type": "question", "question": question})
         hub.publish_presence(room)
         websocket.app.state.manager.presence_changed(room)
         while True:

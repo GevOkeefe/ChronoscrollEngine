@@ -12,7 +12,7 @@ from app.game.aloft import aloft
 from app.game.archery import stays_back, web_cutters
 from app.game.beast import beast_view
 from app.game.engine import (
-    ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
+    ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal, TurnContext,
 )
 from app.game.journal import Journal, name_key
 from app.game.place import Place, known_places, place_of
@@ -27,7 +27,7 @@ from app.models import (
 from app.rules import features
 from app.rules.character import Character, Item
 from app.rules.choosing import pending, settle, swaps
-from app.rules import gear
+from app.rules import gear, reactions
 from app.rules.data import ABILITIES, SKILLS
 from app.rules.items import description
 from app.rules.monsters import ALL_MONSTERS
@@ -42,7 +42,7 @@ SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "temp_from",
-    "armor_class", "auto_shield", "auto_counterspell", "auto_cutting_words", "auto_throw_back",
+    "armor_class", "reactions", "heroic_inspiration",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
@@ -271,6 +271,7 @@ def character_view(character: Character) -> dict:
         "caster": rules.caster,
         "resources": resource_view(character),
         "abilities_available": ability_view(character),
+        "reactions": reactions.view(character),
         **sheet_figures(character),
         "next_level_xp": next_level_xp(character.level),
         "level_up": level_up_choices(character) if can_level_up(character) else None,
@@ -298,10 +299,14 @@ def turn_view(row: TurnRow) -> dict:
     }
 
 
-async def recent_turns(db: AsyncSession, session_id: str, limit: int) -> list[TurnRow]:
+async def recent_turns(
+    db: AsyncSession, session_id: str, limit: int, told: bool = False
+) -> list[TurnRow]:
+    """The latest turns, oldest first. `told` leaves out the first part of a turn in a
+    fight, which the entry at its end tells once more."""
     query = (
         select(TurnRow)
-        .where(TurnRow.session_id == session_id)
+        .where(TurnRow.session_id == session_id, *([~UNTOLD] if told else []))
         .order_by(TurnRow.sequence.desc())
         .limit(limit)
     )
@@ -390,6 +395,19 @@ async def token_usage(db: AsyncSession, session_id: str) -> dict:
             "turns": int(row[3])}
 
 
+# Entries that are no part of the story: an action after which the turn stayed open (the
+# entry at its end tells it, see `open_turn.py`), and a reward.
+UNTOLD = TurnRow.intent.has_key("untold")
+
+
+def _bonus_options(state: GameState) -> list[str]:
+    """What the turn is still open for, once its action is taken."""
+    encounter = state.encounter
+    if not encounter.acted or encounter.active_id not in state.characters:
+        return []
+    return TurnContext(state, encounter.active_id).bonus_options()
+
+
 async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
     session = await db.get_one(SessionRow, session_id)
     state = await load_state(db, session)
@@ -438,7 +456,8 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
             {"id": key, "name": name} for key, name in names.items()
             if key not in state.characters
         ],
-        "encounter": state.encounter.model_dump() | {"enemies": [
+        "encounter": state.encounter.model_dump(exclude={"untold"}) | {
+            "bonus_options": _bonus_options(state), "enemies": [
             e.model_dump() | {
                 "monster": ALL_MONSTERS[e.monster].poses_as or e.monster,  # a secret
                 "armor_class": magic.enemy_armor_class(state, e),

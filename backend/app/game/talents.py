@@ -88,7 +88,7 @@ class TalentsMixin:
         actor = self.actor
         sharpest = max(self.living_enemies(), key=lambda e: MONSTERS[e.monster].perception)
         needed = MONSTERS[sharpest.monster].perception
-        roll = self.check(actor, "stealth")
+        roll = self.check(actor, "stealth", dc=needed)
         found = roll.total < needed
         self.record(
             f"{actor.name} tries to hide: stealth {roll.breakdown} vs passive perception "
@@ -196,23 +196,30 @@ class TalentsMixin:
                 guard.id != target.id and guard.chose("style", "protection")
                 and guard.status == "ok" and "blinded" not in guard.conditions
                 and any(i.worn and i.place == "shield" for i in guard.items)
-                and self.can_react(guard)
+                and self.can_react(guard) and self.reacts(
+                    guard, "protection", f"{enemy.name} attacks {target.name}")
             ):
                 self.react(guard)
                 self.record(f"{guard.name} holds a shield before {target.name}")
                 return _combine(mode, "disadvantage")
         return mode
 
-    def cut_short(self, enemy: Enemy, roll: D20Result, armor: int) -> D20Result:
+    def cut_short(
+        self, enemy: Enemy, target: Character | Companion, roll: D20Result, armor: int
+    ) -> D20Result:
         """Cutting Words: a bard who allows it spends a die where it could spoil the hit."""
         if "charmed" in MONSTERS[enemy.monster].condition_immunities:
             return roll
         for bard in self.state.characters.values():
             sides = 8 if bard.level >= 5 else 6
             if (
-                not bard.auto_cutting_words or not bard.has("cutting_words")
+                not bard.has("cutting_words")
                 or bard.status != "ok" or roll.total - armor >= sides
                 or not remaining(bard, "inspiration") or not self.can_react(bard)
+                or not self.reacts(
+                    bard, "cutting_words",
+                    f"{enemy.name} hits {target.name}: {roll.total} against AC {armor}",
+                    f"Bardic Inspiration, a d{sides}")
             ):
                 continue
             self.react(bard)
@@ -226,15 +233,20 @@ class TalentsMixin:
         return roll
 
     def lessen(
-        self, target: Character, parts: list[tuple[int, str]], missile: bool
+        self, enemy: Enemy, target: Character, parts: list[tuple[int, str]], missile: bool
     ) -> list[tuple[int, str]]:
         """What the one who is hit can still do about it: Uncanny Dodge, Deflect Missiles."""
-        dodges = target.has("uncanny_dodge")
-        deflects = missile and target.has("deflect_missiles")
+        announced = sum(amount for amount, _ in parts)
         if (
-            not (dodges or deflects) or not sum(amount for amount, _ in parts)
-            or target.status != "ok" or "blinded" in target.conditions
+            not announced or target.status != "ok" or "blinded" in target.conditions
             or not self.can_react(target)
+        ):
+            return parts
+        struck = f"{enemy.name} hits {target.name} for {announced} damage"
+        dodges = target.has("uncanny_dodge") and self.reacts(target, "uncanny_dodge", struck)
+        if not dodges and not (
+            missile and target.has("deflect_missiles")
+            and self.reacts(target, "deflect_missiles", struck)
         ):
             return parts
         self.react(target)
@@ -254,11 +266,13 @@ class TalentsMixin:
         """A caught missile returns to whoever sent it, for 1 ki and as part of the same
         reaction, if the player allows it."""
         if (
-            not monk.auto_throw_back or not monk.has("deflect_missiles")
-            or not remaining(monk, "ki") or monk.status != "ok" or enemy.hp <= 0
+            not monk.has("deflect_missiles") or not remaining(monk, "ki")
+            or monk.status != "ok" or enemy.hp <= 0
             or _BOULDER.search(attack.name) or self.spares(monk, enemy)
             # Nobody gives up a hiding place without being asked.
             or self.unseen(monk) or self.under(monk.id, "turns_away")
+            or not self.reacts(
+                monk, "throw_back", f"{monk.name} has caught what {enemy.name} sent", "1 ki")
         ):
             return []
         spend(monk, "ki")
@@ -290,22 +304,14 @@ class TalentsMixin:
             # Nobody gives up a hiding place, or burns themselves, without being asked.
             or self.unseen(target) or self.under(target.id, "turns_away")
             or MONSTERS[enemy.monster].traits.searing
+            or not self.reacts(
+                target, "giant_killer", f"{enemy.name} has attacked {target.name} up close")
         ):
             return []
-        weapon = self.berserk_with(target) or _close_weapon(target)
-        afar = weapon is not None and blow(target, weapon).ranged
+        weapon = self.berserk_with(target) or close_weapon(target)
         self.react(target)
         self.record(f"{target.name} strikes back")
-        # For this one blow the hunter is the one who acts.
-        before = self.actor_id, self.action_used, self.attacks_locked
-        self.actor_id, self.action_used, self.attacks_locked = target.id, False, False
-        try:
-            return [self.attack(
-                enemy.id, weapon.id if weapon else UNARMED,
-                "disadvantage" if afar else "none", strikes_only=1,
-            )]
-        finally:
-            self.actor_id, self.action_used, self.attacks_locked = before
+        return [self.strike_out_of_turn(target, enemy, weapon.id if weapon else UNARMED)]
 
     def _is_big(self, enemy: Enemy) -> bool:
         size = MONSTERS[enemy.monster].size
@@ -393,7 +399,7 @@ class TalentsMixin:
         return cost, second_id or others[0]
 
 
-def _close_weapon(character: Character) -> Item | None:
+def close_weapon(character: Character) -> Item | None:
     """The best weapon in the pack for a fight hand to hand, else a bow, else None."""
     weapons = [i for i in character.items if i.item_type == "weapon"]
 

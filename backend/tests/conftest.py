@@ -26,6 +26,20 @@ class ScriptedRng:
         return max(a, min(b, value))
 
 
+class Answers:
+    """Stands in for the players: gives these answers in turn, then "no"."""
+
+    waited = 0.0
+
+    def __init__(self, *answers: str):
+        self.answers = list(answers)
+        self.questions: list = []
+
+    def put(self, question) -> str:
+        self.questions.append(question)
+        return self.answers.pop(0) if self.answers else "no"
+
+
 # Subclasses without numeric combat bonuses, so test arithmetic stays simple.
 PLAIN_SUBCLASS = {"fighter": "bulwark", "wizard": "warding", "cleric": "tides"}
 
@@ -101,6 +115,8 @@ class FakeProvider:
         self.place: dict | Exception | list = {}
         self.place_questions: list[str] = []
         self.place_delay = 0.0
+        self.merit: dict | Exception = {"moment": "", "merit": "ordinary", "who": ""}
+        self.merit_questions: list[str] = []
         self.foes: list | Exception = []  # what threatens the party, when it is asked
         self.foes_questions: list[str] = []
 
@@ -115,6 +131,11 @@ class FakeProvider:
             if isinstance(answer, Exception):
                 raise answer
             return JsonReply(answer, 700, 90)
+        if "merit" in schema["properties"]:
+            self.merit_questions.append(turns[-1][1])
+            if isinstance(self.merit, Exception):
+                raise self.merit
+            return JsonReply(self.merit)
         if "kind" in schema["properties"]:
             self.place_questions.append(turns[-1][1])
             await asyncio.sleep(self.place_delay)

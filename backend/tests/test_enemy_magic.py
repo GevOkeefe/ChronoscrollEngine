@@ -381,7 +381,7 @@ def test_images_and_blur_guard_a_lamia():
 def counter(*enemies, switch=True, late=True):
     turn = wizard("counterspell", "shield", enemies=enemies, level=5)
     turn.actor.hp = turn.actor.max_hp = 60
-    turn.actor.auto_counterspell = switch
+    turn.actor.reactions = {"counterspell": "auto" if switch else "off"}
     turn.state.encounter.round = 5 if late else 1
     return turn
 
@@ -424,7 +424,7 @@ def test_when_nobody_can_counter(trouble):
     elif trouble == "down":
         turn.actor.hp = 0
         turn.state.characters["c2"] = turn.actor.model_copy(deep=True, update={
-            "id": "c2", "hp": 60, "auto_counterspell": False})
+            "id": "c2", "hp": 60, "reactions": {}})
     elif trouble == "reacted":
         turn.react(turn.actor)
     else:
@@ -435,7 +435,7 @@ def test_when_nobody_can_counter(trouble):
 
 def test_shield_and_counterspell_share_one_reaction_a_round():
     turn = counter("priest", "goblin")
-    turn.actor.auto_shield = True
+    turn.actor.reactions = {**turn.actor.reactions, "shield": "auto"}
     acts(turn, fallback=3)
     assert "Counterspell" in log(turn)
     acts(turn, 11, number=1, fallback=1)  # 15 hits, and Shield would have helped
@@ -446,7 +446,7 @@ def test_shield_and_counterspell_share_one_reaction_a_round():
 
 def test_the_players_shield_stops_magic_missile():
     turn = counter("night-hag", switch=False)
-    turn.actor.auto_shield = True
+    turn.actor.reactions = {**turn.actor.reactions, "shield": "auto"}
     turn.log.clear()
     turn.blast([turn.actor], "", 14, 10, "force", False, spell="magic_missile")
     turn.blast([turn.actor], "", 14, 10, "force", False, spell="magic_missile")
@@ -457,18 +457,21 @@ def test_the_switch_is_for_those_who_know_the_spell(client):
     seat = Seat(client, client.post("/api/session/new", json={
         "title": "Spells", "player_name": "Host"}).json())
     seat.make_character("wizard")  # level 1
-    refused = seat.call("PATCH", "/api/character/reactions", json={"counterspell": True})
-    assert refused.status_code >= 400 and "Counterspell" in refused.text
+    refused = seat.call("PATCH", "/api/character/reactions", json={
+        "reaction": "counterspell", "mode": "auto"})
+    assert refused.status_code == 422 and "no such reaction" in refused.text
     host = Seat(client, client.post("/api/session/new", json={
         "title": "Spells", "player_name": "Host"}).json())
     options = auto_choices("wizard", 5)
     if "counterspell" not in options["spells"]:
         options["spells"] = [*options["spells"][:-1], "counterspell"]
     host.make_character("wizard", level=5, spells=options["spells"])
-    done = host.call("PATCH", "/api/character/reactions", json={"counterspell": True})
+    done = host.call("PATCH", "/api/character/reactions", json={
+        "reaction": "counterspell", "mode": "auto"})
     assert done.status_code == 200
-    host.call("PATCH", "/api/character/reactions", json={"shield": False})
-    assert host.state()["characters"][0]["auto_counterspell"] is True
+    host.call("PATCH", "/api/character/reactions", json={
+        "reaction": "shield", "mode": "off"})
+    assert host.setting("counterspell") == "auto"
 
 
 # --- creatures that counter, and stronger magic -------------------------------------------
@@ -524,7 +527,7 @@ def test_when_it_cannot_counter(why_not):
 
 def test_the_counter_can_be_countered():
     turn = versus_mage("fireball", "counterspell")
-    turn.actor.auto_counterspell = True
+    turn.actor.reactions = {**turn.actor.reactions, "counterspell": "auto"}
     turn.cast("fireball", 3, foe(turn).id)
     assert "Mage 1's Counterspell is countered" in log(turn) and foe(turn).hp < 200
     assert turn.actor.spell_slots["3"].used == 2 and foe(turn).slots_used == {"3": 1}
@@ -543,7 +546,7 @@ def test_a_mage_vanishes():
     assert active(turn) == ["greater_invisibility"]
     assert turn.enemy_attack_mode(foe(turn), "c1", spell=True) == "advantage"
     assert turn.attack_mode(foe(turn).id) == "disadvantage"
-    turn.actor.auto_counterspell, turn.actor.spells = True, [*turn.actor.spells, "counterspell"]
+    turn.actor.reactions, turn.actor.spells = {"counterspell": "auto"}, [*turn.actor.spells, "counterspell"]
     acts(turn)
     assert "Mage 1 casts" in log(turn) and "Ada casts Counterspell" not in log(turn)
 

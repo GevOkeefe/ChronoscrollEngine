@@ -99,6 +99,7 @@ class AfflictionsMixin:
             return [self.record(f"The poison does nothing to {target.name}", PASSED)]
         roll = self.check(
             target, rider.ability, "advantage" if hardy else "none", save=True, foe=enemy,
+            dc=rider.dc,
         )
         saved = roll.total >= rider.dc
         lines = [self.record(
@@ -168,7 +169,7 @@ class AfflictionsMixin:
         if not target.hp or target.worn.unpoisoned or "poisoned" in target.conditions:
             return lines
         mode = "advantage" if self.hardy(target) else "none"
-        roll = self.check(target, "con", mode, save=True)
+        roll = self.check(target, "con", mode, save=True, dc=POISON_DC)
         saved = roll.total >= POISON_DC
         lines.append(self.record(
             f"{target.name} con save vs DC {POISON_DC}: {roll.breakdown}, "
@@ -276,7 +277,7 @@ class AfflictionsMixin:
         if not (grip and (grip.spell or grip.clings)):
             skill = max(("athletics", "acrobatics"), key=actor.skill_modifier)
         hindered = HINDERS_CHECKS & set(actor.conditions)
-        roll = self.check(actor, skill, "disadvantage" if hindered else "none")
+        roll = self.check(actor, skill, "disadvantage" if hindered else "none", dc=dc)
         free = roll.total >= dc
         self.action_used = True
         line = self.record(
@@ -324,7 +325,7 @@ class AfflictionsMixin:
             roll = self.check(
                 character, affliction.ability, "advantage" if hardy else
                 "disadvantage" if affliction.hard and source and source.hp else "none", save=True,
-                spell=bool(affliction.spell), foe=source,
+                spell=bool(affliction.spell), foe=source, dc=affliction.dc,
             )
             saved = roll.total >= affliction.dc
             self.record(

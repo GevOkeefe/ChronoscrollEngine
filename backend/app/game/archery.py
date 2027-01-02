@@ -135,7 +135,8 @@ class ArcheryMixin:
         start = len(self.log)
         for _ in range(strikes):
             hit, critical, rolled = self._attack_roll(
-                to_hit, WEB_AC, mode, roller=actor.id, weapon=not spell_key)
+                to_hit, WEB_AC, mode, roller=actor.id, weapon=not spell_key,
+                what=f"{actor.name} misses the web")
             line = f"{actor.name} cuts at the web around {target.name} with {name}: {rolled}"
             if not hit:
                 self.record(f"{line}, miss", FAILED)
