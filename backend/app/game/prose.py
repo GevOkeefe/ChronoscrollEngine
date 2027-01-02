@@ -10,7 +10,7 @@ _SKIPPED = re.compile(
     r"initiative| is still out of sight$|^Each party member gains \d+ XP$|^Savage Attacker:"
     r"|^Colossus Slayer:|^\w+ Spell \(\d+ sorcery"
     r"|^The last charge of |^The spell can affect \d+ hit points"
-    r"|^Mirror Image: d20|: d8 \[\d\]$|^(?:int|wis|cha) check vs DC", re.IGNORECASE
+    r"|^Mirror Image: d20|^Efreeti Bottle: d100|: d8 \[\d\]$|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
 
 # "(resistant to fire)", and what kept a creature standing, with its dice.
@@ -134,6 +134,7 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"(casts Shield(?: \([^)]*\))?): AC \d+$", r"\1"),
     (r"([Ii]mage\b.*? bursts), \d+ left", r"\1"),
     (r" \(\d+ vs DC \d+\)", ""),
+    (r"^Blink: d20 \[\d+\], ", ""),
 ))
 
 

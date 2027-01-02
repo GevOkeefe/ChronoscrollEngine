@@ -16,6 +16,7 @@ from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
 from app.game.ledger import apply_story_changes
+from app.game.clock import prompt_line as time_line
 from app.game.place import Place
 from app.game.place import prompt_section as place_line
 from app.game.prompt_state import state_json
@@ -350,6 +351,7 @@ class DMContext:
     reply_length: str = "normal"  # the host's setting: short, normal or long
     journal: dict = field(default_factory=dict)  # what the story established earlier
     place: Place = field(default_factory=Place)  # where the party is
+    clock: int | None = None  # the time in the story, see `clock.py`
     encounters: str = "off"  # how often creatures cross the party's path, see `wandering`
     met: str = ""  # who has just done so
     draft: Draft | None = None  # given, the reply is shown while it is being written
@@ -377,6 +379,8 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
     turn = context.turn
     results = "\n".join(f"- {fence(line)}" for line in turn.log) or "- none"
     sections = [f"Adventure: {fence(context.title)}"]
+    if context.clock is not None:
+        sections.append(time_line(context.clock))
     if line := place_line(context.place):
         sections.append(line)
     if include_story:

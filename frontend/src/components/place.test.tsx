@@ -69,3 +69,15 @@ test("the dark says who has a light and who sees nothing, and the light can go o
   expect(container.textContent).toContain("nobody has a light");
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+test("the time of day is shown, and the host moves it on", async () => {
+  const at = (place: object | null) =>
+    ({ ...table(place), clock: { day: 3, time: "19:10", part: "dusk" } }) as Snapshot;
+  const { container, rerender } = render(<PlaceLine {...seat} snapshot={at(null)} isHost />);
+  expect(container.textContent).toBe("Day 3, dusk");
+  rerender(<PlaceLine {...seat} snapshot={at(MINE)} isHost />);
+  await userEvent.click(screen.getByRole("button", { name: "Change the place" }));
+  await userEvent.selectOptions(screen.getByLabelText("Time of day"), "It is night now");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(calls[0][2]).toEqual({ kind: "underground", name: "", light: "", time: "night" });
+});

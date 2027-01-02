@@ -51,7 +51,9 @@ CREATE TABLE sessions (                         -- "Session"
   journal_through integer   NOT NULL DEFAULT 0,        -- last turn the journal covers
   journal_on   boolean      NOT NULL DEFAULT true,     -- the host's switch
   place        jsonb        NOT NULL DEFAULT '{}',     -- kind, name, last turn it covers
-  visited      jsonb        NOT NULL DEFAULT '[]',     -- named places the party knows, latest first
+  visited      jsonb        NOT NULL DEFAULT '[]',     -- named places the party knows, latest first, with map spots
+  roads        jsonb        NOT NULL DEFAULT '[]',     -- pairs of them, with hours on foot
+  clock        integer      NOT NULL DEFAULT 480,      -- minutes since midnight of day 1
   turn_seconds integer      NOT NULL DEFAULT 0,        -- turn timer: 0 (off), 60, 120, 300
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
@@ -154,6 +156,7 @@ Interactive reference: `/api/docs`.
 | `POST /api/session/{id}/rest`, `DELETE` | Propose or call off a party decision: a rest, a trip, a way out of a fight |
 | `PUT /api/session/{id}/rest/plan` | Agree (for a rest: sleep or a watch); it plays when all are ready |
 | `POST /api/session/{id}/rest/start` | Host starts without waiting |
+| `PUT /api/session/{id}/roads` | Host or human DM corrects the hours between two known places |
 
 There is deliberately no endpoint that edits a character. Abilities come from server
 rolls at creation, and everything afterwards changes through turns and rests.
@@ -347,6 +350,10 @@ can still try to persuade the model; the damage is limited to what the tools all
 | `openai_compat.py` | LM Studio, Ollama, OpenRouter, OpenAI; strips inline reasoning; degrades to narration if tools are unsupported |
 | `mock.py` | Deterministic, offline |
 
+A local model answers one request at a time. Background questions (journal, place) therefore wait in line per provider
+(`llm/line.py`), and waiting does not count toward their time limit. A reply that used up a shortened token limit before its first
+word is asked for once more with the provider's full limit.
+
 Model lists are fetched live. The choice is stored on the session and read at the start of
 each turn. History is kept as provider-neutral text, so a switch needs no migration.
 Keys stay on the server.
@@ -496,6 +503,20 @@ or leave out whoever is hidden. Every check passes through `heed()`, so a Percep
 model is a search. The model learns that a creature is out of sight, and is asked not to tell where it is.
 `Enemy.ethereal` marks one that stepped onto the Ethereal Plane: hidden as well, but no search finds it.
 
+Spells that go on are `ActiveSpell` entries too. `SUSTAINED` in `rules/spell_effects.py` says what each further strike does and takes;
+`game/sustained.py` plays it, for the intent `again`, for bonus actions (`game/quick.py`), and for Spirit Guardians as a creature's turn
+begins. `game/calming.py` holds the creatures that stopped fighting (`at_peace`): area spells and companions spare them, harm wakes them, and
+when all have stopped the fight ends. `game/fields.py` holds darkness, fog, silence and storms, `game/instants.py` spells that
+are over at once, such as Dispel Magic and Misty Step.
+
+Whether somebody flies is worked out when asked for (`aloft` in `game/aloft.py`), from spells, worn items and mounts. Only coming down after a
+blow is stored, as an effect that ends with the next turn.
+
+The shape of a hero with lycanthropy (`game/beast.py`) is an active spell with the numbers of `BEASTS` in `rules/lures.py`, so armor,
+strength and its end need no code of their own. If the beast takes over, `_advance` in `combat.py` plays that turn and goes on for another round.
+A night hag's visits (`game/nightmares.py`) count down in `Encounter.haunted`; lycanthropes that pose as animals
+(`Monster.poses_as`) are masked in the snapshot and in the prompt.
+
 A possessed hero (`game/possession.py`) stays a character: `Enemy.possesses` names them, and the creature is the handle by which friends attack.
 `host()` answers whose Armor Class, saves and hit points count, `_hurt_enemy` passes the harm on, and `crowd()` is `foes()` without
 ghosts in a friend's body, for area spells. `combat` skips the hero's own turns.
@@ -600,9 +621,17 @@ the night's attackers (`residents`). `PATCH /api/session/{id}/place` corrects it
 
 Every named place also goes onto `sessions.visited` (`remember`, migration 0026, at most twelve). A trip (`game/travel.py`) is a
 `RestProposal` of the kind `travel` that carries only a name; `_destination` looks it up in that list, so nobody travels to a place they
-made up. `resolve_travel` runs `met_on_the_way` (shared with `chance_meeting`) for three stages and returns where the party ends up.
+made up. `plan` takes the shortest way over `sessions.roads` (`shortest` in `game/atlas.py`) and guesses by the country without one.
+`resolve_travel` runs `met_on_the_way` (shared with `chance_meeting`) for each stage and returns where the party ends up.
 `_commit` stores that with the turn and marks it as newer than any answer of the model still on its way.
-`DELETE /api/session/{id}/places?name=` takes one off the list.
+`DELETE /api/session/{id}/places?name=` takes one off the list and joins the roads that met there; `PUT /api/session/{id}/roads` corrects
+the hours of one.
+
+The same background question asks for the time of day and how long the way was, as an amount and a unit. The server does the
+arithmetic (`hours_told`): asked for hours directly, the small model got 7 of 22 wrong. The clock (`game/clock.py`, `sessions.clock`,
+migration 0028) moves forward with every commit by `TurnContext.minutes` or ten minutes, and `follow` moves it on to a time of day the story
+tells, never back. `arrive` in `game/atlas.py` gives each new place a spot once, near the last one and clear of the others; `Map.tsx` only draws
+what the snapshot says.
 
 A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
 commit with an empty narrative until answered, the DM's tools reuse `execute_tool`

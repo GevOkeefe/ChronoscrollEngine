@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.game import abilities, combat, companions, prose, repository
+from app.game import abilities, atlas, clock, combat, companions, prose, repository
 from app.game.characters import CharactersMixin
 from app.game.common import (  # noqa: F401 (re-exported for callers)
     AuthPlayer, GameError, ProposalLimiter, hash_token,
@@ -34,15 +34,15 @@ from app.game.human_dm import HumanDmMixin
 from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.party_events import PartyEventsMixin
-from app.game.place import Place, place_of, remember
+from app.game.place import Place, place_of
 from app.game.place_keeper import ASKED_AFTER, PlaceMixin
+from app.game.quick import QuickMixin
 from app.game.session_actor import Hub, SessionCoordinator
 from app.game.turn_clock import Clock, TurnClockMixin, Watched
 from app.llm.base import LLMError, ProviderRegistry
 from app.models import CharacterRow, ChatRow, PlayerRow, SessionRow, TurnRow, new_id
 from app.rules.character import Character
 from app.rules.dice import RandomSource
-from app.rules.spells import SPELLS
 
 MAX_PLAYERS = 6
 JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -65,7 +65,8 @@ Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 
 class GameTurnManager(
-    CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, PlaceMixin, TurnClockMixin
+    CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, PlaceMixin, TurnClockMixin,
+    QuickMixin,
 ):
     def __init__(
         self,
@@ -351,48 +352,6 @@ class GameTurnManager(
 
         return await self._mutate(player.session_id, change, owner=player.id)
 
-    async def cast_quickly(
-        self, player: AuthPlayer, spell: str, slot_level: int, target_id: str, item: str = "",
-        quickened: bool = False, choice: str = "",
-    ) -> dict:
-        """Cast a bonus-action spell in a fight, or a Quickened one. With an item and no
-        spell, a thief's Fast Hands use a potion. The action is still to come."""
-
-        async def change(db, session, state: GameState) -> None:
-            character = self._own_character(player, state)
-            turn = TurnContext(state, character.id, self._rng)
-            if combat.active_id(turn) is None:
-                raise GameError("Outside a fight, cast it as your action", 409)
-            self._require_turn(turn, character.id)
-            if turn.state.encounter.awaiting == character.id:
-                raise GameError("Wait for the Dungeon Master to answer", 409)
-            if item and not spell:
-                turn.use_quickly(item, target_id or None)
-            elif spell not in SPELLS or not (SPELLS[spell].bonus_action or quickened):
-                raise GameError("That spell takes your action")
-            elif item:
-                if character.find_item(item).gear.scroll != spell:
-                    raise GameError("That spell is not on the scroll")
-                turn.use_item(item, target_id or None, quick=True)
-            else:
-                metamagic = "quickened" if quickened else ""
-                turn.cast(spell, slot_level, target_id or None, choice, metamagic)
-            turn.end_if_won()
-            turn.state.rest = None
-            await self._keep(db, session, state, turn, None)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
-    async def stop_concentrating(self, player: AuthPlayer) -> dict:
-        """Let go of a spell: possible at any moment, and costs nothing."""
-
-        async def change(db, session, state: GameState) -> None:
-            turn = TurnContext(state, self._own_character(player, state).id, self._rng)
-            turn.stop_concentrating()
-            await self._keep(db, session, state, turn, None)
-
-        return await self._mutate(player.session_id, change, owner=player.id)
-
     # --- companions -------------------------------------------------------
 
     async def summon(self, player: AuthPlayer, spell: str, form: str, name: str) -> dict:
@@ -537,6 +496,7 @@ class GameTurnManager(
             if human and turn.state.encounter.awaiting == character_id:
                 raise GameError("Wait for the Dungeon Master to answer", 409)
             if not fighting:
+                turn.minutes = clock.ACTION
                 turn.count_action()  # short spells run out as the story moves on
             turn.resolve_intent(intent)
             if intent.type == "free" and not fighting:
@@ -589,6 +549,7 @@ class GameTurnManager(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
             journal=session.journal if session.journal_on else {}, place=place or place_of(session),
+            clock=session.clock + turn.minutes,
             encounters=session.encounters if intent["type"] == "free" else "off",
             draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[
@@ -633,7 +594,7 @@ class GameTurnManager(
                 input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens,
                 cached_tokens=outcome.cached_tokens,
             )
-            await self._commit(session, turn.state, row, place)
+            await self._commit(session, turn.state, row, place, turn.minutes)
             failure = None
         except LLMError as exc:
             failure = str(exc)
@@ -684,9 +645,10 @@ class GameTurnManager(
 
     async def _commit(
         self, loaded: SessionRow, state: GameState, row: TurnRow | None = None,
-        place: Place | None = None,
+        place: Place | None = None, minutes: int = 0,
     ) -> None:
-        """Write the state (and the turn, if any) in one transaction."""
+        """Write the state (and the turn, if any) in one transaction. `minutes` is the time
+        it took in the story."""
         async with self._sessions.begin() as db:
             session = await db.get_one(SessionRow, loaded.id, with_for_update=True)
             if session.version != loaded.version:
@@ -702,6 +664,7 @@ class GameTurnManager(
                 repository.tidy(state)
             await repository.save_state(db, session, state)
             session.version += 1
+            session.clock += minutes
             if row is None:
                 return
             last = await db.scalar(
@@ -711,7 +674,8 @@ class GameTurnManager(
             if place:  # newer than any answer of the model that is still on its way
                 session.place = place.model_copy(
                     update={"through": row.sequence}).model_dump()
-                session.visited = remember(session.visited, place)
+                session.visited, session.roads = atlas.arrive(
+                    session.visited, session.roads, place, minutes // 60)
             db.add(row)
             await db.flush()
             await db.refresh(row)

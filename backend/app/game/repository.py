@@ -7,16 +7,19 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.game import combat, light, magic
+from app.game import atlas, clock, combat, light, magic
+from app.game.aloft import aloft
 from app.game.archery import stays_back, web_cutters
+from app.game.beast import beast_view
 from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
-from app.game.journal import Journal
-from app.game.place import known_places, place_of
+from app.game.journal import Journal, name_key
+from app.game.place import Place, known_places, place_of
 from app.game.possession import host_of
 from app.game.ailments import weigh
 from app.game.loot import search_blocker
+from app.game.travel import plan
 from app.game.wearing import copy_price
 from app.models import (
     CharacterRow, ChatRow, InventoryItemRow, PlayerRow, SessionRow, TurnRow,
@@ -396,6 +399,14 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         .order_by(PlayerRow.created_at, PlayerRow.id)
     )
     names = await character_names(db, session_id)
+    places, here = known_places(session), place_of(session)
+
+    def away(known: dict) -> int:
+        """The hours to a known place from where the party is."""
+        there = Place(kind=known["kind"], name=known["name"])
+        at_it = here.name and name_key(here.name) == name_key(there.name)
+        return 0 if at_it else plan(places, session.roads, here, there).hours
+
     return {
         "version": session.version,
         "session": {
@@ -417,6 +428,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         ],
         "characters": [
             {**character_view(c), "armor_class": magic.armor_class(state, c)}
+            | ({"flying": True} if aloft(state, c) else {}) | beast_view(state, c)
             | ({"web_cutters": web_cutters(c)} if any(
                 a.clings for a in state.encounter.afflictions) else {})
             for c in state.characters.values()
@@ -428,6 +440,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         ],
         "encounter": state.encounter.model_dump() | {"enemies": [
             e.model_dump() | {
+                "monster": ALL_MONSTERS[e.monster].poses_as or e.monster,  # a secret
                 "armor_class": magic.enemy_armor_class(state, e),
                 "shoots": e.hp > 0 and stays_back(state, e),
                 "out_of_sight": e.hp > 0 and e.hidden > 0,
@@ -449,9 +462,11 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "chat": await recent_chat(db, session_id),
         "usage": await token_usage(db, session_id),
         "journal": Journal.model_validate(session.journal).view(),
-        "place": place_of(session).view(),
+        "place": here.view(),
         "light": light.view(state) if state.encounter.light == "dark" else None,
-        "places": known_places(session),
+        "places": [{**one, "hours": away(one)} for one in atlas.drawn(places, session.roads)],
+        "roads": session.roads if places else [],
+        "clock": clock.view(session.clock),
     }
 
 

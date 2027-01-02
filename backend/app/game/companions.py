@@ -176,8 +176,9 @@ def take_turn(turn: TurnContext, owner_id: str) -> None:
     """Everything belonging to one character acts, as ordered or as it sees fit."""
     for companion in [c for c in turn.state.companions if c.owner_id == owner_id]:
         order, companion.command = companion.command, None
-        # A friend with a ghost inside is attacked only on command.
-        enemies = [e for e in turn.in_sight() if not e.possesses
+        # A friend with a ghost inside is attacked only on command, like whoever has stopped
+        # fighting.
+        enemies = [e for e in turn.in_sight() if not (e.possesses or turn.at_peace(e))
                    or order and e.id == order.target_id]
         if not enemies:
             continue

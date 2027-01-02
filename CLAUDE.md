@@ -45,9 +45,11 @@ backend/app/
                         lures: charms, songs, kisses and a vampire's grip, rising: changes of shape and the dead that rise,
                         ferocity: charges, rampages, burning bodies and bursts,
                         hiding: who slips out of sight or turns invisible, and how they are found,
-                        possession: a ghost in a hero's body,
+                        possession: a ghost in a hero's body, beast: heroes with lycanthropy,
+                        nightmares: a night hag's visits, aloft: who flies and falls,
                         light: who sees and is seen, calling: creatures from magic items and
-                        who joins or leaves, deeds: what magic weapons do besides damage,
+                        who joins or leaves, sustained: spells that strike again, instants: spells over at once,
+                        calming: creatures that stop fighting, fields: darkness, fog, silence, deeds: what magic weapons do besides damage,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
@@ -57,7 +59,8 @@ backend/app/
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper, place (where the
                         party is, as the model answers it, and the places it knows) and its background place_keeper,
-                        travel (a trip to a known place, a party decision like a rest),
+                        travel (a trip to a known place, a party decision like a rest), atlas (roads, hours
+                        and spots on the map), clock (the time in the story), quick (bonus actions),
                         repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,
@@ -74,11 +77,11 @@ backend/app/
                         features (class features and their choices, as data), choosing (making a
                         choice), blows (one weapon strike, for the engine and the sheet alike)
   llm/                  base (provider interface + registry), anthropic_provider, openai_compat
-                        (LM Studio/Ollama/OpenRouter/OpenAI), mock (scripted offline DM)
+                        (LM Studio/Ollama/OpenRouter/OpenAI), line (background questions wait their turn), mock (scripted offline DM)
   accounts.py, accounts_cli.py, request_log.py
 backend/tests/          pytest; need real PostgreSQL (TEST_DATABASE_URL)
 frontend/src/           App.tsx, api.ts, useGameSocket.ts, components/ (Lobby, CharacterCreator,
-                        CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, DmPanel, LevelUp,
+                        CharacterSheet, Adventure, Bag, Chat, Companions, LootPanel, Places, Map, DmPanel, LevelUp,
                         Reference, Account, Sidebar, Notifications); vitest + Testing Library
 frontend/public/        logo.svg (start page, README) and favicon.svg (browser tab, game header)
 e2e/                    Playwright smoke test on a throwaway copy of the app; tidy.ts checks layout

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disabled), "
-  + "textarea:not(:disabled), summary, a[href]";
+  + "textarea:not(:disabled), summary, a[href], [tabindex='0']";
 /** Open windows, the last one on top: only that one answers the keyboard. */
 const open: symbol[] = [];
 

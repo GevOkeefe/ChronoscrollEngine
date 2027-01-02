@@ -79,7 +79,7 @@ you to 0 HP has no further effect. A troll at 0 HP is dead. Spider poison does n
 paralyzed. Companions take the extra damage but have no conditions, and do not use traits. If the AI
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
-Left to the story: falling unconscious from poison, a night hag's dreams, and the years a ghost's visage costs.
+Left to the story: falling unconscious from poison, and the years a ghost's visage costs.
 
 ### Creatures that shoot
 
@@ -167,7 +167,7 @@ Nobody has to walk toward a harpy, because positions are not tracked.
 
 ### A ghost that takes a body
 
-Instead of attacking, a **ghost** reaches into one of you: a CHA save (DC 13), and it tries again on a 6 on a d6. If you fail, it is inside.
+Instead of attacking, a **ghost** reaches into one of you: a CHA save (DC 13). If you fail, it is inside. Each ghost tries it once per fight.
 
 - **Your hero** is not yours to play meanwhile. On its turns the ghost strikes your friends with your weapon, without your proficiency
   and your class features.
@@ -177,13 +177,15 @@ Instead of attacking, a **ghost** reaches into one of you: a CHA save (DC 13), a
 - Whoever saved or was freed is immune to that ghost from then on. **Protection from Evil** keeps it out.
 - It never takes the last hero who can still act, so a character alone is safe.
 
-Simplified: the rules let you spare somebody only with a melee hit; here every attack does.
+Simplified: by the rules a ghost tries again on a 6 on a d6, and you can spare somebody only with a melee hit; here every attack does.
 
 ### Changing shape, and the dead that rise
 
 - **Werewolves, wererats, wereboars, weretigers and werebears** in human form fight with weapons. Once they are hurt they spend a
   turn on changing into the hybrid. They keep their wounds; their armor and attacks change, and the bites of most of them
-  carry the curse. In death they are human again. They do not take the shape of a whole animal during a fight.
+  carry the curse. In death they are human again.
+- **They may come as animals.** What looks like a wolf, giant rat, boar, tiger or bear can be a lycanthrope, and nobody is told. Once it is
+  hurt it spends a turn on changing into the hybrid, and in death it is human.
 - A **wraith** calls a specter out of a character who died in this fight, once, instead of attacking (the rules allow up to seven).
 - Whoever dies after a **shadow** or a **wight** brought them down comes back while the party rests: as a shadow in any rest
   (not if they were evil), as a zombie in a long one. It happens once, and not if they were brought back to life before. The
@@ -202,7 +204,7 @@ Some creatures leave more than a wound. The sheet names each harm, what it does 
 | Disease | Death dog and otyugh (poisoned), diseased giant rat (only magic heals you) | CON save, or ill | Lesser Restoration, Lay on Hands, or a save after each long rest; failing it lowers your maximum HP |
 | Mummy rot | Mummy, mummy lord | CON save, or nothing heals you | Remove Curse, or a save after each long rest; failing it lowers your maximum HP |
 | Intoxicating curse | Lamia | Disadvantage on checks and WIS saves | Any rest, Remove Curse |
-| Lycanthropy | Wererats, werewolves and their kind | CON save, or cursed. That a cursed character changes shape is left to the story | Remove Curse, or a save after each long rest |
+| Lycanthropy | Wererats, werewolves and their kind | CON save, or cursed. You can [change shape](characters.md#heroes-with-lycanthropy) | Remove Curse, or a save after each long rest |
 
 - **Petrified** also means half damage from everything and no poison. Creatures attack someone else. Once
   everyone standing is stone and nobody is dying, they wander off, and the party can rest.
@@ -212,6 +214,16 @@ Some creatures leave more than a wound. The sheet names each harm, what it does 
   creature is about to attack, once a round, and the others look away without a penalty. A disease takes effect with
   each long rest rather than each day. Drained life makes nobody easier to kill outright: your full maximum counts.
 - Companions suffer none of this.
+
+### A night hag's dreams
+
+If you flee from a **night hag**, she remembers one of you. At the next long rest she rides that sleeper's dreams:
+
+- They gain **nothing from the rest**, and their maximum HP falls by 1d10. The others rest as usual.
+- **Protection from Evil**, still active when they lie down, keeps her out. Elves do not sleep, so she cannot reach them.
+- She comes on three nights at most. The first undisturbed long rest gives the lost hit points back.
+
+*Simplified:* in the rules she comes until she is dead and takes the soul of whoever dies of it.
 
 ## Monsters that cast spells
 

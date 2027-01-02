@@ -4,9 +4,9 @@ frighten the undead, leave bleeding wounds, steal life, or slay. Which weapon do
 """
 
 from app.game.state import FAILED, PASSED, ActiveSpell, Enemy
-from app.rules.character import Item
+from app.rules.character import Item, RuleError
 from app.rules.data import MONSTERS
-from app.rules.gear import Power
+from app.rules.gear import SLAYING, Power, slays
 from app.rules.spell_effects import DEEDS
 
 DEED_DC = 15  # the same in all these texts
@@ -112,3 +112,27 @@ class DeedsMixin:
         if enemy.hp > 0 and self.withstands(enemy, "con"):
             enemy.wounds = 0
             self.record(f"{enemy.name}'s wounds close")
+
+    # --- arrows of slaying --------------------------------------------------
+
+    def nock(self, arrow_ref: str, weapon: Item | None, target: Enemy) -> Item:
+        """Check that this arrow fits the bow and the target, before anything is spent."""
+        arrow = self.actor.find_item(arrow_ref)
+        kind, bow = slays(arrow.name), str(weapon.properties.get("weapon", "")) if weapon else ""
+        if not kind:
+            raise RuleError(f"{arrow.name} is no arrow of slaying for a known kind of creature")
+        if bow not in ("longbow", "shortbow"):
+            raise RuleError(f"{arrow.name} needs a longbow or a shortbow")
+        if self.host(target) or MONSTERS[target.monster].kind != kind:
+            raise RuleError(f"{arrow.name} is not meant for {target.name}")
+        return arrow
+
+    def slay_with(self, arrow: Item, target: Enemy) -> list[str]:
+        """Its extra damage uses the arrow up. One that misses is picked up again."""
+        self.actor.remove_item(arrow.id)
+        saved, total, note = self.enemy_save(target, "con", SLAYING.dc)
+        damage = self._roll(SLAYING.dice).total // (2 if saved else 1)
+        harmed = self._hurt_enemy(target, damage, SLAYING.kind, magical=True)
+        return [self.record(
+            f"{target.name} con save {total} vs DC {SLAYING.dc}: "
+            f"{'success' if saved else 'failure'}{note}. Arrow of Slaying: {harmed}", PASSED)]

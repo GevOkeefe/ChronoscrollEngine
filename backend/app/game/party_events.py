@@ -1,12 +1,15 @@
 """Party decisions played as story events: rests, trips, fleeing, surrendering, skipping a turn."""
 
 from app.game import combat, repository
+from app.game.clock import light_at
 from app.game.common import AuthPlayer, GameError
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
 from app.game.place import place_of
 from app.game.rest import activities, check_can_rest, participants, resolve_night
-from app.game.travel import TRAVEL, check_can_travel, resolve_travel
+from app.game.travel import (
+    TRAVEL, check_can_travel, helm_of, plan, resolve_teleport, resolve_travel,
+)
 from app.models import SessionRow, new_id
 from app.rules.character import RuleError
 
@@ -23,7 +26,8 @@ class PartyEventsMixin:
         return await self._publish_snapshot(player.session_id)
 
     async def propose_rest(
-        self, player: AuthPlayer, kind: str, approach: str = "", place: str = ""
+        self, player: AuthPlayer, kind: str, approach: str = "", place: str = "",
+        teleport: bool = False,
     ) -> dict:
         """Propose a party decision: a rest, a trip, or a way out of the current fight."""
 
@@ -31,7 +35,7 @@ class PartyEventsMixin:
             character = self._own_character(player, state)
             if state.rest:
                 raise GameError("The party is already deciding something", 409)
-            turn = TurnContext(state, character.id)
+            turn, hours = TurnContext(state, character.id), 0
             if kind in ENCOUNTER_KINDS:
                 if conscious(turn):
                     if character.hp == 0:
@@ -39,14 +43,20 @@ class PartyEventsMixin:
                     self._require_turn(turn, character.id)
                 check_can_leave(turn, kind, approach)
             elif kind == TRAVEL:
-                check_can_travel(turn, place_of(session), self._destination(session, place))
+                here, there = place_of(session), self._destination(session, place)
+                check_can_travel(turn, here, there)
+                if teleport and (character.status != "ok" or helm_of(character) is None):
+                    raise GameError(f"{character.name} has nothing that could do that", 409)
+                hours = 0 if teleport else plan(
+                    session.visited, session.roads, here, there).hours
             else:
                 check_can_rest(turn)
             self._suggestions.check(player.id)
             self._table_suggestions.check(player.session_id)
             state.rest = RestProposal(
                 kind=kind, proposed_by=character.id, approach=approach,
-                place=place if kind == TRAVEL else "")
+                place=place if kind == TRAVEL else "", hours=hours,
+                teleport=teleport and kind == TRAVEL)
 
         snapshot = await self._mutate(player.session_id, change, owner=player.id)
         self._suggestions.record(player.id)
@@ -192,11 +202,25 @@ class PartyEventsMixin:
             intent = {"type": "encounter", "choice": kind}
         elif kind == TRAVEL:
             there = self._destination(session, proposal.place)
-            place, scene = resolve_travel(turn, place_of(session), there, session.encounters)
+            here = place_of(session)
+            if proposal.teleport:
+                bearer = state.characters.get(proposal.proposed_by)
+                if bearer is None:
+                    raise GameError("Whoever wanted to do that is gone. Call it off", 409)
+                place, scene = resolve_teleport(
+                    turn, here, there, turn.state.characters[bearer.id], session.clock)
+            else:
+                place, scene = resolve_travel(
+                    turn, here, there, session.encounters,
+                    plan(session.visited, session.roads, here, there), session.clock)
             action = f"The party travels to {there.name}."
             intent = {"type": TRAVEL, "place": there.name}
         else:
-            completed = resolve_night(turn, proposal, place_of(session).kind)
+            here = place_of(session)
+            completed = resolve_night(turn, proposal, here.kind)
+            if completed and here.kind:  # the sun has risen, or set, meanwhile
+                light = light_at(session.clock + turn.minutes, here.kind, here.light)
+                place = here.model_copy(update={"light": light})
             action = f"The party settles down for a {kind} rest."
             scene = (
                 f"The party completes a {kind} rest." if completed

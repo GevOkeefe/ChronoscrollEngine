@@ -51,7 +51,58 @@ enemies in the combat strip show who is under what, and the dice log says what e
 | Protection from Poison | Ends being poisoned, but not by a disease; advantage on saves against poison and half poison damage. No concentration |
 | Gaseous Form | Half damage from weapons without magic, advantage on STR, DEX and CON saves; no attacking, casting or using items. Ends at 0 HP |
 | Remove Curse | Frees someone from every [cursed item](items.md#cursed-items) and from the [curses of creatures](monsters.md#harm-that-lasts). No concentration |
+| Darkvision | Sees in the [dark](combat.md#light-and-darkness) until a long rest. No concentration |
+| Pass without Trace | +10 to Stealth checks for the whole party |
+| Blink | On an 11 or more of a d20 after each of your turns in a fight, nothing reaches you until your next one. No concentration |
+| Fly | In the [air](combat.md#in-the-air); one more per higher slot |
+| Levitate | *You choose:* lift yourself or an ally into the air, or an enemy that fails a CON save. It can then only shoot or cast, and saves again after each turn. Not for large creatures |
 | Color Spray | 6d10 HP of enemies (2d10 more per higher slot), weakest first, are blinded until your next turn. No concentration |
+
+### Spells that strike again
+
+They strike when cast, and go on without another slot. Choose **Strike again with a spell** among the actions. All need concentration,
+except Spiritual Weapon.
+
+| Spell | What it takes | What it does here |
+|---|---|---|
+| Spiritual Weapon | Bonus action | A spell attack for 1d8 + your modifier |
+| Flaming Sphere | Bonus action | 2d6 fire damage, half on a DEX save |
+| Heat Metal | Bonus action | 2d8 fire damage to the same creature, without a save |
+| Moonbeam | Action | 2d10 radiant damage, half on a CON save |
+| Call Lightning | Action | 3d10 lightning damage to two creatures, half on a DEX save |
+| Witch Bolt | Action | 1d12 lightning damage to the same creature, without a new attack roll |
+| Vampiric Touch | Action | A spell attack for 3d6 necrotic damage; you regain half of it |
+| Flame Blade | Action | A spell attack for 3d6 fire damage |
+| Spirit Guardians | Nothing | Every creature that fights hand to hand takes 3d8 as its turn begins, half on a WIS save. Those who stay back to shoot are spared |
+| Spike Growth | Nothing | 4d4 damage to each creature that closes in |
+
+### Spells that stop a fight
+
+| Spell | Who it works on | What it does here |
+|---|---|---|
+| Command | One who understands you, not undead (WIS save) | It loses its next turn |
+| Charm Person | A humanoid (WIS save, with advantage in a fight) | It stops fighting until somebody harms it |
+| Animal Friendship | A beast (WIS save) | The same |
+| Suggestion | One who understands you (WIS save) | The same, as long as you concentrate |
+| Calm Emotions | All humanoids (CHA save) | The same |
+
+Your area spells and companions spare whoever holds their peace. Once nobody is left who wants to fight, the fight is over with full XP,
+as if you had talked them out of it.
+
+### Light, silence and undoing magic
+
+| Spell | What it does here |
+|---|---|
+| Darkness, Fog Cloud | Nobody sees anybody: no advantage or disadvantage from sight on either side. In Darkness a warlock with Devil's Sight still sees |
+| Daylight | Ends the dark, the spell Darkness too |
+| Sleet Storm | Creatures make a DEX save as each turn begins or fall, and a CON save or lose their concentration |
+| Silence | One creature that casts or sings can do neither until the end of its next turn, or longer if something holds it |
+| Dispel Magic | Ends the spells on an enemy, or those that creatures put on a friend. One above the level of your slot takes a check against 10 + its level |
+| Misty Step *(bonus action)* | Frees you from a grip or a web |
+| Shillelagh *(bonus action)* | Your staff or club strikes with your spellcasting ability, for 1d8 and as magic |
+| Goodberry | Ten berries in your pack. Each gives 1 HP and takes an action; they are gone after a long rest |
+
+### How it works
 
 - **You choose:** pick the **Effect** next to the spell. The targets offered follow it, and it works
   the same for scrolls. Without a clear choice the server refuses, and nothing is spent.
@@ -72,6 +123,7 @@ enemies in the combat strip show who is under what, and the dice log says what e
   they cover the caster's next three actions. Spells of an hour end with any rest, those of eight
   hours (Mage Armor, Aid) with a long rest.
 - The same spell does not add up with itself, nor Enlarge with a Potion of Growth. Different spells do.
+- **Healing Word and Mass Healing Word** take only a bonus action, as in the rules.
 - These rules follow the [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting).
 
 Simplified compared with the rules: positions are not tracked, so an area spell reaches every enemy
@@ -79,7 +131,9 @@ and no ally. Bless and Aid go to the ally you choose, then to the others in part
 and webbed creatures do not try to break free, a web lasts no longer than the fight, one save
 against Sanctuary covers all of a creature's attacks that turn, True Strike works against any
 target, Enlarge is only for the party and Reduce only for enemies, no creature wakes another, Haste leaves no weariness behind, and Hex does not hinder ability
-checks. Spells that deal damage (Moonbeam, Spirit Guardians and so on) strike once and need no
-concentration, and neither do summoned creatures. With no enemy present, a spell that hinders
+checks. Summoned creatures need no concentration. Heat Metal does not ask whether there is metal, Witch Bolt goes on if you do
+something else in between, the spirits of an enemy's Spirit Guardians strike once, Sleet Storm hides nobody, and nobody obeys you after
+Charm Person or Suggestion: they only stop fighting. Hunger of Hadar strikes once, because creatures would walk out of it. Expeditious
+Retreat, Gust of Wind, Magic Circle, illusions and languages stay in the story. With no enemy present, a spell that hinders
 enemies is a story effect, for example to put a guard to sleep. Armor of Agathys and Hex are not in
 the reference data; they follow the published rules from memory.

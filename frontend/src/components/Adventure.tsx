@@ -234,10 +234,16 @@ export function ActionBar(
   const cutters = character.web_cutters ?? [];
   const webbed = cutters.length === 0 ? [] : snapshot.characters.filter((c) => c.status !== "dead"
     && afflictions.some((a) => a.clings && a.target_id === c.id));
+  // Spells already cast that can strike once more this turn.
+  const going = !turnOf ? [] : (snapshot.spells ?? []).filter((s) => s.caster_id === character.id
+    && s.again && s.ready !== false && !(s.again === "bonus" && snapshot.encounter.bonus_used));
+  const beast = character.beast;
+  const canChange = Boolean(turnOf && beast?.ready && !beast.changed);
   const cutter = cutters.find((c) => c.name === choice.cutter) ?? cutters[0];
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
-    && !(kind === "cut" && !webbed.length) && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
+    && !(kind === "cut" && !webbed.length) && !(kind === "again" && !going.length) && !(kind === "change" && !canChange)
+    && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
   const active: Kind = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
@@ -273,8 +279,13 @@ export function ActionBar(
   const allyKind = ["heal", "stabilize", "revive"].includes(spellInfo?.kind ?? "")
     || spellInfo?.aim === "ally" || spellInfo?.aim === "other";
   const friendly = (active === "use_item" && !itemCast) || (casting && allyKind);
+  const ongoing = active === "again"
+    ? going.find((s) => s.spell === choice.again) ?? going[0] : undefined;
+  // Dispel Magic ends what creatures have cast, on friend or foe.
+  const enchanted = spellInfo?.aim !== "any" ? [] : [...snapshot.characters, ...foes].filter((t) =>
+    (snapshot.spells ?? []).some((s) => s.caster && s.targets.includes(t.id)));
   // Without an enemy in sight, a spell to hinder one works in the story (a guard put to sleep).
-  const inStory = spellInfo?.kind === "utility"
+  const inStory = spellInfo?.kind === "utility" || (spellInfo?.aim === "any" && !enchanted.length)
     || (spellInfo?.kind === "hinder" && enemies.length === 0 && !spellInfo.bonus_action);
   // Area spells, spells on oneself and story effects need no target.
   const untargeted = active === "use_item" && !itemCast ? Boolean(item?.charges)
@@ -288,7 +299,8 @@ export function ActionBar(
       : !casting || !spellInfo?.aim
         || (c.status !== "dead" && (spellInfo.aim !== "other" || c.id !== character.id))
   ));
-  const targetOptions: { id: string; name: string }[] = friendly ? allies : foes;
+  const targetOptions: { id: string; name: string }[] = casting && spellInfo?.aim === "any"
+    ? enchanted : friendly ? allies : foes;
   const targetIds = targetOptions.map((t) => t.id);
   const target = targetIds.includes(choice.target)
     ? choice.target
@@ -296,11 +308,13 @@ export function ActionBar(
 
   // What a sorcerer can do to this spell, and pay for.
   const slotLevel = spellInfo?.level ? Number(pick("slot", slots)) || spellInfo.level : 0;
-  const harms = ["attack", "save", "auto"].includes(spellInfo?.kind ?? "");
+  // Casting a blade of fire, or calling guardian spirits, harms nobody yet.
+  const harms = ["attack", "save", "auto"].includes(spellInfo?.kind ?? "")
+    && spellInfo?.aim !== "self";
   const others = targetOptions.filter((t) => t.id !== target);
   const twists: [string, string][] = active !== "cast" ? [] : ([
     ["empowered", 1, harms],
-    ["heightened", 3, spellInfo?.kind === "save" || (spellInfo?.kind === "hinder" && !inStory)],
+    ["heightened", 3, (harms && spellInfo?.kind === "save") || (spellInfo?.kind === "hinder" && !inStory)],
     ["quickened", 2, Boolean(turnOf) && !spellInfo?.bonus_action && !spellInfo?.reaction],
     ["twinned", Math.max(1, slotLevel), !untargeted && !required && others.length > 0],
   ] as [string, number, boolean][])
@@ -313,10 +327,12 @@ export function ActionBar(
   const potionQuick = active === "use_item" && item?.item_type === "potion"
     && Boolean(turnOf) && talents.includes("fast_hands");
   const fastPotion = potionQuick && choice.hands === "bonus";
-  const quick = fastPotion || ((active === "cast" || Boolean(scroll))
+  const quick = fastPotion || ongoing?.again === "bonus" || ((active === "cast" || Boolean(scroll))
     && Boolean(turnOf && (spellInfo?.bonus_action || twist === "quickened")));
 
-  const strikes = [...weapons.map((w) => w.name), "Unarmed"];
+  const fists = "Unarmed";
+  const strikes = beast?.changed
+    ? [fists, ...weapons.map((w) => w.name)] : [...weapons.map((w) => w.name), fists];
   // A paladin of level 2 or more may spend a slot on Divine Smite.
   const smiteSlots = character.class_name === "paladin" && character.level >= 2
     ? Object.entries(character.spell_slots).filter(([, p]) => p.max > p.used).map(([l]) => l)
@@ -329,6 +345,9 @@ export function ActionBar(
 
   // Charges of a magic weapon, spent on the first hit.
   const weaponCharges = aimed?.charges;
+  const arrows = /^(long|short)bow$/.test(String(aimed?.properties?.weapon ?? ""))
+    ? character.items.filter((i) => /^Arrow of Slaying \(/.test(i.name)).map((i) => i.name) : [];
+  const arrow = arrows.includes(choice.arrow) ? choice.arrow : "";
   const onHit = Math.min(weaponCharges?.on_hit ?? 0, weaponCharges?.left ?? 0);
   const chargesFor = (from: number, to: number): string[] =>
     Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => String(from + i));
@@ -350,6 +369,7 @@ export function ActionBar(
         return {
           type: "attack", target_id: target, item: pick("weapon", strikes),
           ...(smite > 0 && { smite }), ...(hitCharges > 0 && { charges: hitCharges }),
+          ...(arrow && { arrow }),
           ...(canReckless && choice.reckless === "yes" && { reckless: true }),
           ...(canStun && choice.stunning === "yes" && { stunning: true }),
         };
@@ -368,10 +388,16 @@ export function ActionBar(
           ...(itemCast && !scroll && { spell, charges: Number(pick("charges", castCharges)) }),
           ...(effect && { choice: effect.key }),
         };
+      case "again":
+        return {
+          type: "again", spell: ongoing?.spell, target_id: ongoing?.bound ? undefined : target,
+        };
       case "wake":
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
       case "stanch":
         return { type: "stanch", target_id: pick("bleeding", bleeding.map((c) => c.id)) };
+      case "change":
+        return { type: "change" };
       case "cut":
         return {
           type: "cut", target_id: pick("webbed", webbed.map((c) => c.id)),
@@ -389,7 +415,8 @@ export function ActionBar(
       await send(() => api("/character/spells/quick", {
         token: seat.token,
         body: {
-          ...(!fastPotion && { spell }),
+          ...(!fastPotion && { spell: ongoing?.spell ?? spell }),
+          ...(ongoing && { again: true }),
           slot_level: intent.slot_level ?? 0, target_id: intent.target_id ?? "",
           ...((scroll || fastPotion) && { item: item?.name }),
           ...(twist === "quickened" && { quickened: true }),
@@ -446,19 +473,19 @@ export function ActionBar(
   const targetSelect = select("target", "Target", targetOptions.map((t) => [t.id, t.name]), target);
 
   const cannotAct = character.status === "dead" || character.status === "stable";
-  const needsTarget = active === "attack" || (casting && !untargeted);
+  const needsTarget = active === "attack" || (ongoing && !ongoing.bound) || (casting && !untargeted);
   // Why the button is off, in words, for the cases a player cannot see for themselves.
   const missing =
     (hiding && foes.length === 0 && !inStory && !friendly
       && (needsTarget || (casting && spellInfo?.area) || (casting && spellInfo?.aim === "enemy"))
       && "Nobody is in sight. Choose “Search for hidden creatures”.")
-    || (needsTarget && !target && (active === "attack" ? "No enemy to attack." : "No valid target."))
+    || (needsTarget && !target && (active === "attack" || ongoing ? "No enemy to attack." : "No valid target."))
     || (active === "cast" && spellInfo?.reaction
       && "Shield is a reaction. Switch it on under Spells on your sheet.")
     || (active === "cast" && spellInfo?.level > 0 && slots.length === 0
       && "No spell slot left for this spell.")
     || (itemCast && !scroll && castCharges.length === 0 && "Too few charges are left for this spell.")
-    || (casting && spellInfo?.area && !inStory
+    || (casting && spellInfo?.area && !inStory && spellInfo.aim !== "self"
       && spellInfo.kind !== "heal" && spellInfo.kind !== "boon"
       && foes.length === 0
       && "There are no enemies to hit.")
@@ -484,6 +511,8 @@ export function ActionBar(
               <option key={k} value={k}>{name}</option>
             ))}
             {hiding && <option value="search">Search for hidden creatures</option>}
+            {going.length > 0 && <option value="again">Strike again with a spell</option>}
+            {canChange && <option value="change">Change shape</option>}
             {held && <option value="escape">Break free</option>}
             {webbed.length > 0 && <option value="cut">Cut the web</option>}
             {sleepers.length > 0 && <option value="wake">Shake an ally</option>}
@@ -491,7 +520,21 @@ export function ActionBar(
             {turnOf && <option value="pass">Hold back</option>}
           </select>
         )}
+        {ongoing && (
+          <>
+            {select("again", "Which spell", going.map((s) => [s.spell, s.name]), ongoing.spell)}
+            {!ongoing.bound && targetSelect}
+            <small>{ongoing.about}</small>
+          </>
+        )}
         {active === "wake" && select("sleeper", "Whom to shake", sleepers.map((c) => [c.id, c.name]))}
+        {active === "change" && (
+          <small>
+            You become half {beast!.kind.replace("were", "")}: natural weapons, and half damage from
+            weapons without magic, until the fight ends. If the Wisdom save fails, the beast takes
+            your next turn and strikes at anybody, friends too.
+          </small>
+        )}
         {active === "stanch" && select("bleeding", "Whose wound", bleeding.map((c) => [c.id, c.name]))}
         {active === "cut" && (
           <>
@@ -511,12 +554,16 @@ export function ActionBar(
         )}
         {active === "attack" && (
           <>
-            {select("weapon", "Weapon", strikes.map((w) => [w, w]))}
+            {select("weapon", "Weapon", strikes.map((w) =>
+              [w, w === fists && beast?.changed ? `Shape of the ${beast.kind}` : w]))}
             {targetSelect}
             {smiteSlots.length > 0 && select("smite", "Divine Smite", [
               ["0", "No smite"],
               ...smiteSlots.map((l): [string, string] => [l, `Smite (level ${l} slot)`]),
             ])}
+            {arrows.length > 0 && select("arrow", "Arrow", [
+              ["", "Ordinary arrow"], ...arrows.map((a): [string, string] => [a, a]),
+            ], arrow)}
             {canReckless && select("reckless", "Reckless Attack", [
               ["no", "Not reckless"], ["yes", "Reckless (advantage for both sides)"],
             ])}
@@ -594,7 +641,7 @@ export function ActionBar(
       {blockedReason && <p className="notice" role="status">{blockedReason}</p>}
       <button disabled={sending || Boolean(blockedReason) || (active === "free" && !text.trim())}>
         {sending ? (dmBusy ? "Resolving…" : "Sending…")
-          : fastPotion ? "Use (bonus action)" : quick ? "Cast (bonus action)" : "Take action"}
+          : fastPotion ? "Use (bonus action)" : ongoing && quick ? "Strike (bonus action)" : quick ? "Cast (bonus action)" : "Take action"}
       </button>
     </form>
   );
@@ -623,8 +670,12 @@ function defaultText(
       return `I shake ${target} to bring them to their senses.`;
     case "stanch":
       return `I press down on the wound of ${target}.`;
+    case "change":
+      return "I let the beast in me out.";
     case "cut":
       return `I cut at the web around ${target}.`;
+    case "again":
+      return `I strike again with ${label(intent.spell ?? "")}${target ? ` at ${target}` : ""}.`;
     case "escape":
       return "I struggle to break free.";
     default:

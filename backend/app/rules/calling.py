@@ -18,6 +18,7 @@ class Call:
     held: bool = False  # only as long as the caller concentrates
     needs: str = ""  # "simple", "medium" or "martial" training, or they attack the caller
     itself: bool = False  # the item becomes the creature, and is lost if it dies
+    moody: bool = False  # the first time, a d100 decides what it has in mind
 
 
 GRAY = ("weasel", "giant-rat", "badger", "boar", "panther", "giant-badger", "dire-wolf",
@@ -26,8 +27,20 @@ RUST = ("rat", "owl", "mastiff", "goat", "giant-goat", "giant-boar", "lion", "br
 TAN = ("jackal", "ape", "baboon", "axe-beak", "black-bear", "giant-weasel", "giant-hyena",
        "tiger")
 _WARRIORS = ("berserker",)
+# Not among the creatures of the SRD data, only in the text of its figurine.
+GIANT_FLY = {
+    "index": "giant-fly", "name": "Giant Fly", "size": "Large", "type": "beast",
+    "alignment": "unaligned", "armor_class": [{"type": "dex", "value": 11}], "hit_points": 19,
+    "speed": {"walk": "30 ft.", "fly": "60 ft."}, "strength": 14, "dexterity": 13,
+    "constitution": 13, "intelligence": 2, "wisdom": 10, "charisma": 3,
+    "damage_vulnerabilities": [], "damage_resistances": [], "damage_immunities": [],
+    "condition_immunities": [], "senses": {"darkvision": "60 ft.", "passive_perception": 10},
+    "languages": "", "challenge_rating": 0, "xp": 0,
+}
+CARRIES = frozenset({"giant-fly"})  # its owner through the air
 _FIGURINES = {
-    "bronze griffon": Call(("griffon",)), "golden lions": Call(("lion",), "2"),
+    "ebony fly": Call(("giant-fly",)), "bronze griffon": Call(("griffon",)),
+    "golden lions": Call(("lion",), "2"),
     "ivory goats": Call(("giant-goat",)), "marble elephant": Call(("elephant",)),
     "obsidian steed": Call(("nightmare",)), "onyx dog": Call(("mastiff",)),
     "serpentine owl": Call(("giant-owl",)), "silver raven": Call(("raven",)),
@@ -46,8 +59,10 @@ DAILY: dict[str, Call] = {
     "brass horn of valhalla": Call(_WARRIORS, "3d4+3", needs="simple"),
     "bronze horn of valhalla": Call(_WARRIORS, "4d4+4", needs="medium"),
     "iron horn of valhalla": Call(_WARRIORS, "5d4+5", needs="martial"),
+    "ring of djinni summoning": Call(("djinni",), held=True),
     "staff of the python": Call(("giant-constrictor-snake",), itself=True),
 }
+BOTTLE = {"efreeti bottle": Call(("efreeti",), moody=True)}
 # These classes know only some of the simple weapons.
 _FEW_WEAPONS = frozenset({"druid", "sorcerer", "wizard"})
 TRAINING = {"simple": "all simple weapons", "medium": "medium armor",
@@ -72,11 +87,15 @@ def in_words(call: Call) -> str:
         who = f"{'an' if name[0] in 'aeiou' else 'a'} {name}"
     else:
         who = f"{call.count} {name}s"
-    line = f"calls {who} to fight for you until the fight ends or the party rests"
+    does = ("carry you through the air" if call.creatures[0] in CARRIES else "fight for you")
+    line = f"calls {who} to {does} until the fight ends or the party rests"
     if call.held:
         line += ", while you concentrate"
     if call.needs:
         line += f"; without training in {TRAINING[call.needs]} they attack you"
+    if call.moody:
+        line += ("; the first time a d100 decides: on 1-10 it attacks you for five rounds, on "
+                 "91-100 it grants wishes in the story, and either way the bottle is empty")
     if call.itself:
         line += "; if it dies, the staff is destroyed"
     return line

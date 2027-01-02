@@ -65,14 +65,24 @@ def web_cutters(actor: Character) -> list[dict]:
 class ArcheryMixin:
     """The part of TurnContext that decides who fights from afar."""
 
-    def choose_attacks(self, enemy: Enemy) -> tuple[tuple[Attack, ...], bool]:
-        """Its shots (and True), or its weapons for fighting hand to hand, from where there
-        is no way back."""
-        monster = MONSTERS[enemy.monster]
-        afar = (
-            bool(monster.shots) and not enemy.engaged and self.prey_of(enemy) is None
+    def keeps_away(self, enemy: Enemy) -> bool:
+        """Whether it will shoot rather than come close."""
+        return (
+            bool(MONSTERS[enemy.monster].shots) and not enemy.engaged
+            and self.prey_of(enemy) is None
             and (not enemy.opened or stays_back(self.state, enemy))
         )
+
+    def choose_attacks(
+        self, enemy: Enemy, target: Character | Companion
+    ) -> tuple[tuple[Attack, ...], bool]:
+        """Its shots (and True), or its weapons for fighting hand to hand, from where there
+        is no way back. It also shoots at whoever flies above it."""
+        monster, afar = MONSTERS[enemy.monster], self.keeps_away(enemy)
+        if monster.shots and (self.under(enemy.id, "lifts") or self.overhead(enemy, target)
+                              and self.prey_of(enemy) is None):
+            enemy.opened = True
+            return monster.shots, True
         enemy.opened = True
         enemy.engaged = enemy.engaged or not afar
         return (monster.shots, True) if afar else (monster.attacks, False)

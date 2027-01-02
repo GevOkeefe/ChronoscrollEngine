@@ -202,6 +202,8 @@ class AfflictionsMixin:
     def _free(self, affliction: Affliction) -> None:
         """End it, and the spell behind it for this character."""
         release(self.state, affliction)
+        if affliction.harm == "curse":
+            self.lose_shape(affliction.target_id)
         for active in list(self.state.spells):
             if (affliction.spell == active.spell and active.caster_id == affliction.source_id
                     and affliction.target_id in active.targets):
@@ -214,10 +216,10 @@ class AfflictionsMixin:
                 self._free(affliction)
         target.set_condition(condition, False)
 
-    def end_afflictions(self, *lasts: str) -> None:
-        """A fight or a rest is over."""
+    def end_afflictions(self, *lasts: str, but: Character | None = None) -> None:
+        """A fight or a rest is over, `but` one of them had no benefit from it."""
         for affliction in list(self.state.encounter.afflictions):
-            if affliction.lasts in lasts:
+            if affliction.lasts in lasts and not (but and affliction.target_id == but.id):
                 self._free(affliction)
 
     def loosen(self) -> None:
@@ -227,7 +229,8 @@ class AfflictionsMixin:
         standing = {e.id for e in self.living_enemies()}
         able = {
             e.id for e in self.living_enemies()
-            if not e.turned and not self.under(e.id, "loses_turn")
+            if not e.turned and not any(
+                self.under(e.id, trait) for trait in ("loses_turn", "lifts"))
         }
         for affliction in list(self.state.encounter.afflictions):
             target = self.state.characters.get(affliction.target_id)
@@ -347,6 +350,17 @@ class AfflictionsMixin:
         enemy.spent = [s for s in enemy.spent if s != SNEAK]
         self.pass_beat(enemy.id)
         self.tire_of_body(enemy)
+        if enemy.fades:
+            enemy.fades -= 1
+            if not enemy.fades:  # not defeated: nobody learns from it, and it leaves nothing
+                enemy.hp = 0
+                self.state.encounter.enemies = [
+                    e for e in self.state.encounter.enemies if e is not enemy]
+                self.record(f"{enemy.name} vanishes", PASSED)
+                self.stop_casters()
+                if not self.living_enemies():
+                    self.end_encounter("Nobody is left to fight; the encounter is over")
+                return
         traits = MONSTERS[enemy.monster].traits
         self.lose_blood(enemy)
         stopped, enemy.seared = enemy.seared, False

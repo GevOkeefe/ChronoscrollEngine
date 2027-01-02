@@ -111,6 +111,27 @@ for [swaps](#swapping-a-spell-or-an-invocation).
 - **Empowered Spell** rolls the lowest damage dice again, if they show half or less.
 - **Twinned Spell** needs a spell with one target; Magic Missile, Scorching Ray and Eldritch Blast are not such spells.
 
+### Heroes with lycanthropy
+
+Whoever carries the [curse](monsters.md#harm-that-lasts) of a werewolf or its kind can **Change shape** in a fight, as an action, once below
+half their hit points. Until the fight ends they have:
+
+| Curse | Each strike | Strength | Armor Class |
+|---|---|---|---|
+| Werewolf | Claws, 2d4 | 15 | +1 |
+| Wereboar | Tusks, 2d6 | 17 | +1 |
+| Wererat | Bite, 1d4 (with DEX if that is better) | as before | as before |
+| Weretiger | Claws, 1d8 | 17 | as before |
+| Werebear | Claws, 2d8 | 19 | +1 |
+
+- Two strikes with each attack for the werewolf, weretiger and werebear, one for the others; whoever attacks twice anyway does so here too.
+- **Half damage from weapons without magic**. A Strength that is higher already stays.
+- **The price:** every change takes a WIS save. On a failure the beast has your next turn and strikes at somebody by chance, friend or foe.
+- Remove Curse ends it all. You keep control of your character at all other times.
+- In a simulation a cursed fighter won 2 points less to 11 points more often with it than without.
+
+*Simplified:* in the rules the curse takes your character away from you under a full moon, and ordinary weapons do nothing at all.
+
 ### Swapping a spell or an invocation
 
 Under **Spells** on your sheet, **Swap a spell** replaces one spell you know with another of your class,

@@ -4,21 +4,25 @@ import json
 
 from app.game import light, magic
 from app.game.ailments import told
+from app.game.aloft import aloft
 from app.game.ambush import sneaking
 from app.game.archery import stays_back
 from app.game.engine import TurnContext
 from app.rules import features
 from app.rules.character import Character
+from app.rules.data import MONSTERS
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.resources import daily_spells
 from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 # What the server keeps count of and the story has no use for.
 _INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent", "reckless",
-          "hidden", "invisible", "ethereal", "possesses"}
+          "hidden", "invisible", "ethereal", "possesses", "fades"}
 
 
-def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
+def _character_state(
+    c: Character, acting: bool, armor_class: int, harm: list[str], flying: bool
+) -> dict:
     """Full detail for the acting character; just enough about everyone else."""
     entry = {
         "id": c.id, "name": c.name, "class": c.class_name, "level": c.level,
@@ -28,6 +32,7 @@ def _character_state(c: Character, acting: bool, armor_class: int, harm: list[st
         "languages": [LANGUAGES[key] for key in c.languages],
         "hp": c.hp, "max_hp": c.max_hp, "status": c.status,
         "conditions": c.conditions, **({"suffers": harm} if harm else {}),
+        **({"flying": True} if flying else {}),
     }
     if acting:
         entry |= {
@@ -54,7 +59,8 @@ def state_json(turn: TurnContext) -> str:
     state = {
         "acting_character_id": turn.actor_id,
         "characters": [
-            _character_state(c, c.id == turn.actor_id, turn.armor_class(c), told(turn.state, c.id))
+            _character_state(c, c.id == turn.actor_id, turn.armor_class(c), told(turn.state, c.id),
+                             aloft(turn.state, c))
             for c in turn.state.characters.values()
         ],
         "enemies": [
@@ -62,6 +68,9 @@ def state_json(turn: TurnContext) -> str:
              if v not in (False, [])}
             | {"armor_class": turn.enemy_armor_class(e)}
             | ({"stunned": True} if e.stunned_by else {})
+            | ({"secret": f"passes for a plain {pose.replace('-', ' ')}; the party does not know "
+                          "better until it changes shape or dies"}
+               if (pose := MONSTERS[e.monster].poses_as) else {})
             | ({"shoots": True} if stays_back(turn.state, e) else {})
             | ({"on_the_ethereal_plane": True} if e.ethereal else
                {"out_of_sight": True} if e.hidden else {})

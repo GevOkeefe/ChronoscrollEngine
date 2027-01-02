@@ -17,7 +17,9 @@ from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS, SKILLS
 from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.potions import potion
-from app.rules.spell_effects import CHOICES, COMMAND, CURABLE, DEEDS, EFFECTS, SpellEffect
+from app.rules.spell_effects import (
+    BEASTLY, CHOICES, COMMAND, DEEDS, EFFECTS, SUSTAINED, SpellEffect,
+)
 from app.rules.spells import SPELLS, Spell
 from app.rules.srd import key_for
 
@@ -25,11 +27,19 @@ if TYPE_CHECKING:
     from app.game.wearing import Source
 
 
+# In `Character.effects`, where the rules look: what some spells change about them.
+LENT = ("strength", "staff", "beast")
+
+
 def effect_of(active: ActiveSpell) -> SpellEffect:
+    if active.spell == "beast":
+        return BEASTLY[active.choice]
     if active.spell in DEEDS:
         return DEEDS[active.spell]
     if active.potion:
         return potion(active.potion).effect
+    if active.spell in SUSTAINED:
+        return SUSTAINED[active.spell]
     return CHOICES[active.spell][active.choice][1] if active.choice else EFFECTS[active.spell]
 
 
@@ -100,16 +110,23 @@ def settle(state: GameState) -> None:
             and (not s.choice or effect_of(s).temp_dice) for s in state.spells
         ):
             character.temp_hp, character.temp_from = 0, ""
-        strength = max((e.strength for _, e in spells_on(state, character.id)), default=0)
-        if strength != int(character.effects.get("strength", 0)):
-            others = {k: v for k, v in character.effects.items() if k != "strength"}
-            character.effects = others | ({"strength": str(strength)} if strength else {})
+        on = [e for _, e in spells_on(state, character.id)]
+        strength = max((e.strength for e in on), default=0)
+        lent = {"strength": str(strength)} if strength else {}
+        if any(e.staff for e in on):
+            lent["staff"] = "yes"
+        if beast := next((e.beast for e in on if e.beast), ""):
+            lent["beast"] = beast
+        if lent != {k: v for k, v in character.effects.items() if k in LENT}:
+            character.effects = lent | {
+                k: v for k, v in character.effects.items() if k not in LENT}
 
 
 def _distracted(state: GameState, caster_id: str) -> bool:
     """Whether a creature is under a spell that takes away its senses, not just its nerve."""
     return any(
-        e.loses_turn and e.condition != "frightened" for _, e in spells_on(state, caster_id)
+        e.loses_turn and not e.obeys and e.condition != "frightened"
+        for _, e in spells_on(state, caster_id)
     )
 
 
@@ -155,6 +172,8 @@ def view(state: GameState) -> list[dict]:
             "targets": s.targets, "concentration": effect_of(s).concentration,
             "helps": effect_of(s).aim != "enemy",
             "left": s.power if effect_of(s).images else None,
+            # For one that strikes again: with what, and whether it can already.
+            "again": effect_of(s).again, "ready": not s.fresh, "bound": effect_of(s).bound,
         }
         for s in state.spells
     ]
@@ -200,6 +219,8 @@ class MagicMixin:
             name = name_of(active).lower()
             if effect.roll_die and kind != "check":
                 extras.append((effect.roll_sign * self._roll(effect.roll_die).total, name))
+            if effect.stealth and ability == "stealth":
+                extras.append((effect.stealth, name))
             if effect.save_bonus and kind == "save" and effect.save_only in ("", ability):
                 extras.append((effect.save_bonus, name))
             if effect.save_die and kind == "save":
@@ -306,21 +327,21 @@ class MagicMixin:
     ) -> Advantage:
         """How spells sway an attack by the party's side on a creature. `eyes`: who attacks,
         where only what they see counts and not that they are unseen."""
-        hidden = attacker is not None and (
-            self.unseen(attacker) or self.under(attacker.id, "aims")
-        )
         target = next((e for e in self.state.encounter.enemies if e.id == target_id), None)
-        reckless = bool(target and target.reckless)
+        aims = attacker is not None and self.under(attacker.id, "aims")
+        open_to = aims or bool(target and target.reckless) or self.under(target_id, "exposed")
         eyes = eyes or attacker
+        if (blind := self.blindly(eyes, target)) is not None:
+            return _combine("advantage" if open_to else "none", blind if target else "none")
+        hidden = attacker is not None and self.unseen(attacker)
         sees = eyes is not None and self.sees(eyes)
         veiled = any(
             e.veiled and not (sees and (e.unseen or e.hidden))
             for _, e in self.spells_on(target_id)
         ) or bool(target and self.unseen_foe(target) and not sees)
         veiled = veiled or target is not None and eyes is not None and self.gropes(eyes)
-        open_to = hidden or reckless or self.under(target_id, "exposed")
         return _combine(
-            "advantage" if open_to else "none",
+            "advantage" if open_to or hidden else "none",
             "disadvantage" if veiled else "none",
         )
 
@@ -329,20 +350,22 @@ class MagicMixin:
     ) -> Advantage:
         """How spells and magic items sway a creature's attack on a character."""
         kind = MONSTERS[enemy.monster].kind
-        veiled = any(
-            e.veiled and (not e.veiled_from or kind in e.veiled_from)
-            for _, e in self.spells_on(target_id)
+        on = [e for _, e in self.spells_on(target_id) if e.veiled]
+        target = self.state.characters.get(target_id)
+        hampered = (
+            any(kind in e.veiled_from for e in on) or self.under(enemy.id, "hampered")
+            or bool(spell and target and target.worn.spell_ward)
+            or any(e.averse and s.caster_id == target_id for s, e in self.spells_on(enemy.id))
         )
-        if target := self.state.characters.get(target_id):
-            worn = target.worn
-            veiled = veiled or "hidden" in target.effects or spell and worn.spell_ward or (
-                worn.displaced and "located" not in target.effects
-                and not (INCAPACITATING | {"restrained"}) & set(target.conditions)
-            )
-        averse = any(
-            e.averse and s.caster_id == target_id for s, e in self.spells_on(enemy.id)
+        other = target or next((c for c in self.state.companions if c.id == target_id), None)
+        if (blind := self.blindly(enemy, other)) is not None:
+            return _combine("disadvantage" if hampered else "none", blind)
+        # What only deceives the eye.
+        hampered = hampered or any(not e.veiled_from for e in on) or target is not None and (
+            "hidden" in target.effects or target.worn.displaced
+            and "located" not in target.effects
+            and not (INCAPACITATING | {"restrained"}) & set(target.conditions)
         )
-        hampered = veiled or averse or self.under(enemy.id, "hampered")
         sees = target is not None and self.sees(target)
         unseen = enemy.hidden or not sees and (
             self.unseen_foe(enemy) or self.under(enemy.id, "unseen"))
@@ -388,6 +411,8 @@ class MagicMixin:
         so that it remains an effect in the story (a sleeping guard, a cured illness).
         """
         actor, (choice, effect) = self.actor, choose(spell.key, source.choice)
+        if effect.aim == "any":
+            return self.dispel(spell, source, target_id)
         extra = max(0, source.level - spell.level) if spell.level else 0
         if effect.aim == "enemy":
             if not self.living_enemies():
@@ -398,12 +423,9 @@ class MagicMixin:
             targets = self._enemy_targets(spell, effect, extra, target_id)
         else:
             targets = self._party_targets(spell, effect, extra, target_id)
-            if spell.key == "lesser_restoration" and not self._ailment(targets[0]):
+            if self.pointless(spell, targets[0]):
                 return None
-            if spell.key == "remove_curse" and not (
-                targets[0].cursed_by() or self.suffering(targets[0], "curse")
-            ):
-                return None
+            self._allow_field(effect)
         if source.second:
             targets = [*targets, self.foe(source.second) if effect.aim == "enemy"
                        else self.character(source.second)]
@@ -413,8 +435,8 @@ class MagicMixin:
         hidden = self.unseen(actor)  # before the casting gives them away
         source.pay()
         messages = [self.record(f"{actor.name} casts {spell.name}{source.text}")]
-        if effect.concentration and (old := concentration_of(self.state, actor.id)):
-            self.end_spells([old])
+        self.drop_concentration(effect.concentration)
+        self.part_darkness(spell.key)
         dc = source.dc
         if effect.pool:
             caught = self._overcome(spell, effect, targets, extra)
@@ -426,18 +448,8 @@ class MagicMixin:
             caught = [t for t in targets if not self._resists(t, effect, dc)]
         else:
             caught = targets
-        if spell.key == "false_life":
-            gained = self._roll("1d4+4").total + 5 * extra
-            actor.gain_temp_hp(gained)
-            messages.append(self.record(f"{actor.name} has {actor.temp_hp} temporary HP"))
-        elif spell.key == "lesser_restoration":
-            if (ailment := self._ailment(targets[0])) == "disease":
-                messages += self.cure(targets[0], "disease", one=True)
-            else:
-                self.clear_condition(targets[0], ailment)
-                messages.append(self.record(f"{targets[0].name} is no longer {ailment}"))
-        elif spell.key == "remove_curse":
-            messages += [*self.lift_curses(targets[0]), *self.cure(targets[0], "curse")]
+        if effect.lasts == "instant":
+            messages += self.work_at_once(spell, targets[0], extra)
         elif not caught:
             messages.append(self.record("Nobody is affected", FAILED))
         else:
@@ -482,7 +494,19 @@ class MagicMixin:
                 target.prone = True
             if effect.slick:
                 messages += self._slip(target, effect, dc)
+            if effect.breaks_focus:
+                self._chill(target, dc)
         return messages
+
+    def _chill(self, enemy: Enemy, dc: int) -> None:
+        """Sleet may cost a creature its hold of a spell."""
+        if active := concentration_of(self.state, enemy.id):
+            saved, total, note = self.enemy_save(enemy, "con", dc)
+            self.record(
+                f"{enemy.name} con save {total} vs DC {dc}: {'success' if saved else 'failure'}"
+                f"{note}", FAILED if saved else PASSED)
+            if not saved:
+                self.end_spells([active])
 
     def _slip(self, enemy: Enemy, effect: SpellEffect, dc: int) -> list[str]:
         if enemy.prone or self._resists(enemy, effect, dc):
@@ -560,7 +584,7 @@ class MagicMixin:
                 or effect.condition == "poisoned" and "poison" in monster.immunities
             ):
                 return f"{enemy.name} is immune to {spell.name}"
-            return ""
+            return self.unmoved(enemy, spell, effect)
 
         if not self.foes():
             raise RuleError("There are no enemies in sight to target")
@@ -578,7 +602,7 @@ class MagicMixin:
     def _resists(self, enemy: Enemy, effect: SpellEffect, dc: int) -> bool:
         brave = effect.condition == "frightened" and MONSTERS[enemy.monster].traits.brave
         saved, total, note = self.enemy_save(
-            enemy, effect.save, dc, "advantage" if brave else "none")
+            enemy, effect.save, dc, "advantage" if brave or effect.wary else "none")
         self.record(
             f"{enemy.name} {effect.save} save {total} vs DC {dc}: "
             f"{'success' if saved else 'failure'}{note}", FAILED if saved else PASSED,
@@ -606,12 +630,6 @@ class MagicMixin:
             left -= enemy.hp
             overcome.append(enemy)
         return overcome
-
-    def _ailment(self, character: Character) -> str:
-        """What Lesser Restoration would end: a disease, or else a condition."""
-        if self.suffering(character, "disease"):
-            return "disease"
-        return next((c for c in CURABLE if c in character.conditions), "")
 
     def carry_marks(self, target: Enemy) -> None:
         """A mark whose target fell moves to the next one, for a bonus action."""
@@ -693,7 +711,7 @@ class MagicMixin:
         if active is None:
             return []
         if not character.hp or INCAPACITATING & set(character.conditions):
-            return self.end_spells([active])
+            return self._lose_hold(active)
         if not damage:
             return []
         dc = max(10, damage // 2)
@@ -706,7 +724,11 @@ class MagicMixin:
         # A spell that helped with this very save may be over already.
         if held or active not in self.state.spells:
             return lines
-        return lines + self.end_spells([active])
+        return lines + self._lose_hold(active)
+
+    def _lose_hold(self, active: ActiveSpell) -> list[str]:
+        flyers = self.flyers_by(active)
+        return [*self.end_spells([active]), *self.drop(flyers)]
 
     def stop_concentrating(self) -> None:
         active = concentration_of(self.state, self.actor_id)
@@ -718,6 +740,8 @@ class MagicMixin:
     def count_round(self, caster_id: str) -> None:
         """At the start of the caster's turn in a fight."""
         for active in self.state.spells:
+            if active.caster_id == caster_id:
+                active.fresh = False
             if active.caster_id == caster_id and effect_of(active).lasts == "minutes":
                 active.rounds -= 1
         self.end_spells(s for s in self.state.spells if s.rounds <= 0)
@@ -732,6 +756,7 @@ class MagicMixin:
         self.end_spells(s for s in mine if s.actions <= 0)
         for active in mine:
             active.actions -= 1
+            active.fresh = False
 
     def end_enemy_turn(self, enemy_id: str) -> None:
         """Some spells allow a new saving throw at the end of each of its turns."""
@@ -743,8 +768,11 @@ class MagicMixin:
             effect = effect_of(active)
             if effect.slick and enemy.id in active.targets:
                 self._slip(enemy, effect, active.dc)
+                if effect.breaks_focus:
+                    self._chill(enemy, active.dc)
             if effect.saves_again and enemy.id in active.targets:
                 if self._resists(enemy, effect, active.dc):
                     self._release(active, enemy.id)
                     name = name_of(active)
                     self.record(f"{enemy.name} breaks free of {name} and is itself again")
+        self.find_voice(enemy)

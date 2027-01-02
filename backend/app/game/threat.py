@@ -61,11 +61,19 @@ SCHEMA = {
 _KNOWN_AS = tuple((re.compile(rf"\b{words}\b", re.IGNORECASE), key) for words, key in (
     *OBJECTS,
     (r"(?:skelet\w+|bones)", "skeleton"),
+    (r"(?:mummif\w+|linens?|bandage[sd]?|(?:burial )?wrappings|shrouds?)", "mummy"),
     (r"(?:corpses?|undead|(?:walking|living) dead)", "zombie"),
     (r"(?:m[ae]n|wom[ae]n|robbers?|raiders?|brigands?|cutthroats?|ruffians?|outlaws?|"
      r"highway\w+)", "bandit"),
     (r"(?:spirits?|apparitions?|phantoms?)", "specter"),
 ))
+
+_WRAPPED = re.compile(r"\b(?:linens?|bandage[sd]?|wrappings|shrouds?)\b", re.IGNORECASE)
+_VAGUE = re.compile(
+    r"^(?:an? |the )?(?:\w+ )?(?:some(?:thing|one)|figures?|creatures?|things?|shapes?|"
+    r"occupants?)\b", re.IGNORECASE)
+# What comes in the place of a creature the party is not ready for.
+_LESSER = {"mummy": "zombie"}
 
 Execute = Callable[[TurnContext, ToolCall], ToolResult]
 
@@ -79,7 +87,8 @@ def party_names(turn: TurnContext) -> set[str]:
 
 def _already_known(turn: TurnContext, action: str) -> set[str]:
     """Kinds that are no news: those of this fight, and the party's own."""
-    known = {e.monster for e in turn.state.encounter.enemies}
+    known = {key for e in turn.state.encounter.enemies
+             for key in (e.monster, MONSTERS[e.monster].poses_as)}
     if not FIGHTING.search(action):  # "the wolf snarls" is then the party's own wolf
         known |= {c.monster for c in turn.state.companions}
     return known
@@ -129,6 +138,8 @@ def read_foes(
         if _plain(creature) in {_plain(name) for name in party_names(turn)}:
             continue
         kind = kind_of(creature)
+        if kind is None and _VAGUE.match(creature) and _WRAPPED.search(quote):
+            kind = "mummy"
         if kind is None:
             nameless.append(creature.strip()[:40])
             continue
@@ -190,8 +201,9 @@ async def _clerk(
 
 
 def _bring(turn: TurnContext, kind: str, count: int, execute: Execute) -> bool:
-    call = ToolCall("server", "spawn_enemy", {"monster": kind, "count": count})
-    return not execute(turn, call).is_error
+    return any(
+        not execute(turn, ToolCall("server", "spawn_enemy", {"monster": one, "count": count}))
+        .is_error for one in (kind, _LESSER.get(kind)) if one)
 
 
 async def add_forgotten(
@@ -206,7 +218,8 @@ async def add_forgotten(
         narrative, action, _already_known(turn, action), turn.imagined, party_names(turn))
     if not told and not names_something(narrative):
         return None
-    foes, nameless = read_foes(narrative, await _ask(context, narrative, action, usage), turn, action)
+    answer = await _ask(context, narrative, action, usage)
+    foes, nameless = read_foes(narrative, answer, turn, action)
     if joined := {k: n for k, n in foes.items() if _bring(turn, k, n, execute)}:
         return joined
     kinds = told or nameless

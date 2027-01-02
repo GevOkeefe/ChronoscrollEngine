@@ -45,7 +45,7 @@ class EnemyMagicMixin:
     ) -> str | None:
         """Spend a creature's turn on a spell. None: it attacks (as well) instead."""
         casting = MONSTERS[enemy.monster].casting
-        if casting is None or self.prey_of(enemy):
+        if casting is None or self.prey_of(enemy) or self.under(enemy.id, "silenced"):
             return None
         ready = self._ready_spells(enemy, casting)
         if "cure_wounds" in ready and (friend := self._in_need()):
@@ -113,7 +113,7 @@ class EnemyMagicMixin:
         """The characters a hindering spell could take hold of now."""
         if effect.count and isinstance(target, Companion):
             return []  # companions have no conditions
-        standing = [c for c in self.state.characters.values() if c.hp > 0]
+        standing = self.present()
         condition = _CONDITIONS.get(key, effect.condition)
         found = [
             c for c in (standing if not effect.count else [target])
@@ -131,8 +131,7 @@ class EnemyMagicMixin:
 
     def _crowd(self) -> int:
         """How many an area spell would catch."""
-        standing = sum(c.hp > 0 for c in self.state.characters.values())
-        return standing + len(self.state.companions)
+        return len(self.present()) + len(self.state.companions)
 
     def _harmful_choice(
         self, enemy: Enemy, casting: Casting, ready: dict[str, int]
@@ -268,7 +267,7 @@ class EnemyMagicMixin:
             else:
                 targets = [target]
                 if spell.area:
-                    targets = [c for c in self.state.characters.values() if c.hp > 0]
+                    targets = self.present()
                     targets += self.state.companions
                 self.blast(
                     targets, spell.save_ability, casting.dc, self._roll(dice).total,
@@ -453,6 +452,7 @@ class EnemyMagicMixin:
         if (
             casting is None or not casting.knows("shield") or self._has_spell(enemy.id, "shield")
             or enemy.reacted or self.under(enemy.id, "loses_turn")
+            or self.under(enemy.id, "silenced")
         ):
             return False
         level = self._ready_spells(enemy, casting).get("shield")

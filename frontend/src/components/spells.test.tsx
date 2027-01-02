@@ -335,3 +335,106 @@ test("other spells send no choice", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Take action" }));
   expect((calls[0][1] as { intent: object }).intent).not.toHaveProperty("choice");
 });
+
+const again = (key: string, name: string, how: "bonus" | "action", extra = {}) =>
+  active(key, name, "at work", ["c1"], { again: how, ready: true, bound: false, ...extra });
+const withSpells = (spells: ActiveSpell[], encounter = {}) => {
+  const shown = snapshot(true, spells);
+  return { ...shown, encounter: { ...shown.encounter, ...encounter } } as Snapshot;
+};
+const barWith = (shown: Snapshot, kind: "again" | "cast", choice = {}) => render(
+  <ActionBar seat={seat} rules={rules} snapshot={shown} character={mira}
+    dmBusy={false} offline={false} shortcut={{ n: 1, kind, choice }} />);
+
+test("a spell at work strikes again as a bonus action, at once", async () => {
+  barWith(withSpells([again("spiritual_weapon", "Spiritual Weapon", "bonus")]), "again");
+  await userEvent.click(screen.getByRole("button", { name: "Strike (bonus action)" }));
+  expect(calls).toEqual([["/api/character/spells/quick",
+    { spell: "spiritual_weapon", again: true, slot_level: 0, target_id: "g1" }]]);
+});
+
+test("one that takes the action goes to the Dungeon Master", async () => {
+  barWith(withSpells([again("witch_bolt", "Witch Bolt", "action", { bound: true })]), "again");
+  expect(screen.queryByLabelText("Target")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({ intent: { type: "again", spell: "witch_bolt" } });
+});
+
+test("striking again is offered only while it is possible", () => {
+  const offered = () => screen.queryByRole("option", { name: "Strike again with a spell" });
+  const weapon = again("spiritual_weapon", "Spiritual Weapon", "bonus");
+  for (const [spells, encounter] of [
+    [[], {}], [[{ ...weapon, ready: false }], {}], [[weapon], { bonus_used: true }],
+    [[{ ...weapon, caster_id: "c2" }], {}],
+  ] as [ActiveSpell[], object][]) {
+    barWith(withSpells(spells, encounter), "again");
+    expect(offered()).toBeNull();
+    cleanup();
+  }
+  barWith(withSpells([weapon]), "again");
+  expect(offered()).not.toBeNull();
+});
+
+test("Dispel Magic offers whoever a creature has enchanted, friend or foe", async () => {
+  rules.spells.dispel_magic = spell("dispel_magic", "Dispel Magic", "boon",
+    { aim: "any", effect: "ends spells" }) as never;
+  const caster = { ...mira, spells: ["dispel_magic"] } as Character;
+  const shown = withSpells([
+    active("blur", "Blur", "blurred", ["g1"], { caster: "Goblin", caster_id: "g1" }),
+    active("bless", "Bless", "blessed", ["c1"]),
+    active("hold_person", "Hold Person", "held", ["c2"], { caster: "Goblin", caster_id: "g1" }),
+  ]);
+  render(<ActionBar seat={seat} rules={rules} snapshot={shown} character={caster}
+    dmBusy={false} offline={false} shortcut={{ n: 1, kind: "cast", choice: { spell: "dispel_magic" } }} />);
+  const options = [...(screen.getByLabelText("Target") as HTMLSelectElement).options];
+  expect(options.map((o) => o.text)).toEqual(["Tor", "Goblin"]);
+  cleanup();
+  render(<ActionBar seat={seat} rules={rules} snapshot={snapshot(true)} character={caster}
+    dmBusy={false} offline={false} shortcut={{ n: 1, kind: "cast", choice: { spell: "dispel_magic" } }} />);
+  expect(screen.getByText("Story effect")).toBeTruthy();
+});
+
+test("an arrow of slaying is chosen next to the bow", async () => {
+  const bow = (name: string, weapon: string) =>
+    ({ id: name, name, quantity: 1, item_type: "weapon", properties: { weapon, damage: "1d8" } });
+  const archer = { ...mira, items: [
+    bow("Longbow", "longbow"), bow("Mace", "mace"),
+    { id: "a1", name: "Arrow of Slaying (Dragon)", quantity: 1, item_type: "gear", properties: {} },
+  ] } as unknown as Character;
+  render(<ActionBar seat={seat} rules={rules} snapshot={snapshot(true)} character={archer}
+    dmBusy={false} offline={false} shortcut={{ n: 1, kind: "attack", choice: { weapon: "Mace" } }} />);
+  expect(screen.queryByLabelText("Arrow")).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText("Weapon"), "Longbow");
+  await userEvent.selectOptions(screen.getByLabelText("Arrow"), "Arrow of Slaying (Dragon)");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject(
+    { intent: { type: "attack", item: "Longbow", arrow: "Arrow of Slaying (Dragon)" } });
+});
+
+test("the party list shows who is in the air", () => {
+  const shown = snapshot(true);
+  shown.characters = [{ ...mira, flying: true }, tor];
+  render(<Party snapshot={shown} token="t" isHost={false} disabled={false} online={[]} />);
+  expect(screen.getAllByText("In the air")).toHaveLength(1);
+});
+
+test("a cursed hero may change shape, and then strikes with claws first", async () => {
+  const show = (beast: object, fight = true) => render(
+    <ActionBar seat={seat} rules={rules} snapshot={snapshot(fight)}
+      character={{ ...mira, beast: { kind: "werewolf", changed: false, ready: true, ...beast } } as Character}
+      dmBusy={false} offline={false} shortcut={{ n: 1, kind: "change", choice: {} }} />);
+  for (const [beast, fight] of [[{ ready: false }, true], [{ changed: true }, true], [{}, false]] as const) {
+    show(beast, fight);
+    expect(screen.queryByRole("option", { name: "Change shape" })).toBeNull();
+    cleanup();
+  }
+  show({});
+  expect(screen.getByText(/the beast takes\s+your next turn/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0][1]).toMatchObject({ intent: { type: "change" } });
+  cleanup();
+  show({ changed: true });
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "attack");
+  expect((screen.getByLabelText("Weapon") as HTMLSelectElement).selectedOptions[0].text)
+    .toBe("Shape of the werewolf");
+});

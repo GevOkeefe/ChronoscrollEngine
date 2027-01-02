@@ -56,6 +56,7 @@ def _flee(turn: TurnContext, runners: list[Character]) -> bool:
             f"{'clear' if passed else 'caught'}", PASSED if passed else FAILED,
         )
     if escaped * 2 >= len(runners):  # a group check: half the party carries the rest
+        turn.stay_haunted()
         turn.end_encounter("The party escapes; the encounter is over")
         return True
     turn.record("The party fails to break away", FAILED)
@@ -64,12 +65,14 @@ def _flee(turn: TurnContext, runners: list[Character]) -> bool:
 
 def _surrender(turn: TurnContext) -> bool:
     if "talks" not in _temperaments(turn.living_enemies()):
+        turn.stay_haunted()
         turn.end_encounter("The creatures lose interest in the fallen and move on")
         return True
     for character in turn.state.characters.values():
         if character.gold_cp:
             turn.record(f"{character.name} is stripped of {character.gold_cp / 100:g} gp")
             character.gold_cp = 0
+    turn.stay_haunted()
     turn.end_encounter("The surrender is accepted; the fighting is over")
     return True
 

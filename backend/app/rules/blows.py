@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from app.rules.character import Character, Item
 from app.rules.equipment import weapon_traits
 from app.rules.gear import NOTHING, Power
+from app.rules.lures import BEASTS
 
 MONK_DIE = "1d6"
+LIVING_STAFFS = ("club", "quarterstaff")  # what Shillelagh works on
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,7 @@ class Blow:
     rerolls: bool  # Great Weapon Fighting
     monk: bool  # it brings a monk's extra unarmed strike
     pact: bool  # a pact weapon
+    kind: str = ""  # of its damage, without a weapon
 
 
 def _held_in_two_hands(character: Character, traits: frozenset[str]) -> bool:
@@ -41,6 +44,8 @@ def blow(character: Character, weapon: Item | None) -> Blow:
     traits = weapon_traits(str(props.get("weapon", "")))
     claws = 0 if weapon else character.worn.claws  # of a Demon Armor
     ranged = props.get("ability") == "dex"
+    beast = None if weapon else BEASTS.get(character.effects.get("beast", ""))
+    living = "staff" in character.effects and props.get("weapon") in LIVING_STAFFS
     ability = "finesse" if power.finesse else props.get("ability", "str")
     agile = ability in ("finesse", "dex")
     bare = not any(i.worn and i.place in ("armor", "shield") for i in character.items)
@@ -49,8 +54,17 @@ def blow(character: Character, weapon: Item | None) -> Blow:
         "1d8" if claws else MONK_DIE if character.class_name == "monk" else "1")
     if monk and dice == "1d4":
         dice = MONK_DIE
+    if beast:
+        dice = beast.dice
+        if beast.nimble and character.modifier("dex") > character.modifier("str"):
+            ability = "dex"
+    if living:  # Shillelagh
+        dice = "1d8"
     if ability == "finesse" or monk or weapon is None and character.class_name == "monk":
         ability = "dex" if character.modifier("dex") >= character.modifier("str") else "str"
+    magic = character.rules.caster_ability
+    if living and magic and character.modifier(magic) > character.modifier(ability):
+        ability = magic
     modifier = character.modifier(ability)
     proficient = weapon is None or character.is_proficient(weapon, power)
     mastery = props.get("mastery", "") if props.get("weapon") in character.masteries else ""
@@ -70,17 +84,22 @@ def blow(character: Character, weapon: Item | None) -> Blow:
     if "raging" in character.effects and ability == "str" and not ranged:
         bonus += 2
     return Blow(
-        name=weapon.name if weapon else "Unarmed strike", ability=ability, dice=dice,
+        name=weapon.name if weapon else beast.attack if beast else "Unarmed strike",
+        ability=ability, dice=dice,
         modifier=modifier, bonus=bonus, to_hit=to_hit, ranged=ranged, agile=agile,
         mastery=mastery, power=power, claws=claws, monk=monk,
         rerolls=melee and character.chose("style", "great_weapon")
         and _held_in_two_hands(character, traits),
         pact=melee and character.chose("boon", "blade"),
+        kind="" if weapon else beast.kind if beast else "slashing" if claws else "bludgeoning",
     )
 
 
 def strikes_per_action(character: Character, weapon: Item | None) -> int:
     """How many strikes one Attack action gives, before a monk's fist or a second weapon."""
+    if weapon is None and (beast := BEASTS.get(character.effects.get("beast", ""))):
+        fighter = character.rules.extra_attack and character.level >= 5
+        return max(beast.strikes, 2 if fighter else 1)
     if character.rules.extra_attack and character.level >= 5:
         return 2
     thirsty = character.chose("invocations", "thirsting_blade")

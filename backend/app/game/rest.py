@@ -3,7 +3,9 @@ something may come out of the dark. The engine decides what happens; the DM tell
 """
 
 from app.game import combat, companions
+from app.game.clock import LONG_REST, SHORT_REST
 from app.game.engine import RestProposal, TurnContext
+from app.game.instants import BERRY
 from app.rules.character import Character, RuleError
 from app.rules.habitats import SETTLEMENT, residents
 
@@ -92,7 +94,10 @@ def resolve_night(turn: TurnContext, proposal: RestProposal, place: str = "") ->
         return chosen if awake and chosen in activities(kind) else "sleep"
 
     turn.record(f"The party begins a {kind} rest")
+    whole = LONG_REST if kind == "long" else SHORT_REST
+    turn.minutes = whole
     turn.dismiss_companions("conjured", "summoned", "elemental")  # they do not last through a rest
+    sheltered = turn.sheltered()
     turn.end_lasting("minutes")
     turn.stop_sneaking()
     risen = turn.who_rises(kind)
@@ -131,19 +136,29 @@ def resolve_night(turn: TurnContext, proposal: RestProposal, place: str = "") ->
                         turn.record(line)
         else:
             turn.record(f"The {kind} rest is interrupted; no one gains its benefits")
+        turn.minutes = whole * shift // (SHIFTS[kind] + 1)
         # Surprise means disadvantage on initiative; faster monsters strike first.
         combat.sync(turn)
         return False
 
     turn.end_lasting("hour", *(["day"] if kind == "long" else []))
-    turn.end_afflictions("fight", "hour", *(["day"] if kind == "long" else []))
+    restless = turn.visited(
+        [c for c in resting if activity(c) == "sleep"], sheltered) if kind == "long" else None
+    turn.end_afflictions("fight", "hour")
     if kind == "long":
+        turn.end_afflictions("day", but=restless)
         turn.endure_night(resting)
+        if restless and restless.status != "dead":
+            turn.give_nightmares(restless)
     for character in participants(turn):  # a disease may have taken someone
+        if character is restless:
+            continue
         if character.hp == 0:
             character.heal_character(1, "luck")
             turn.record(f"{character.name} comes round with 1 HP")
         if kind == "long":
+            for berries in [i for i in character.items if i.name == BERRY]:
+                character.remove_item(berries.id, berries.quantity)
             lines = character.long_rest()
             turn.recharge(character)
         else:

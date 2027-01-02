@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, LIGHTS, PLACES, useRequest, type Light, type PlaceKind, type Snapshot } from "../api";
 
+const PARTS = ["dawn", "morning", "midday", "afternoon", "dusk", "night"];
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The dark: who lights the way, and who sees nothing without it. */
@@ -45,19 +46,27 @@ export function PlaceLine({ snapshot, token, playerId, isHost, disabled }: {
 }) {
   const { busy, error, run } = useRequest();
   const [editing, setEditing] = useState(false);
-  const { place, session } = snapshot;
+  const { place, session, clock } = snapshot;
   const leads = session.dm_player_id === playerId;
   const mayChange = leads || (isHost && !session.dm_player_id);
-  if (!place && !leads) return null;
+  const now = clock && (
+    <span title={`About ${clock.time}. Actions, rests and trips take time; a fight takes none`}>
+      Day {clock.day}, {clock.part}
+    </span>
+  );
+  if (!place && !leads) return now ? <div className="place">{now}</div> : null;
 
-  const save = (kind: string, name: string, light: string) => run(async () => {
-    await api(`/session/${session.id}/place`, { token, method: "PATCH", body: { kind, name, light } });
+  const save = (kind: string, name: string, light: string, time: string) => run(async () => {
+    await api(`/session/${session.id}/place`, {
+      token, method: "PATCH", body: { kind, name, light, ...(time && { time }) },
+    });
     setEditing(false);
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    save(String(form.get("kind")), String(form.get("name") ?? "").trim(), String(form.get("light") ?? ""));
+    save(String(form.get("kind")), String(form.get("name") ?? "").trim(), String(form.get("light") ?? ""),
+      String(form.get("time") ?? ""));
   };
   const options = (Object.entries(PLACES) as [PlaceKind, string][]).map(([kind, name]) => (
     <option key={kind} value={kind}>{name}</option>
@@ -73,6 +82,7 @@ export function PlaceLine({ snapshot, token, playerId, isHost, disabled }: {
               : <strong>{PLACES[place.kind]}</strong>}
             {place?.light && <> &middot; {LIGHTS[place.light].toLowerCase()}</>}
           </span>
+          {now}
           <Darkness snapshot={snapshot} token={token} disabled={disabled} />
           {mayChange && (
             <button type="button" className="quiet" disabled={disabled} aria-label="Change the place"
@@ -94,6 +104,15 @@ export function PlaceLine({ snapshot, token, playerId, isHost, disabled }: {
               <option key={key} value={key}>{name}</option>
             ))}
           </select>
+          {clock && (
+            <select name="time" aria-label="Time of day" defaultValue=""
+              title="The clock moves on to it, never back">
+              <option value="">Still {clock.part}</option>
+              {PARTS.filter((part) => part !== clock.part).map((part) => (
+                <option key={part} value={part}>It is {part} now</option>
+              ))}
+            </select>
+          )}
           <button disabled={busy || disabled}>Save</button>
           <button type="button" className="quiet" onClick={() => setEditing(false)}>Cancel</button>
         </form>

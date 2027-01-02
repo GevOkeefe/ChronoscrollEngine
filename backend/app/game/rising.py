@@ -20,14 +20,16 @@ class RisingMixin:
     # --- lycanthropes -------------------------------------------------------
 
     def change_shape(self, enemy: Enemy) -> bool:
-        """Once it is hurt, a lycanthrope spends a turn on its hybrid form. Only its armor
-        and its attacks are different; it keeps its wounds."""
+        """Once it is hurt, a lycanthrope, in human or animal form, spends a turn on its
+        hybrid form. Only its armor and its attacks are different; it keeps its wounds."""
         other = MONSTERS.get(MONSTERS[enemy.monster].changes_to)
         if other is None or enemy.hp >= enemy.max_hp:
             return False
+        kind, before = other.called[0].lower(), enemy.name
+        if MONSTERS[enemy.monster].poses_as:  # nobody takes it for an animal any more
+            enemy.name = before.replace(MONSTERS[enemy.monster].called[0], other.called[0])[:40]
         enemy.monster, enemy.armor_class = other.key, other.armor_class
-        kind = other.called[0].lower()
-        self.record(f"{enemy.name} changes shape: half human, half beast, a {kind}", FAILED)
+        self.record(f"{before} changes shape: half human, half beast, a {kind}", FAILED)
         return True
 
     def change_back(self, enemy: Enemy) -> str:

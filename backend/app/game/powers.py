@@ -42,7 +42,7 @@ class PowersMixin:
         power = MONSTERS[enemy.monster].power
         if power is None:
             return []
-        around = self.state.characters.values() if power.crowd else [target]
+        around = self.present() if power.crowd else [target]
         reached = [c for c in around if self._open_to_power(enemy, power, c)]
         if not reached or not self.ready(enemy, power.name, power.recharge):
             return []

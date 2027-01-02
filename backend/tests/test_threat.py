@@ -125,15 +125,25 @@ def test_the_slow_way_is_not_taken_without_need():
 
 def test_the_model_names_the_nameless():
     provider = FakeProvider()
-    reply = "Something wrapped in rotten linen sits up and turns toward you."
-    provider.foes = [foe(reply, "linen thing")]
+    reply = "Something wet and pale sits up and turns toward you."
+    provider.foes = [foe(reply, "pale thing")]
     replies = [[Step(text=reply)], [Step(tool_calls=[
         ToolCall("1", "spawn_enemy", {"monster": "zombie", "count": 1})])]]
     provider.start = lambda *args, **more: (
         provider.prompts.append(args[2]) or _FakeConversation(provider, replies.pop(0)))
     context = party(provider)
     run(send_prompt_to_dm(context, "I open the sarcophagus"))
-    assert standing(context) == ["zombie"] and "linen thing" in provider.prompts[1]
+    assert standing(context) == ["zombie"] and "pale thing" in provider.prompts[1]
+
+
+@pytest.mark.parametrize(("creature", "level", "joined"), [
+    ("something wrapped in linen", 3, "mummy"), ("figure", 3, "mummy"),
+    ("something wrapped in linen", 1, "zombie"),  # a mummy would be too strong
+])
+def test_what_sits_up_in_a_sarcophagus(creature, level, joined):
+    reply = "Something in rotten linen sits up in the sarcophagus and reaches for you."
+    context, provider, _ = played(reply, [foe(reply, creature)], "I lift the lid", level=level)
+    assert standing(context) == [joined] and len(provider.prompts) == 1
 
 
 def test_a_battlefield_is_no_wish_to_fight():

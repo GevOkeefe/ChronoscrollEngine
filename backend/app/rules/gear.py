@@ -14,7 +14,7 @@ from app.rules import calling, spell_effects, srd
 from app.rules.data import CLASSES
 from app.rules.equipment import ShopItem
 from app.rules.items import (
-    HEALING_POTIONS, MAGIC_ITEMS, SCROLLS, armor_drawbacks, bases, magic_parts, scroll_name,
+    HEALING_POTIONS, MAGIC_ITEMS, SCROLLS, SLAYER, armor_drawbacks, bases, magic_parts, scroll_name,
     scroll_pool, scroll_spell, stock,
 )
 from app.rules.potions import ENERGIES, potion
@@ -64,6 +64,8 @@ class Power:
     unslowed: bool = False
     quiet: bool = False  # the armor does not hinder Stealth
     darkvision: bool = False
+    flies: bool = False
+    lands_softly: bool = False  # no damage from a fall
     archer: bool = False  # longbow and shortbow: training, and 2 more damage
     # A weapon's own.
     bonus: int = 0  # to hit and to damage
@@ -109,6 +111,9 @@ class Charges:
     to_hit: int = 0
     slot: bool = False  # gives back a spell slot instead
     calls: calling.Call | None = None  # creatures
+    flies: bool = False  # it carries its user until the next rest
+    teleports: bool = False  # the whole party, to a place it knows, see `game/travel.py`
+    endless: bool = False  # using it costs no charge
     by_itself: bool = False  # nobody uses it: the weapon spends them when it slays
     # On a 1 after the last charge: "gone", or what is left of it. "spent" is always gone.
     breaks: str = ""
@@ -206,9 +211,11 @@ POWERS: dict[str, Power] = {
     "mantle of spell resistance": Power(spell_saves=True),
     "periapt of proof against poison": Power(immune=frozenset({"poison"}), unpoisoned=True),
     "ring of fire elemental command": _resists("fire"),
+    "ring of feather falling": Power(lands_softly=True),
     "ring of free action": Power(free=True),
     "ring of protection": Power(ac=1, saves=1),
     "ring of warmth": _resists("cold"),
+    "winged boots": Power(flies=True),
     "robe of eyes": Power(keen=frozenset({"perception"})),
     "robe of stars": Power(saves=1),
     "robe of the archmagi": Power(bare_base=15, spell_saves=True, spell_attack=2, spell_dc=2),
@@ -308,6 +315,11 @@ def _staff(*casts: Cast, strike: Strike | None = None, breaks: str = "gone") -> 
 
 # Items whose charges do something here. Their spells above level 3 are left out.
 CHARGED: dict[str, Charges] = {
+    "cape of the mountebank": Charges(1, regains="all", casts=(Cast("misty_step"),)),
+    "helm of teleportation": Charges(3, regains="1d3", teleports=True),
+    "wings of flying": Charges(1, regains="all", flies=True),
+    **{name: Charges(1, flies=True, endless=True) for name in MAGIC_ITEMS
+       if name.startswith(("carpet of flying", "broom of flying", "boots of levitation"))},
     "circlet of blasting": Charges(1, regains="all", casts=(Cast("scorching_ray"),), to_hit=5),
     "cloak of arachnida": Charges(1, regains="all", casts=(Cast("web"),), dc=13),
     "dagger of venom": Charges(1, regains="all", strike=Strike(
@@ -353,6 +365,7 @@ CHARGED: dict[str, Charges] = {
     **{name: Charges(1, regains="all", calls=call) for name, call in calling.DAILY.items()},
     **{name: Charges(3, regains="all", calls=call) for name, call in calling.BAGS.items()},
     **{name: Charges(1, calls=call, breaks="spent") for name, call in calling.GEMS.items()},
+    **{name: Charges(3, calls=call, breaks="spent") for name, call in calling.BOTTLE.items()},
 }
 
 _COUNT = re.compile(r"(?:has|have) (\d+) charges|expend 1 of its (\d+) charges")
@@ -433,6 +446,18 @@ def look_up(name: str, item_type: str = "gear") -> Gear:
     )
 
 
+# The kinds of creature an Arrow of Slaying may be meant for.
+SLAYS = ("aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend",
+         "giant", "humanoid", "monstrosity", "ooze", "plant", "undead")
+SLAYING = Strike("6d10", "piercing", dc=17)
+
+
+def slays(name: str) -> str:
+    """The kind of creature an arrow is meant for, or ""."""
+    kind = name.lower().partition(f"{SLAYER} (")[2].rstrip(") ")
+    return kind if kind in SLAYS else ""
+
+
 def concrete(
     item: ShopItem, pick: Callable[[int], int], roll: Callable[[str], int]
 ) -> ShopItem:
@@ -449,6 +474,8 @@ def concrete(
     if variants:
         name = variants[pick(len(variants)) - 1]["name"]
         magic = name.lower()
+    if magic == SLAYER:
+        name = f"Arrow of Slaying ({SLAYS[pick(len(SLAYS)) - 1].capitalize()})"
     kinds = bases(magic)
     properties, item_type = dict(item.properties), item.item_type
     if kinds:
@@ -556,6 +583,9 @@ def _told(power: Power) -> list[str]:
         "heavy armor does not slow you" if power.unslowed else "",
         "it does not hinder Stealth" if power.quiet else "",
         "you see in the dark" if power.darkvision else "",
+        "you fly: creatures that can neither fly nor shoot attack you at a disadvantage"
+        if power.flies else "",
+        "you take no damage from falling" if power.lands_softly else "",
         "+2 damage with longbows and shortbows, which you can use" if power.archer else "",
     ) if line]
 
@@ -573,6 +603,10 @@ def works(name: str, item_type: str = "gear", resists: str = "") -> str:
                 "It is used up.")
     if known := potion(name):
         return f"{known.works[0].upper()}{known.works[1:]}."
+    if kind := slays(name):
+        return (f"Choose it when you attack with a bow. Against {kind}s a hit deals "
+                f"{SLAYING.dice} more damage, half on a DC {SLAYING.dc} CON save, and the arrow "
+                "is used up.").replace("undeads", "the undead").replace("feys", "the fey")
     if gear.magic in KEPT:
         return KEPT[gear.magic]
     power = gear.power
@@ -589,6 +623,12 @@ def works(name: str, item_type: str = "gear", resists: str = "") -> str:
                 told.append(
                     f"a DC {strike.leaves_dc or strike.dc} CON save keeps the target from being "
                     f"{spell_effects.DEEDS[strike.leaves].tag}")
+        if gear.charges.flies:
+            told.append("use it to fly until your next rest: creatures that can neither fly nor "
+                        "shoot attack you at a disadvantage")
+        if gear.charges.teleports:
+            told.append("a charge takes the whole party to a known place at once, without "
+                        "meetings on the way: choose it under Known places")
         if gear.charges.calls:
             told.append(calling.in_words(gear.charges.calls))
         if gear.charges.slot:
@@ -596,7 +636,7 @@ def works(name: str, item_type: str = "gear", resists: str = "") -> str:
         if gear.charges.casts:
             told.append("casts spells with its charges")
         if not (strike or gear.charges.slot or gear.charges.casts or gear.charges.calls
-                or gear.charges.by_itself):
+                or gear.charges.by_itself or gear.charges.flies or gear.charges.teleports):
             told.append("the charges are counted, and the story tells what they do")
     if not told:
         if item_type == "weapon":

@@ -127,11 +127,13 @@ _SOMEBODY = re.compile(
         OBJECTS[0][0], r"suits? of (?:[a-z]+ )?armou?r", *sorted({named(n) for n, _ in _CALLED}),
     )) + r")\b", re.IGNORECASE)
 # Trees, swords and chests are everywhere. They count if something in the sentence stirs.
-_THINGS = re.compile(rf"\b(?:some(?:thing|one)|{'|'.join(words for words, _ in OBJECTS)})\b", re.IGNORECASE)
+_THINGS = re.compile(
+    rf"\b(?:some(?:thing|one)|{'|'.join(words for words, _ in OBJECTS)})\b", re.IGNORECASE)
 _STIRS = re.compile(
     r"\b(?:alive|life|awak\w+|stir\w*|twitch\w*|shudder\w*|trembl\w*|quiver\w*|creak\w*|"
     r"groan\w*|ris(?:e|es|ing)|lift(?:s|ing)?|turn(?:s|ing)?|mov(?:e|es|ing)|step(?:s|ping)?|"
-    r"march\w*|lung\w+|swing\w*|snap\w*|lash\w*|attack\w*|animat\w+|hover\w*|float\w*|sits? up|reach\w*|crawl\w*)\b",
+    r"march\w*|lung\w+|swing\w*|snap\w*|lash\w*|attack\w*|animat\w+|hover\w*|float\w*|"
+    r"sits? up|reach\w*|crawl\w*)\b",
     re.IGNORECASE)
 
 

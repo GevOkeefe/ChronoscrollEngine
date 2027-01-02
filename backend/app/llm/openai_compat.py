@@ -89,6 +89,10 @@ async def _gather(lines: AsyncIterator[str], on_text: Callable[[str], None]) -> 
     }]}
 
 
+class _RanDry(LLMError):
+    """The model reached its limit before it said or called anything."""
+
+
 class OpenAICompatConversation:
     def __init__(self, provider: "OpenAICompatProvider", model: str, system: str, user: str,
                  tools: list[ToolSpec], max_tokens: int | None = None):
@@ -155,7 +159,14 @@ class OpenAICompatConversation:
         self, allow_tools: bool = True, on_text: Callable[[str], None] | None = None
     ) -> Step:
         try:
-            return self._read(await self._post(allow_tools, on_text), allow_tools)
+            try:
+                return self._read(await self._post(allow_tools, on_text), allow_tools)
+            except _RanDry:
+                # Models that think first can use up the smaller limit of a short reply.
+                if self._max_tokens >= self._provider.max_reply_tokens:
+                    raise
+                self._max_tokens = self._provider.max_reply_tokens
+                return self._read(await self._post(allow_tools, on_text), allow_tools)
         except (AttributeError, TypeError, ValueError, KeyError) as exc:
             # Servers differ; an odd shape must be a retryable model error, not a crash.
             raise LLMError("The model server returned an unexpected response") from exc
@@ -187,7 +198,7 @@ class OpenAICompatConversation:
                               "function": {"name": name, "arguments": arguments_text}})
 
         if not text and not calls and choice.get("finish_reason") == "length":
-            raise LLMError("The model used all its tokens before answering. Try another model.")
+            raise _RanDry("The model used all its tokens before answering. Try another model.")
         assistant = {"role": "assistant", "content": text}
         if raw_calls:
             assistant["tool_calls"] = raw_calls

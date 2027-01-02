@@ -151,10 +151,10 @@ class LuresMixin:
     ) -> list[str]:
         """A harpy's song, once a fight. It never holds more than half of the party, rounded
         up, however many harpies sing."""
-        if lure.name in enemy.spent:
+        if lure.name in enemy.spent or self.under(enemy.id, "silenced"):
             return []
         standing = [
-            c for c in self.state.characters.values() if c.hp > 0 and not self.is_stone(c)
+            c for c in self.present() if not self.is_stone(c)
         ]
         enthralled = [c for c in standing if any(a.rouses == "others" for a in self.charms_on(c))]
         room = (len(standing) + 1) // 2 - len(enthralled)

@@ -8,13 +8,16 @@ the published rules. Web lasts as long as a fight here, not an hour.
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from app.rules.lures import BEASTS
+
 OTHERWORLDLY = frozenset({"aberration", "celestial", "elemental", "fey", "fiend", "undead"})
 CURABLE = ("blinded", "deafened", "paralyzed", "poisoned")  # by Lesser Restoration
 
 
 @dataclass(frozen=True)
 class SpellEffect:
-    aim: Literal["self", "ally", "other", "enemy"]  # other: an ally, not the caster
+    # other: an ally, not the caster; any: friend or foe.
+    aim: Literal["self", "ally", "other", "enemy", "any"]
     tag: str  # one word for whoever is under it
     about: str  # what it does, for the players and the Dungeon Master
     # minutes: ten rounds or the end of the fight; hour: any rest; day: a long rest.
@@ -90,6 +93,33 @@ class SpellEffect:
     start_save: bool = False  # it saves as each turn starts, or loses that turn
     one_attack: bool = False
     enfeebled: bool = False  # its melee attacks deal half damage
+    breaks_focus: bool = False  # it saves with CON or loses its concentration, every turn
+    # A creature that will not fight, see `game/calming.py`.
+    calms: bool = False  # until somebody harms it
+    wary: bool = False  # advantage on the save: it is in a fight with the caster
+    tames: bool = False  # only creatures with an Intelligence of 3 or less
+    living: bool = False  # not the undead
+    obeys: bool = False  # it loses a turn, but not its concentration
+    silenced: bool = False  # no spells with words; over once it has walked out of it
+    # Spells that strike more than once, see `game/sustained.py`.
+    again: Literal["", "action", "bonus"] = ""  # what each further strike takes
+    again_dice: str = ""  # if they are not the spell's own; then they never miss
+    waits: bool = False  # casting it does no harm yet
+    bound: bool = False  # it goes on hurting the same creature
+    touch: bool = False  # struck hand to hand
+    drains: bool = False  # the caster regains half of what it takes
+    guards: bool = False  # whoever fights hand to hand saves as their turn begins
+    spikes: str = ""  # damage to each creature that closes in
+    # Sight, see `game/fields.py`.
+    veils: Literal["", "dark", "mist"] = ""  # nobody sees anybody
+    night_eyes: bool = False  # sees in the dark
+    # Getting about.
+    stealth: int = 0  # added to Stealth checks
+    blinks: bool = False  # may be gone between two of its turns
+    staff: bool = False  # a club or staff strikes with the magic of its wielder
+    beast: str = ""  # a hero in the hybrid form of this lycanthrope, see `game/beast.py`
+    flies: bool = False  # see `game/aloft.py`
+    lifts: bool = False  # a creature that hangs in the air and reaches nobody
 
 
 _ENHANCED = SpellEffect(
@@ -97,9 +127,16 @@ _ENHANCED = SpellEffect(
 _ENLARGED = SpellEffect(
     "ally", "enlarged", "+1d4 weapon damage, advantage on STR checks and saves",
     save="con", extra_damage="1d4", advantage_on=("str",), adept="str")
+_FLOATING = SpellEffect(
+    "ally", "floating",
+    "creatures that can neither fly nor shoot attack at a disadvantage; striking hand to hand "
+    "brings the floater down until their next turn", flies=True)
 _INSULATED = SpellEffect(
     "ally", "insulated", "half damage from one kind of energy", lasts="hour")
 _CURSED = SpellEffect("enemy", "cursed", "a curse of your choice", save="wis")
+# It does nothing at all, which is what `loses_turn` says to everything else.
+_PEACEFUL = {"concentration": False, "save": "wis", "condition": "charmed", "loses_turn": True,
+             "calms": True, "wakes": True}
 
 EFFECTS: dict[str, SpellEffect] = {
     # The party's rolls
@@ -259,6 +296,111 @@ EFFECTS: dict[str, SpellEffect] = {
         "enemy", "asleep", "sleep until harmed; takes 5d8 hit points of creatures, weakest first",
         concentration=False, count=0, pool=(5, 8), condition="charmed", exposed=True,
         loses_turn=True, helpless=True, wakes=True),
+    "sleet_storm": SpellEffect(
+        "enemy", "in a storm of sleet",
+        "they save or fall prone, every turn, and may lose their concentration",
+        count=0, save="dex", condition="prone", slick=True, breaks_focus=True),
+    "silence": SpellEffect(
+        "enemy", "silenced", "it casts no spells before the end of its next turn, or as long "
+        "as something holds it", silenced=True),
+    "command": SpellEffect(
+        "enemy", "under command", "it loses its next turn", rounds=1, concentration=False,
+        more_per_slot=1, save="wis", minded=True, living=True, loses_turn=True, obeys=True),
+    # Creatures that stop fighting
+    "charm_person": SpellEffect(
+        "enemy", "charmed", "a humanoid stops fighting until somebody harms it; it saves with "
+        "advantage", lasts="hour", more_per_slot=1, only="humanoid", wary=True, **_PEACEFUL),
+    "animal_friendship": SpellEffect(
+        "enemy", "friendly", "a beast stops fighting until somebody harms it", lasts="day",
+        more_per_slot=1, only="beast", tames=True, **_PEACEFUL),
+    "calm_emotions": SpellEffect(
+        "enemy", "calm", "humanoids stop fighting until somebody harms them", count=0,
+        only="humanoid", **_PEACEFUL | {"save": "cha", "concentration": True, "condition": ""}),
+    "suggestion": SpellEffect(
+        "enemy", "persuaded", "it stops fighting until somebody harms it", lasts="day",
+        minded=True, **_PEACEFUL | {"concentration": True}),
+    # Sight
+    "darkness": SpellEffect(
+        "self", "in magical darkness",
+        "nobody sees anybody: no advantage or disadvantage from sight, except for those "
+        "whom no darkness blinds", veils="dark"),
+    "fog_cloud": SpellEffect(
+        "self", "in the fog", "nobody sees anybody: no advantage or disadvantage from sight",
+        lasts="hour", veils="mist"),
+    "daylight": SpellEffect(
+        "self", "in daylight", "bright light: nobody is in the dark, magical or not",
+        lasts="hour", concentration=False),
+    "darkvision": SpellEffect(
+        "ally", "sees in the dark", "sees in the dark", lasts="day", concentration=False,
+        night_eyes=True),
+    # Getting about
+    "pass_without_trace": SpellEffect(
+        "ally", "without a trace", "+10 to Stealth checks, for everybody", lasts="hour",
+        count=0, stealth=10),
+    "blink": SpellEffect(
+        "self", "blinking",
+        "at the end of each of your turns, 11 or more on a d20 takes you out of reach until "
+        "the next", concentration=False, blinks=True),
+    "misty_step": SpellEffect(
+        "self", "elsewhere", "you step out of a grip, a web or whatever else holds you",
+        lasts="instant", concentration=False, bonus_action=True),
+    "fly": SpellEffect(
+        "ally", "flying",
+        "creatures that can neither fly nor shoot attack at a disadvantage; striking hand to "
+        "hand brings the flyer down until their next turn, losing the spell makes them fall",
+        more_per_slot=1, flies=True),
+    "levitate": _FLOATING,
+    # Things and ground
+    "spike_growth": SpellEffect(
+        "self", "behind spikes",
+        "4d4 piercing damage to each creature that closes in to fight hand to hand",
+        spikes="4d4"),
+    "shillelagh": SpellEffect(
+        "self", "armed with a living staff",
+        "your club or quarterstaff deals 1d8, counts as magical and strikes with your "
+        "spellcasting ability", concentration=False, bonus_action=True, staff=True),
+    "goodberry": SpellEffect(
+        "self", "a gatherer", "ten berries that give back 1 hit point each, until your next "
+        "long rest", lasts="instant", concentration=False),
+    "dispel_magic": SpellEffect(
+        "any", "free of magic",
+        "ends the spells on an enemy, or those of creatures on a friend; above the level of "
+        "your slot it takes a check", lasts="instant", concentration=False),
+}
+
+# Spells that harm more than once. Creatures that cast them strike once.
+SUSTAINED: dict[str, SpellEffect] = {
+    "spiritual_weapon": SpellEffect(
+        "self", "wielding a spiritual weapon", "it strikes again as a bonus action",
+        concentration=False, bonus_action=True, again="bonus"),
+    "flaming_sphere": SpellEffect(
+        "self", "steering a flaming sphere", "it rolls on as a bonus action", save="dex",
+        again="bonus"),
+    "heat_metal": SpellEffect(
+        "enemy", "in burning metal", "it burns on as a bonus action, always the same creature",
+        again="bonus", bound=True),
+    "moonbeam": SpellEffect(
+        "self", "guiding a moonbeam", "it strikes again as an action", save="con",
+        again="action"),
+    "call_lightning": SpellEffect(
+        "self", "under a storm cloud",
+        "another bolt as an action, at one creature and another one beside it", count=2,
+        again="action"),
+    "witch_bolt": SpellEffect(
+        "enemy", "caught in a witch bolt",
+        "1d12 more damage as an action, always the same creature and without a roll",
+        again="action", again_dice="1d12", bound=True),
+    "vampiric_touch": SpellEffect(
+        "self", "hungry for life",
+        "another touch as an action; you regain half of the damage", again="action",
+        touch=True, drains=True),
+    "flame_blade": SpellEffect(
+        "self", "holding a blade of fire", "it strikes as an action", bonus_action=True,
+        again="action", waits=True, touch=True),
+    "spirit_guardians": SpellEffect(
+        "self", "among guardian spirits",
+        "each creature that fights hand to hand saves as its turn begins", waits=True,
+        guards=True),
 }
 
 # Not spells: what magic weapons leave behind, and the hold over a called elemental.
@@ -273,6 +415,9 @@ DEEDS: dict[str, SpellEffect] = {
     "envenomed": SpellEffect(
         "enemy", "poisoned", "it attacks with disadvantage", concentration=False,
         condition="poisoned", hampered=True),
+    "wings": SpellEffect(
+        "self", "flying", "creatures that can neither fly nor shoot attack at a disadvantage",
+        lasts="hour", concentration=False, flies=True),
     COMMAND: SpellEffect(
         "self", "in command", "an elemental obeys, as long as its caller concentrates",
         lasts="hour"),
@@ -290,6 +435,15 @@ _ABILITIES = {
 }
 # Spells whose caster chooses the effect: {spell: {choice: (label, effect)}}. The choice
 # decides everything, also whom the spell is cast on.
+# A cursed hero's other shape: no spell, but it lasts like one.
+BEASTLY = {
+    kind: SpellEffect(
+        "self", f"in the shape of a {kind}",
+        f"{beast.attack.lower()} ({beast.dice}), half damage from weapons without magic"
+        + (f", {beast.ac:+d} to armor class" if beast.ac else ""),
+        lasts="minutes", concentration=False, strength=beast.strength, ac=beast.ac, beast=kind)
+    for kind, beast in BEASTS.items()
+}
 CHOICES: dict[str, dict[str, tuple[str, SpellEffect]]] = {
     "enhance_ability": {
         "bear": ("Bear's Endurance (Constitution)", _beast(
@@ -305,6 +459,12 @@ CHOICES: dict[str, dict[str, tuple[str, SpellEffect]]] = {
         "reduce": ("Reduce an enemy", SpellEffect(
             "enemy", "reduced", "1d4 less damage with its attacks, disadvantage on STR saves",
             save="con", weak_save="str", shrunk=True)),
+    },
+    "levitate": {
+        "ally": ("Lift yourself or an ally", _FLOATING),
+        "enemy": ("Lift an enemy", SpellEffect(
+            "enemy", "hanging in the air", "it can only shoot or cast; no large creatures",
+            save="con", saves_again=True, lifts=True)),
     },
     "protection_from_energy": {
         kind: (kind.capitalize(), replace(

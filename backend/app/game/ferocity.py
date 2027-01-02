@@ -92,7 +92,7 @@ class FerocityMixin:
             return []
         lines = [self.record(f"{enemy.name} bursts")]
         caught = [near] if not burst.wide else [
-            *self.state.characters.values(), *self.state.companions]
+            *self.present(), *self.state.companions]
         caught = [c for c in caught if c.hp > 0]
         if burst.power:
             for target in caught:

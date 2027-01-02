@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Character, Snapshot } from "../api";
@@ -88,10 +88,72 @@ test("a human Dungeon Master moves the party, and players then cannot", async ()
   expect(calls).toEqual([["/api/session/s1/place", "PATCH", MINE]]);
   expect(button("Remove the Old Mine from the list")).toBeTruthy();
   rerender(<Places {...seat} isHost snapshot={table({}, "p2")} character={ada} />);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open the map"]);
 });
 
 test("without places there is no panel", () => {
   const { container } = render(<Places {...seat} snapshot={table({ places: [] })} character={ada} />);
   expect(container.textContent).toBe("");
+});
+
+const MAPPED = [
+  { ...INN, x: 0, y: 0, hours: 0 }, { ...MINE, x: 1.5, y: 1, hours: 5 },
+];
+const ROADS = [{ between: ["the Gilded Flagon", "the Old Mine"], hours: 5 }];
+
+test("the map opens, and a place on it can be travelled to", async () => {
+  render(<Places {...seat} character={ada} snapshot={table({ places: MAPPED, roads: ROADS })} />);
+  await userEvent.click(button("Open the map")!);
+  expect(screen.getByText("5 h")).toBeTruthy();
+  expect(button("the Gilded Flagon, village or town, you are here")).toBeTruthy();
+  expect(screen.queryByText("Correct the distances")).toBeNull();
+  const mine = button("the Old Mine, underground")!;
+  mine.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByText(/5 hours from here/)).toBeTruthy();
+  await userEvent.tab();  // the next one is in the window, not back at its first button
+  const dialog = within(screen.getByRole("dialog"));
+  expect(document.activeElement).toBe(dialog.getByRole("button", { name: "Travel to the Old Mine" }));
+  await userEvent.keyboard("{Enter}");
+  expect(calls).toEqual([["/api/session/s1/rest", "POST", { type: "travel", place: "the Old Mine" }]]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the host corrects a distance", async () => {
+  render(<Places {...seat} isHost character={ada} snapshot={table({ places: MAPPED, roads: ROADS })} />);
+  await userEvent.click(button("Open the map")!);
+  await userEvent.click(screen.getByText("Correct the distances"));
+  const hours = screen.getByLabelText("Hours from the Gilded Flagon to the Old Mine");
+  await userEvent.clear(hours);
+  await userEvent.type(hours, "9");
+  await userEvent.click(button("Save")!);
+  expect(calls).toEqual([["/api/session/s1/roads", "PUT",
+    { between: ["the Gilded Flagon", "the Old Mine"], hours: 9 }]]);
+});
+
+test("old games without spots and a single place work too", () => {
+  const { rerender } = render(<Places {...seat} character={ada} snapshot={table()} />);
+  expect(button("Open the map")).toBeTruthy();
+  rerender(<Places {...seat} character={ada} snapshot={table({ places: [INN] })} />);
+  expect(button("Open the map")).toBeNull();
+});
+
+test("a trip says how long it takes", () => {
+  const { container, rerender } = render(<Places {...seat} character={bo}
+    snapshot={table({ rest: { ...TRIP, hours: 14 } })} />);
+  expect(container.textContent).toContain("the Old Mine, about 14 hours, camping on the way.");
+  rerender(<Places {...seat} character={bo} snapshot={table({ rest: { ...TRIP, hours: 0, teleport: true } })} />);
+  expect(container.textContent).toContain("Magic may take the party to the Old Mine.");
+});
+
+test("the helm works only while it is worn and charged", async () => {
+  const wearing = (more: object) => ({ ...ada, items: [{
+    id: "h", name: "Helm of Teleportation", worn: true, charges: { left: 2 }, ...more }] }) as unknown as Character;
+  const { rerender } = render(<Places {...seat} snapshot={table()} character={wearing({ worn: false })} />);
+  expect(button("Teleport to the Old Mine")).toBeNull();
+  rerender(<Places {...seat} snapshot={table()} character={wearing({ charges: { left: 0 } })} />);
+  expect(button("Teleport to the Old Mine")).toBeNull();
+  rerender(<Places {...seat} snapshot={table()} character={wearing({})} />);
+  await userEvent.click(button("Teleport to the Old Mine")!);
+  expect(calls[0][2]).toEqual({ type: "travel", place: "the Old Mine", teleport: true });
 });

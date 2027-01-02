@@ -8,9 +8,12 @@ from collections.abc import Callable
 
 from app.game.afflictions import AfflictionsMixin
 from app.game.ailments import AilmentsMixin
+from app.game.aloft import AloftMixin
 from app.game.ambush import AmbushMixin
 from app.game.archery import ArcheryMixin
+from app.game.beast import BeastMixin
 from app.game.calling import CallingMixin
+from app.game.calming import CalmingMixin
 from app.game.curses import CursesMixin
 from app.game.deeds import DeedsMixin
 from app.game.dm_actions import DmActionsMixin
@@ -23,13 +26,17 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
     Remains, RestPlan, RestProposal, _combine, _required,
 )
 from app.game.ferocity import FerocityMixin
+from app.game.fields import FieldsMixin
 from app.game.hiding import HidingMixin
+from app.game.instants import InstantsMixin
 from app.game.light import LightMixin, gloom
 from app.game.lures import LuresMixin
+from app.game.nightmares import NightmaresMixin
 from app.game.possession import PossessionMixin
 from app.game.powers import PowersMixin
 from app.game.rising import RisingMixin
 from app.game.strikes import StrikesMixin
+from app.game.sustained import Strike, SustainedMixin
 from app.game.talents import TalentsMixin, points_of
 from app.game.wandering import WanderingMixin
 from app.game.wards import WardsMixin
@@ -42,7 +49,7 @@ from app.rules.dice import (
 from app.rules.features import DAILY
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.resources import remaining, spend
-from app.rules.spell_effects import EFFECTS
+from app.rules.spell_effects import EFFECTS, SUSTAINED
 from app.rules.spells import SPELLS, SUMMONING_SPELLS, Spell
 
 
@@ -54,7 +61,8 @@ class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
     FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin, HidingMixin,
-    PossessionMixin, LightMixin, CallingMixin, DeedsMixin,
+    PossessionMixin, LightMixin, CallingMixin, DeedsMixin, SustainedMixin, CalmingMixin,
+    FieldsMixin, InstantsMixin, AloftMixin, BeastMixin, NightmaresMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -63,6 +71,7 @@ class TurnContext(
         if actor_id not in self.state.characters:
             raise RuleError("Unknown acting character")
         self.actor_id = actor_id
+        self.minutes = 0  # how long this takes in the story; a fight takes no time
         self.rng = rng
         self.log: list[str] = []
         # One tag per log line, from the party's side: "passed", "failed" or "" (no roll
@@ -249,6 +258,8 @@ class TurnContext(
     def end_if_won(self) -> None:
         if self.state.encounter.enemies and not self.living_enemies():
             self.end_encounter("No enemy is left standing; the encounter is over")
+        else:
+            self.make_peace()
 
     def living_enemies(self) -> list[Enemy]:
         return [e for e in self.state.encounter.enemies if e.hp > 0]
@@ -323,12 +334,17 @@ class TurnContext(
             self.attack(
                 _required(intent.target_id, "target"), intent.item, smite=intent.smite,
                 charges=intent.charges, reckless=intent.reckless, stunning=intent.stunning,
+                arrow=intent.arrow or "",
             )
         elif intent.type == "cast":
             self.cast(
                 _required(intent.spell, "spell"), intent.slot_level, intent.target_id,
                 intent.choice or "", intent.metamagic or "", intent.second_target_id or "",
             )
+        elif intent.type == "again":
+            self.strike_again(_required(intent.spell, "spell"), intent.target_id)
+        elif intent.type == "change":
+            self.change_form()
         elif intent.type == "escape":
             self.break_free()
         elif intent.type == "stanch":
@@ -377,9 +393,8 @@ class TurnContext(
                 "it is cast when it stops a hit"
             )
         # In a fight some spells take the bonus action, and then only a cantrip may follow.
-        encounter, lasting = self.state.encounter, EFFECTS.get(spell_key)
-        quick = metamagic == "quickened" or bool(
-            lasting and lasting.bonus_action and self.living_enemies())
+        encounter = self.state.encounter
+        quick = metamagic == "quickened" or spell.bonus_action and bool(self.living_enemies())
         if quick and encounter.bonus_used:
             raise RuleError("You have already used your bonus action this turn")
         if encounter.bonus_spell and spell.level:
@@ -453,6 +468,7 @@ class TurnContext(
 
     def _play_out(self, spell: Spell, source: Source, target_id: str | None) -> str:
         actor, lasting = self.actor, EFFECTS.get(spell.key)
+        sustained = SUSTAINED.get(spell.key)
         pay, slot_text = source.pay, source.text
         if lasting:
             result = self._cast_lasting(spell, source, target_id)
@@ -482,6 +498,21 @@ class TurnContext(
             self.record(f"{actor.name} casts {spell.name}{slot_text}")
             return self.record(outcome)
 
+        healing_bonus = damage_bonus = 0
+        if source.own:
+            healing_bonus = actor.subclass_bonus("healing_bonus")
+            damage_bonus = actor.subclass_bonus("spell_damage_bonus")
+            if actor.has("disciple") and spell.level:
+                healing_bonus += 2 + source.level
+            if spell.key == "eldritch_blast" and actor.chose("invocations", "agonizing_blast"):
+                beams = 2 if actor.level >= 5 else 1  # rolled as one attack
+                damage_bonus += beams * max(0, actor.modifier("cha"))
+        if spell.add_ability_modifier:
+            healing_bonus += source.modifier
+            damage_bonus += source.modifier
+        notation = self._spell_dice(spell, source.level, actor.level)
+        if sustained and sustained.waits:
+            return self.cast_waiting(spell, source, notation, damage_bonus)
         if spell.kind in ("attack", "save", "auto"):
             self._require_initiative()
         # Resolve targets before spending the slot so a bad target costs nothing.
@@ -507,72 +538,26 @@ class TurnContext(
         hidden = self.attack_mode("", actor)  # before the casting gives them away
         pay()
 
-        healing_bonus = damage_bonus = 0
-        if source.own:
-            healing_bonus = actor.subclass_bonus("healing_bonus")
-            damage_bonus = actor.subclass_bonus("spell_damage_bonus")
-            if actor.has("disciple") and spell.level:
-                healing_bonus += 2 + source.level
-            if spell.key == "eldritch_blast" and actor.chose("invocations", "agonizing_blast"):
-                beams = 2 if actor.level >= 5 else 1  # rolled as one attack
-                damage_bonus += beams * max(0, actor.modifier("cha"))
-        notation = self._spell_dice(spell, source.level, actor.level)
         messages = [self.record(f"{actor.name} casts {spell.name}{slot_text}")]
-        shared_damage = None
-        for target in targets:
-            if spell.kind == "heal":
-                extra = (source.modifier if spell.add_ability_modifier else 0) + healing_bonus
-                amount = max(0, self.healing(target, self._roll(notation)) + extra)
-                healed = target.heal_character(amount)
+        if spell.kind == "heal":
+            for target in targets:
+                amount = self.healing(target, self._roll(notation)) + healing_bonus
+                healed = target.heal_character(max(0, amount))
                 messages.append(self.record(f"{target.name} regains {healed} HP"))
                 self.close_wounds(target)
-            elif spell.key == "magic_missile" and (
-                self.under(target.id, "reaction") or self.enemy_shields(target)
-            ):
-                messages.append(self.record(
-                    f"The shield stops every dart at {target.name}", FAILED
-                ))
-            elif spell.kind == "auto":
-                total = self._roll(notation, source.again).total + damage_bonus
-                messages.append(self.record(
-                    self._hurt_enemy(target, total, spell.damage_type, magical=True)
-                ))
-                messages += self.extra_damage(target, False, weapon=False, struck=False)
-            elif spell.kind == "attack":
-                mode = _combine(
-                    "advantage" if target.prone else "none", hidden,
-                    self.attack_mode(target.id, eyes=actor),
-                    self.cursed_aim(target), self.weary(actor),
-                )
-                hit, critical, roll_text = self.aim_at(
-                    target, source.to_hit, mode, roller=actor.id
-                )
-                self.spend(actor, "aims")
-                if not hit:
-                    messages.append(self.record(f"{roll_text}, misses {target.name}", FAILED))
-                    continue
-                damage = self._damage_roll([notation], critical, source.again) + damage_bonus
-                harmed = self._hurt_enemy(
-                    target, damage, spell.damage_type, magical=True, critical=critical
-                )
-                messages.append(self.record(f"{roll_text}, hits. {harmed}", PASSED))
-                messages += self.extra_damage(target, critical, weapon=False)
-            else:
-                dc = source.dc
-                saved, total, note = self.enemy_save(target, spell.save_ability, dc)
-                if shared_damage is None:
-                    shared_damage = self._roll(notation, source.again).total + damage_bonus
-                damage = shared_damage
-                if saved:
-                    damage = shared_damage // 2 if spell.half_on_save else 0
-                harmed = self._hurt_enemy(target, damage, spell.damage_type, magical=True)
-                messages.append(self.record(
-                    f"{target.name} {spell.save_ability} save {total} vs DC {dc}: "
-                    f"{'success' if saved else 'failure'}{note}. {harmed}",
-                    FAILED if saved else PASSED,
-                ))
-                if damage:
-                    messages += self.extra_damage(target, False, weapon=False, struck=False)
+        else:
+            if sustained:
+                self.drop_concentration(sustained.concentration)
+                targets = self.beside(targets[0], sustained.count)
+            before = targets[0].hp
+            messages += self.let_loose(Strike(
+                spell, spell.kind, notation, source.dc, source.to_hit, damage_bonus,
+                source.again, touch=bool(sustained and sustained.touch),
+                drains=bool(sustained and sustained.drains),
+            ), targets, hidden)
+            missed = spell.kind == "attack" and targets[0].hp == before
+            if sustained and not (sustained.bound and missed):
+                self.keep_up(spell, source, notation, damage_bonus, targets[0])
         self.action_used = True
         return ". ".join(messages)
 
@@ -664,6 +649,8 @@ class TurnContext(
         """What follows a creature's last breath: to be added to the line that tells of it."""
         self.forget(enemy)
         self.loosen()
+        if MONSTERS[enemy.monster].haunts:
+            self.state.encounter.haunted = 0
         told = self.change_back(enemy)
         told += f"{self.stop_casters()}. {self.award_xp([enemy])}"
         self.state.loot.remains = [

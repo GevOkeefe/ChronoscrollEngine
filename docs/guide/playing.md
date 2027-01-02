@@ -106,6 +106,16 @@ creatures the AI is offered for its own scenes.
 - **Not asked** during a fight, with the offline scripted DM, while a person is Dungeon Master, or when the host has switched
   the [journal](#the-journal) off. Without a person or the AI to keep it up to date, the line is hidden and nothing relies on it.
 
+### The time of day
+
+Beside the place stands the day and the time of day, for example "Day 2, dusk". The game counts it, and the AI is told it with every turn.
+
+- **What takes time:** an action in the story 10 minutes, a short rest 1 hour, a long rest 8 hours, a trip its hours. A fight takes none.
+- **The story can move it on:** if the AI tells that night falls, the question about the place reports it, and the clock moves forward to that
+  time of day. It never goes back. The host, or a human Dungeon Master, can set it with **Change**.
+- **Light:** after a rest or a trip, places outdoors are light or dark by the clock.
+- Every game starts at eight in the morning of day 1, also those begun before there was a clock.
+
 ### Known places and travel
 
 The panel **Known places** lists the places with a name where the party has been, the latest first, up to twelve. "A forest
@@ -116,15 +126,27 @@ trail" is no name and stays out. The host can remove an entry; nobody can type o
 - **Not** during a fight, while somebody is dying, or when nobody is on their feet.
 - **The server plays the trip** and sets the new place; the AI only tells it. Spells that last minutes end, and so does
   sneaking. Nobody regains hit points.
+- **How long:** when the party first reaches a place with a name, the same question asks how long the way was. The server turns the answer
+  into 1 to 72 hours on foot (a day on the road counts ten) and guesses by the country if there is none. A trip takes the shortest way over the
+  known roads, and the hours stand beside each place. The host can correct them on the map.
+- **Above eight hours** the party camps on the way. That takes time but is not a rest, and nobody regains anything.
 - **On the way** the trip counts as three travelling actions for [encounters on the road](combat.md#encounters-on-the-road): one in the
-  country around the old place, one on the open road, one around the new place. In a simulation creatures came on one trip in 6
+  country around the old place, one on the open road, one around the new place. Up to one hour there is a single roll; above six hours there
+  is one more for every four, six at most. In a simulation creatures came on one trip of about three hours in 6
   to 7 with Sometimes, and in 4 to 6 with Often. A fight stops the trip there; suggest it again afterwards.
 - **Between two places among people**, such as an inn and a temple, nobody comes: they are often in the same town, and the
-  game cannot tell. There are no distances and no travel time.
+  game cannot tell. Without an answer about the way they count as one hour apart.
+- **Teleport** appears beside a place if you wear a charged [Helm of Teleportation](items.md#flying-and-teleporting). All have to agree here too.
 - **With a human Dungeon Master** players do not travel by button. The Dungeon Master presses **Go here** instead and keeps the list.
 
+### The map
+
+With two known places a small map stands above the list; press it for the large one. Each place has a symbol for its kind, the numbers are hours
+on foot, and a ring marks where you are. Choose a place to travel there, or use the list: both do the same. A place keeps its spot for good. The server
+places it by the hours from the place before, in no particular direction, because the story seldom names one.
+
 Small models are right about nine times in ten: in 32 test scenes gemma-4-e4b got 30 kinds right. Its usual slip
-is a crypt that it calls "underground".
+is a crypt that it calls "underground". In 22 scenes it got every distance and time of day right.
 
 ## Notifications and suggestion limits
 

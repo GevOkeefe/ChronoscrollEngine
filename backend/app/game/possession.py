@@ -44,7 +44,8 @@ class PossessionMixin:
 
     def crowd(self) -> list[Enemy]:
         """Whom a spell over an area catches: not a friend with a ghost inside."""
-        return [e for e in self.foes() if not e.possesses]
+        around = [e for e in self.foes() if not e.possesses]
+        return [e for e in around if not self.at_peace(e)] or around
 
     def _proof_against(self, enemy: Enemy, target: Character) -> str:
         return f"{target.id}:{enemy.id}:{POSSESSION}"
@@ -68,7 +69,7 @@ class PossessionMixin:
             or any(MONSTERS[enemy.monster].kind in e.veiled_from
                    for _, e in self.spells_on(target.id))
             or not self._others_able(target)
-            or not self.ready(enemy, POSSESSION, rule.recharge)
+            or POSSESSION in enemy.spent  # once a fight: with its recharge two ghosts were too much
         ):
             return []
         enemy.spent = [*enemy.spent, POSSESSION]

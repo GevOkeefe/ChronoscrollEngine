@@ -121,7 +121,7 @@ class DmActionsMixin:
         if chosen.lower() in taken:
             chosen = f"{chosen[:34]} ({encounter.spawned})"
         enemy = Enemy(
-            id=f"{monster.key}-{encounter.spawned}",
+            id=f"{monster.poses_as or monster.key}-{encounter.spawned}",
             monster=monster.key,
             name=chosen,
             armor_class=monster.armor_class,
@@ -265,11 +265,15 @@ class DmActionsMixin:
         target = self.face(enemy, target)
         if target is None:
             return self.log[-1]
+        if self.under(enemy.id, "lifts") and not monster.shots:
+            return self.record(f"{enemy.name} hangs in the air and reaches nobody")
         if (webbed := self.throw_web(enemy, target, advantage)) is not None:
             return " ".join([*told, *webbed])
         closes_in = not enemy.engaged
-        attacks, afar = self.choose_attacks(enemy)
+        attacks, afar = self.choose_attacks(enemy, target)
         if closes_in and not afar:
+            if self.cross_spikes(enemy):
+                return self.log[-1]
             attacks = self.charge(enemy, attacks)
         if monster.traits.reckless and not afar:
             enemy.reckless = True
@@ -315,7 +319,7 @@ class DmActionsMixin:
         enemy.breath_spent = True
         rolled = sum(self._roll(dice).total for dice, _ in breath.damage)
         messages = [self.record(f"{enemy.name} uses {breath.name}")]
-        targets = [c for c in self.state.characters.values() if c.hp > 0]
+        targets = self.present()
         if breath.rider:
             for target in targets:
                 messages += self.sicken(enemy, breath.rider, target)

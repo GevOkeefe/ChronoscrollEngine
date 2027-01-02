@@ -180,7 +180,15 @@ async def set_place(
     session_id: UUID, body: schemas.PlaceSelection, player: Player, manager: Manager
 ) -> dict:
     _same_session(player, session_id)
-    return await manager.set_place(player, body.kind, body.name, body.light)
+    return await manager.set_place(player, body.kind, body.name, body.light, body.time)
+
+
+@router.put("/session/{session_id}/roads")
+async def set_road(
+    session_id: UUID, body: schemas.RoadLength, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_road(player, *body.between, body.hours)
 
 
 @router.put("/session/{session_id}/light")
@@ -341,7 +349,7 @@ async def use_ability(body: schemas.UseAbility, player: Player, manager: Manager
 async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager) -> dict:
     return await manager.cast_quickly(
         player, body.spell, body.slot_level, body.target_id, body.item, body.quickened,
-        body.choice,
+        body.choice, body.again,
     )
 
 
@@ -484,7 +492,7 @@ async def propose_rest(
     session_id: UUID, body: schemas.RestPropose, player: Player, manager: Manager
 ) -> dict:
     _same_session(player, session_id)
-    return await manager.propose_rest(player, body.type, body.approach, body.place)
+    return await manager.propose_rest(player, body.type, body.approach, body.place, body.teleport)
 
 
 @router.put("/session/{session_id}/rest/plan")

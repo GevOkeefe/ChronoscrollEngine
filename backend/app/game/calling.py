@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from app.game.magic import concentration_of, tidy
 from app.game.state import (
-    MAX_LIVING_ENEMIES, ActiveSpell, Command, Companion, FAILED,
+    FAILED, MAX_LIVING_ENEMIES, PASSED, ActiveSpell, Command, Companion,
 )
 from app.rules.calling import obeyed
 from app.rules.character import Character, Item, RuleError
@@ -15,6 +15,7 @@ from app.rules.data import MONSTERS
 from app.rules.monsters import ALL_MONSTERS
 from app.rules.spell_effects import COMMAND
 
+ANGRY_FOR = 6  # an efreeti vanishes as its sixth turn would begin
 MAX_COMPANIONS = 16  # in the whole party
 
 
@@ -65,6 +66,24 @@ class CallingMixin:
         owner.remove_item(staff.id)
         return f", and {staff.name} shatters"
 
+    def _open_bottle(self, item: Item) -> str:
+        """The first time, a d100 tells what the efreeti has in mind. "": it serves."""
+        actor, rolled = self.actor, self.die(100)
+        self.record(f"{item.name}: d100 [{rolled}]")
+        if 10 < rolled <= 90:
+            return ""
+        actor.remove_item(item.id)
+        self.action_used = True
+        if rolled > 90:
+            return self.record(
+                f"{actor.name} opens {item.name}: the efreeti grants three wishes, which play "
+                "out in the story, and is gone for good", PASSED)
+        self.enter(MONSTERS["efreeti"])
+        self.state.encounter.enemies[-1].fades = ANGRY_FOR
+        return self.record(
+            f"{actor.name} opens {item.name}: a furious efreeti attacks, and will be gone after "
+            "five rounds", FAILED)
+
     def call_from(self, item: Item) -> str:
         """An item calls its creatures as an action. They act from the next turn on."""
         actor, call = self.actor, item.gear.charges.calls
@@ -79,6 +98,8 @@ class CallingMixin:
         if room <= 0:
             raise RuleError("The party cannot manage any more companions" if loyal
                             else "There is no room for anyone else in this fight")
+        if call.moody and not item.charges_used and (told := self._open_bottle(item)):
+            return told
         key = call.creatures[0]
         if len(call.creatures) > 1:
             rolled = self.die(len(call.creatures))

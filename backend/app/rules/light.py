@@ -41,5 +41,14 @@ def creature_sees_in_dark(record: dict) -> bool:
     return any(sense in record["senses"] for sense in _SENSES)
 
 
+def creature_pierces(record: dict) -> frozenset[str]:
+    """What does not blind this creature: magical darkness ("dark") or fog ("mist")."""
+    senses = record["senses"]
+    if "blindsight" in senses or "tremorsense" in senses:
+        return frozenset({"dark", "mist"})
+    devilish = any(a["name"] == "Devil's Sight" for a in record.get("special_abilities", []))
+    return frozenset({"dark"}) if "truesight" in senses or devilish else frozenset()
+
+
 def shuns_sun(record: dict) -> bool:
     return any(_SHUNS.search(a["desc"]) for a in record.get("special_abilities", []))

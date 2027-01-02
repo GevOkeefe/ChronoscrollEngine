@@ -136,6 +136,10 @@ export interface Character {
   /** And a monk's ki on throwing a caught missile back. */
   auto_throw_back?: boolean;
   /** What could cut a web, while one holds somebody. */
+  /** With lycanthropy: the beast, and whether it can come out now. */
+  beast?: { kind: string; changed: boolean; ready: boolean };
+  /** Up in the air, out of reach of what can neither fly nor shoot. */
+  flying?: boolean;
   web_cutters?: { name: string; item?: string; spell?: string }[];
   /** What was chosen among the class features, by choice. */
   features?: Record<string, string[]>;
@@ -293,6 +297,9 @@ export interface RestProposal {
   approach: string;
   /** Where to, if the party means to travel. */
   place?: string;
+  /** How long that takes, and whether magic takes them there at once. */
+  hours?: number;
+  teleport?: boolean;
   proposed_by: string;
   plans: Record<string, { activity: string; hit_dice: number; ready: boolean }>;
 }
@@ -310,6 +317,18 @@ export const PLACES = {
   swamp: "Swamp", water: "Water or shore", desert: "Desert", snow: "Snow and ice",
 };
 export type PlaceKind = keyof typeof PLACES;
+
+export interface KnownPlace {
+  kind: PlaceKind;
+  name: string;
+  /** Where it is drawn on the map. */
+  x?: number;
+  y?: number;
+  /** How far it is from where the party is now, on foot. */
+  hours?: number;
+}
+
+export interface Road { between: [string, string]; hours: number }
 
 export interface Snapshot {
   version: number;
@@ -331,6 +350,8 @@ export interface Snapshot {
     current?: number;
     round?: number;
     manual?: boolean;
+    /** By whoever is acting now. */
+    bonus_used?: boolean;
     awaiting?: string | null;
     /** Stealth rolled before a fight, by character. */
     stealth?: Record<string, number>;
@@ -352,8 +373,11 @@ export interface Snapshot {
   place?: { kind: PlaceKind; name: string; light?: Light } | null;
   /** In the dark: who carries a light, whether it is out, and who sees nothing now. */
   light?: { bearer: string; doused: boolean; blind: string[] } | null;
-  /** The named places it has been to, the latest first. */
-  places?: { kind: PlaceKind; name: string }[];
+  /** The named places it has been to, the latest first, and the ways between them. */
+  places?: KnownPlace[];
+  roads?: Road[];
+  /** What time it is in the story. */
+  clock?: { day: number; time: string; part: string };
   companions?: Companion[];
   spells?: ActiveSpell[];
   chat?: ChatMessage[];
@@ -373,6 +397,11 @@ export interface ActiveSpell {
   helps: boolean;
   /** How many images Mirror Image has left. */
   left?: number | null;
+  /** What it takes its caster to strike again, and whether that is possible yet. */
+  again?: "" | "action" | "bonus";
+  ready?: boolean;
+  /** It goes on hurting the same creature. */
+  bound?: boolean;
 }
 
 export interface Companion {
@@ -476,7 +505,7 @@ export interface Rules {
     key: string; name: string; level: number; kind: string; area: boolean; classes: string[];
     description?: string;
     /** For spells that last: who they are cast on, what they do, how quickly. */
-    aim?: "" | "self" | "ally" | "other" | "enemy";
+    aim?: "" | "self" | "ally" | "other" | "enemy" | "any";
     effect?: string;
     bonus_action?: boolean;
     /** Cast by the server when it helps, never as an action. */
@@ -518,7 +547,7 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch" | "cut";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch" | "cut" | "again" | "change";
   skill?: string;
   save?: boolean;
   group?: boolean;
@@ -534,6 +563,8 @@ export interface Intent {
   metamagic?: string;
   second_target_id?: string;
   charges?: number;
+  /** An arrow of slaying, shot from the bow. */
+  arrow?: string;
 }
 
 export interface Seat {

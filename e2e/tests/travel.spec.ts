@@ -26,10 +26,27 @@ test("the party agrees on a trip to a place it knows", async ({ page: host, seat
   await expect(places.getByRole("listitem")).toHaveCount(2);
   await expect(places.getByRole("listitem").first()).toContainText("you are here");
   await expectTidy(host, "the known places");
+  await expect(line).toContainText(/Day 1, \w+/);
+
+  await places.getByRole("button", { name: "Open the map" }).click();
+  const map = host.getByRole("dialog", { name: "Map" });
+  await expect(map.getByRole("button", { name: /^the Gilded Flagon, .*you are here$/ })).toBeVisible();
+  await map.getByRole("button", { name: /^the Old Mine beyond the Crooked River/ }).click();
+  await expect(map.getByRole("button", { name: /^Travel to the Old Mine/ })).toBeVisible();
+  await expectTidy(host, "the map");
+  await map.getByText("Correct the distances").click();
+  const hours = map.getByLabel(/^Hours from /);
+  await hours.fill("7");
+  await map.getByRole("button", { name: "Save" }).click();
+  await expect(map.getByText("7 h", { exact: true })).toBeVisible();
+  await expectTidy(host, "correcting the map");
+  await host.screenshot({ path: "results/map.png" });
+  await map.getByRole("button", { name: "Close" }).click();
 
   const theirs = player.getByRole("region", { name: "Known places" });
   await theirs.getByRole("button", { name: "Travel to the Old Mine beyond the Crooked River" }).click();
   await expect(places).toContainText("The party may travel to the Old Mine");
+  await expect(places).toContainText("about 7 hours");
   await expect(host.getByText("Bo suggests travelling to the Old Mine")).toBeVisible();
   await expectTidy(host, "a trip to agree on");
   await theirs.getByRole("button", { name: "I’m coming" }).click();

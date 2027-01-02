@@ -235,6 +235,9 @@ def scroll_name(spell: Spell) -> str:
     return f"Spell Scroll ({spell.name})"
 
 
+SLAYER = "arrow of slaying"
+
+
 @cache
 def magic_parts(name: str) -> tuple[str, ShopItem | None]:
     """The magic of a name (a key of MAGIC_ITEMS, or "") and the real thing that carries it."""
@@ -248,6 +251,8 @@ def magic_parts(name: str) -> tuple[str, ShopItem | None]:
         base = _shop(found[2] or found[3])
         if base:
             return f"{base.item_type}, +{found[1] or found[4]}", base
+    if wanted.startswith(f"{SLAYER} ("):  # of a kind of creature
+        return SLAYER, None
     if found := _FAMILY.match(wanted):
         magic = "armor of resistance" if _RESISTANT.match(found[1]) else found[1]
         base = _shop(found[2])

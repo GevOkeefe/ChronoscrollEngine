@@ -70,6 +70,21 @@ Each magic item says in one line what it does here. The numbers come from the it
 
 *Simplified:* creatures do not spend a turn on closing their wounds, and the dagger is coated as it hits, without an action.
 
+### Arrows of Slaying
+
+Each is made for one kind of creature, and the server rolls which when it is found. Choose the arrow next to your bow. Against its kind a hit
+does 6d10 more piercing damage, half on a CON save (DC 17), and the arrow is used up. One that misses is kept.
+
+### Flying and teleporting
+
+| Item | What it does here |
+|---|---|
+| Winged Boots | You are in the [air](combat.md#in-the-air) while you wear them |
+| Wings, Broom, Carpet and Boots of Levitation | **Use an item** to rise. Wings work once a day, the others as often as you like |
+| Ring of Feather Falling | You never take damage from a fall |
+| Cape of the Mountebank | Once a day out of a grip or a web, like Misty Step |
+| Helm of Teleportation | Takes the whole party to a [known place](playing.md#known-places-and-travel) at once, without meetings. Three charges, of which 1d3 return with a long rest |
+
 ### Items that call creatures
 
 Choose **Use an item**. Whoever comes stays until the fight ends or the party rests, and appears in the
@@ -82,6 +97,9 @@ Choose **Use an item**. Whoever comes stays until the fight ends or the party re
 | Elemental Gems | An elemental, as long as you concentrate; the gem is used up |
 | Bowl, brazier, censer and stone that command elementals | The same, again after a long rest |
 | Horns of Valhalla | Berserkers: 2d4+2 (silver), 3d4+3 (brass), 4d4+4 (bronze) or 5d4+5 (iron). Without training in all simple weapons (brass), medium armor (bronze) or all martial weapons (iron) **they attack you** |
+| Ebony Fly | A giant fly that carries you through the air |
+| Ring of Djinni Summoning | A djinni, once a day, as long as you concentrate |
+| Efreeti Bottle | By a d100: an efreeti that attacks you (1-10), serves you (11-90, three times), or grants wishes that stay in the story |
 | Staff of the Python | A giant constrictor snake. If it dies, the staff is destroyed; otherwise it can be thrown again at once |
 
 - The party has room for 16 companions, so an iron horn may bring fewer.
@@ -90,7 +108,7 @@ Choose **Use an item**. Whoever comes stays until the fight ends or the party re
   several giants. They are rare finds; a human Dungeon Master should think twice before giving one away.
 
 *Simplified:* what returns after days returns after a long rest. An elemental leaves when its caller loses concentration, instead of
-turning on the party. The three ivory goats are one, and the nightmare always obeys.
+turning on the party. The three ivory goats are one, and the nightmare always obeys. A Ring of Djinni Summoning keeps its magic if the djinni dies.
 
 ### Potions
 
@@ -104,12 +122,13 @@ Drinking a potion, or giving it to someone, takes the action (**Use an item**). 
 | Speed | Haste, for one fight |
 | Invisibility | Until you attack or cast, or rest |
 | Resistance (ten kinds) | Half damage of that kind |
+| Flying | In the [air](combat.md#in-the-air) for an hour |
 | Growth | +1d4 weapon damage, advantage on Strength checks and saves |
 | Oil of Sharpness | +3 to hit and damage, with every weapon you use; not during a fight |
 | Poison | 3d6 damage, and poisoned until a DC 13 CON save. In a fight the damage repeats as each of your turns begins, 1d6 less for every successful save; outside a fight it does not. You can only drink it yourself |
 
 What lasts an hour ends with any rest. A potion does not add to the same spell, so Heroism and Bless count once.
-All other potions (Flying, Climbing, Gaseous Form and so on) are used up, and the story tells their effect.
+All other potions (Climbing, Gaseous Form and so on) are used up, and the story tells their effect.
 
 ### Spell scrolls
 
@@ -147,8 +166,7 @@ take the item off. The Rulebook button always shows the full text.
 
 ### What is left out
 
-- **Left to the story:** flying, teleporting, wishes, changing shape, spells above level 3, the Ebony Fly, rings and bottles with
-  genies, Arrows of Slaying and the Deck of Many Things.
+- **Left to the story:** wishes, changing shape, spells above level 3 and the Deck of Many Things.
 
 Magic items make fights easier. In a simulation with one or two typical items each, four level 5
 characters went from losing 6% of the largest fights to none, and at level 3 two characters from 34% to 22%.

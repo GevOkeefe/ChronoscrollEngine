@@ -16,13 +16,16 @@ from app.rules.dice import Advantage, D20Result
 from app.rules.features import METAMAGIC_COST
 from app.rules.monsters import Attack
 from app.rules.resources import remaining, spend
+from app.rules.spell_effects import SUSTAINED
 from app.rules.spells import Spell
 
 MAX_FRENZY = 3  # levels of exhaustion at which nobody can work up a frenzy any more
 STUN_TURNS = 2  # the monk's turns whose end a stun outlasts, plus one: this one and the next
 # Damage spells with several darts or rays, which a second target would not get.
 BIG = {"large", "huge", "gargantuan"}
-MANY_TARGETS = {"magic_missile", "scorching_ray", "eldritch_blast"}
+# Several targets, or a place rather than a target.
+MANY_TARGETS = {"magic_missile", "scorching_ray", "eldritch_blast", "moonbeam", "flaming_sphere",
+                "call_lightning", "flame_blade", "spiritual_weapon", "dispel_magic"}
 
 
 _BOULDER = re.compile(r"\brock|boulder", re.IGNORECASE)  # too big to catch in one hand
@@ -353,11 +356,12 @@ class TalentsMixin:
         if remaining(actor, "sorcery") < cost:
             raise RuleError(f"That takes {points_of(cost)}")
         effect = choose(spell.key, choice)[1]
-        harms = not effect and spell.kind in ("attack", "save", "auto")
+        later = spell.key in SUSTAINED and SUSTAINED[spell.key].waits
+        harms = not effect and not later and spell.kind in ("attack", "save", "auto")
         if option == "empowered" and not harms:
             raise RuleError(f"{spell.name} has no damage dice to roll again")
         if option == "heightened":
-            saves = spell.kind == "save" if not effect else (
+            saves = harms and spell.kind == "save" if not effect else (
                 effect.aim == "enemy" and effect.save and not effect.pool
                 and not effect.spell_attack and not effect.slick
                 and not (effect.start_save and not effect.count)

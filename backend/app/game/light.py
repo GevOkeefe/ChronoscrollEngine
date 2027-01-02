@@ -21,10 +21,21 @@ def bearer(state: GameState) -> Character | None:
         c for c in state.characters.values() if c.status != "dead" and has_light(c)), None)
 
 
+def by_magic(state: GameState) -> bool:
+    """Whether the spell Daylight shines. (By its key: `magic.py` needs this module.)"""
+    return any(s.spell == "daylight" for s in state.spells)
+
+
+def sees_at_night(state: GameState, character: Character) -> bool:
+    return sees_in_dark(character) or any(
+        s.spell == "darkvision" and character.id in s.targets for s in state.spells)
+
+
 def shining(state: GameState) -> bool:
     """A light in the dark: it shows the party to everybody."""
     encounter = state.encounter
-    return encounter.light == "dark" and not encounter.doused and bearer(state) is not None
+    return encounter.light == "dark" and (
+        by_magic(state) or not encounter.doused and bearer(state) is not None)
 
 
 def gloom(state: GameState) -> bool:
@@ -38,14 +49,14 @@ def groping(state: GameState) -> list[str]:
     if not gloom(state):
         return []
     return [c.name for c in state.characters.values()
-            if c.status != "dead" and not sees_in_dark(c)]
+            if c.status != "dead" and not sees_at_night(state, c)]
 
 
 def view(state: GameState) -> dict:
     """What the page shows beside the place."""
     holder = bearer(state)
     return {"bearer": holder.name if holder else "", "doused": state.encounter.doused,
-            "blind": groping(state)}
+            "blind": groping(state), "daylight": by_magic(state)}
 
 
 def told(state: GameState) -> str:
@@ -53,6 +64,8 @@ def told(state: GameState) -> str:
     light = state.encounter.light
     if light != "dark":
         return {"sun": "daylight", "lit": "lamps, fires or moonlight"}.get(light, "")
+    if by_magic(state):
+        return "dark, but the spell Daylight lights it up"
     if shining(state):
         return f"dark, but {bearer(state).name} has a light"
     if blind := groping(state):
@@ -64,7 +77,7 @@ class LightMixin:
     """The part of TurnContext about seeing and being seen."""
 
     def gropes(self, character: Character) -> bool:
-        return gloom(self.state) and not sees_in_dark(character)
+        return gloom(self.state) and not sees_at_night(self.state, character)
 
     def dimmed(self, passive: int) -> int:
         """A passive Perception where there is little to see."""

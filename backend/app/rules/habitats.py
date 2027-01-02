@@ -2,7 +2,7 @@
 
 The free rules have no lists of creatures by place, so these are this game's own. Left out
 are good creatures, harmless ones, those that cannot leave the water, and those that pass
-for people.
+for people. A lycanthrope comes as the animal it passes for.
 """
 
 from app.rules.data import MONSTERS
@@ -41,12 +41,14 @@ HABITATS: dict[str, tuple[str, ...]] = {
     "forest": (
         "stirge", "bandit", "wolf", "goblin", "giant-wolf-spider", "boar", "orc", "hobgoblin",
         "worg", "black-bear", "bugbear", "dire-wolf", "giant-spider", "brown-bear", "ettercap",
-        "ogre", "bandit-captain", "owlbear", "green-hag", "troll",
+        "ogre", "bandit-captain", "owlbear", "green-hag", "werewolf-wolf", "wereboar-boar",
+        "troll",
     ),
     "underground": (
         "kobold", "giant-rat", "goblin", "skeleton", "grimlock", "giant-centipede",
         "swarm-of-bats", "orc", "hobgoblin", "gray-ooze", "darkmantle", "duergar",
         "giant-spider", "bugbear", "ghoul", "gelatinous-cube", "ochre-jelly", "grick",
+        "wererat-rat",
         "minotaur", "phase-spider", "troll",
     ),
     "ruins": (

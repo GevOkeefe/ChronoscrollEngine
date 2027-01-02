@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 
 from app.rules import srd
-from app.rules.spell_effects import CHOICES, EFFECTS
+from app.rules.spell_effects import CHOICES, EFFECTS, SUSTAINED
 from app.rules.srd import key_for
 
 # These bring a creature into play, so they are cast from the Companions panel.
@@ -38,7 +38,7 @@ class Spell:
     description: str = ""
     # For spells that last: who they are cast on, what they do, and whether a bonus action
     # is enough.
-    aim: str = ""  # self | ally | other | enemy
+    aim: str = ""  # self | ally | other | enemy | any
     effect: str = ""
     bonus_action: bool = False
     reaction: bool = False  # cast by the server when it helps, never as an action
@@ -127,7 +127,9 @@ SPELLS: dict[str, Spell] = {s.key: s for s in (
     _spell(2, "Prayer of Healing", "CP", "heal", "2d8", "1d8", area=True),
     _spell(2, "Scorching Ray", "SW", "attack", "6d6", "2d6"),
     _spell(2, "Shatter", "BSKW", "save", "3d8", "1d8", "con", True, True),
-    _spell(2, "Spiritual Weapon", "C", "attack", "1d8", "1d8"),
+    _spell(2, "Spiritual Weapon", "C", "attack", "1d8", "1d8", mod=True),
+    _spell(2, "Flaming Sphere", "DW", "save", "2d6", "1d6", "dex", True),
+    _spell(2, "Flame Blade", "D", "attack", "3d6"),
     _spell(2, "Aid", "CPR"),
     _spell(2, "Darkness", "SKW"),
     _spell(2, "Hold Person", "BCDSKW"),
@@ -138,7 +140,7 @@ SPELLS: dict[str, Spell] = {s.key: s for s in (
     _spell(2, "Spike Growth", "DR"),
     _spell(2, "Suggestion", "BSKW"),
     # Level 3
-    _spell(3, "Call Lightning", "D", "save", "3d10", "1d10", "dex", True, True),
+    _spell(3, "Call Lightning", "D", "save", "3d10", "1d10", "dex", True),
     _spell(3, "Fireball", "SW", "save", "8d6", "1d6", "dex", True, True),
     _spell(3, "Hunger of Hadar", "K", "save", "4d6", "1d6", "dex", True, True),
     _spell(3, "Lightning Bolt", "SW", "save", "8d6", "1d6", "dex", True, True),
@@ -172,8 +174,8 @@ _DAMAGE_TYPES = {
     "ice_knife": "cold", "searing_smite": "fire", "witch_bolt": "lightning",
     "hunger_of_hadar": "cold", "spectral_ram": "force",
 }
-# Spells with two kinds of damage count as the larger one.
-_MAIN_DAMAGE = {"ice_storm": "cold", "flame_strike": "fire"}
+# Spells with two kinds of damage count as the larger one, and guardian spirits as good.
+_MAIN_DAMAGE = {"ice_storm": "cold", "flame_strike": "fire", "spirit_guardians": "radiant"}
 # They deal damage only later, or when something sets them off.
 _STORY_ONLY = {"glyph_of_warding"}
 _DICE = re.compile(r"(\d+)d(\d+)(\+\d+)?")
@@ -249,7 +251,10 @@ def _add_srd_spells() -> None:
         damage_type = _MAIN_DAMAGE.get(key) or (
             record.get("damage", {}).get("damage_type", {}).get("index", ""))
         SPELLS[key] = replace(
-            SPELLS[key], damage_type=damage_type, description="\n".join(text)
+            SPELLS[key], damage_type=damage_type, description="\n".join(text),
+            # What stays in the story may as well take the action.
+            bonus_action=record["casting_time"] == "1 bonus action"
+            and SPELLS[key].kind != "utility",
         )
     for key, effect in EFFECTS.items():
         SPELLS[key] = replace(
@@ -262,6 +267,10 @@ def _add_srd_spells() -> None:
                 for option, (label, chosen) in CHOICES.get(key, {}).items()
             ),
         )
+    for key, effect in SUSTAINED.items():
+        # Who it is cast at follows from its kind, unless casting alone harms nobody.
+        SPELLS[key] = replace(
+            SPELLS[key], aim="self" if effect.waits else "", effect=effect.about)
 
 
 _add_srd_spells()

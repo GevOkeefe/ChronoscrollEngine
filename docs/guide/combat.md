@@ -142,6 +142,7 @@ whoever sees them is not attacked with advantage. They do not help against a gob
 
 - A **phase spider** steps out after an attack; a **ghost**, succubus, incubus, night hag or nightmare does so below half its hit points.
   Once per fight, like the creatures above.
+  A phase spider fights one or two heroes without this.
 - Nothing reaches it there, and no search finds it. It comes back with its next attack, which has advantage.
 
 ## Light and darkness
@@ -166,7 +167,19 @@ always dark unless somebody corrects it. While nobody knows, nothing changes.
 - **In daylight** kobolds, drow, duergar, specters, shadows, wights and wraiths have disadvantage on attacks, and shadows cannot slip away.
 
 Simplified: there are no distances, so a light reaches everybody, and dim light does not count by itself. Drow characters do not
-suffer from the sun. The spells Darkness and Daylight stay in the story.
+suffer from the sun. For the spells Darkness, Fog Cloud and Daylight see [spells](spells.md#light-silence-and-undoing-magic).
+
+## In the air
+
+A hero flies with the spell Fly or Levitate, a potion or a [magic item](items.md#flying-and-teleporting). The party list shows **In the air**.
+
+- **Harder to reach:** creatures that can neither fly nor shoot have disadvantage on their attacks against you.
+- **Whoever strikes hand to hand** comes down for it, and can be reached as usual until their next turn. Shooting and casting keep you up.
+- **Falling:** if the spell breaks or you drop to 0 HP in a fight, you fall for 2d6 damage. Levitate and a Ring of Feather Falling set
+  you down gently, and so does ending the spell yourself. Nobody flies while held, knocked down or stunned.
+
+*Simplified:* there is no height. Creatures that fly gain nothing from it, since that would make many fights harder. An enemy lifted by
+Levitate can still be reached. In a simulation flying changed the odds of an archer by 0-7 points, and those of a swordsman not at all.
 
 ## Encounters on the road
 
@@ -179,7 +192,7 @@ value, also for games begun earlier) or **Often**. Nothing of this applies while
 - **Pause:** there is no roll at the start of an adventure or after a fight, for as many travelling actions as there are
   characters, plus five. Alone that makes one meeting in about 16 travelling actions, or about 11 with Often. Talking,
   checks, spells, shopping and searching do not count.
-- **Trips** to a [known place](playing.md#known-places-and-travel) count as three such actions.
+- **Trips** to a [known place](playing.md#known-places-and-travel) count as three such actions, and long ones bring more rolls.
 - **Never** in a village, town, tavern, shop or temple, when somebody is down, or when the party has less than half of
   its hit points.
 - **Who:** creatures that live in such a place: forest, underground, ruins and graves, mountains, swamp, water, desert,

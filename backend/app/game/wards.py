@@ -7,6 +7,7 @@ halving, concentration, the share of a Warding Bond, what strikes back, and what
 besides (`afflictions.py`). The reactions of classes are in `talents.py`.
 """
 
+from app.game.aloft import LANDED, in_the_air
 from app.game.magic import name_of
 from app.game.state import (
     FAILED, PASSED, ActiveSpell, Companion, Enemy, _combine,
@@ -77,6 +78,7 @@ class WardsMixin:
                 enemy.reckless or traits.blood_frenzy and target.hp < target.max_hp
             ) else "none",
             *([] if companion else self.exposure(target, attack.melee)),
+            "disadvantage" if attack.melee and self.overhead(enemy, target) else "none",
         )
         enemy.sapped = False
         if not companion and self._drawn_to_image(enemy, attack, target, mode):
@@ -184,7 +186,7 @@ class WardsMixin:
         resisted = set(worn.resists)
         if target.resists_poison:
             resisted.add("poison")
-        if "raging" in target.effects:
+        if "raging" in target.effects or "beast" in target.effects and not magical:
             resisted |= PHYSICAL
         resisted |= {e.resists for _, e in self.spells_on(target.id) if e.resists}
         parts = [(amount, kind) for amount, kind in parts if kind not in worn.immune]
@@ -203,7 +205,11 @@ class WardsMixin:
     def aftermath(self, target: Character, damage: int, by: str = "") -> list[str]:
         """What follows once a character is hurt: concentration, and spells that react.
         `by`: the creature that did it, if it was one."""
+        plunges = not target.hp and self.living_enemies() and in_the_air(self.state, target)
         lines = self.test_concentration(target, damage)
+        if plunges:  # out cold; whoever only floats is set down gently
+            target.effects = {**target.effects, LANDED: "yes"}
+            lines += self.fall(target)
         if damage:
             lines += [*self.rouse(target), *self.enrage(target), *self.startle(target, by)]
         for active, effect in self.spells_on(target.id):

@@ -35,18 +35,20 @@ def called(turn):
 # --- the data ---------------------------------------------------------------------
 
 def test_every_item_and_creature_is_real():
-    assert set(CALLS) <= set(MAGIC_ITEMS) and len(CALLS) == 8 + 3 + 4 + 4 + 4 + 1
+    assert set(CALLS) <= set(MAGIC_ITEMS) and len(CALLS) == 9 + 3 + 4 + 4 + 4 + 1 + 2
     for name, call in CALLS.items():
         text = " ".join(srd.text(MAGIC_ITEMS[name]).lower().split())
         for creature in call.creatures:
             assert creature in ALL_MONSTERS, creature
+            creature = creature.removeprefix("giant-") if creature == "giant-fly" else creature
             assert len(call.creatures) == 1 or creature.replace("-", " ") in text, (name, creature)
         if call.needs:
             assert {"medium": "all medium armor"}.get(
                 call.needs, calling.TRAINING[call.needs]) in text
         if "d" in call.count:
             assert call.count.replace("+", " + ") in text, name
-        assert call.held == ("conjure elemental" in text), name
+        assert call.held == (
+            "conjure elemental" in text or "as long as you concentrate" in text), name
 
 
 def test_bags_have_eight_creatures_in_the_order_of_the_text():
@@ -62,7 +64,7 @@ def test_they_say_what_they_do():
         "Bronze Horn of Valhalla")
     assert "while you concentrate" in gear.works(GEM)
     assert "one of 8 beasts" in gear.works("Gray Bag of Tricks")
-    assert "story" in gear.works("Ebony Fly Figurine of Wondrous Power")
+    assert "a giant fly to carry you" in gear.works("Ebony Fly Figurine of Wondrous Power")
 
 
 # --- calling ----------------------------------------------------------------------

@@ -7,7 +7,6 @@ model forgets to repeat is kept and one the host removed never returns. Nothing 
 the database; `journal_keeper` does.
 """
 
-import asyncio
 import json
 import logging
 import unicodedata
@@ -17,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.game.story import SENTENCE_END, clean, fence
 from app.llm.base import JsonReply, Provider
+from app.llm.line import my_turn
 
 logger = logging.getLogger("chronoscroll.llm")
 
@@ -105,7 +105,7 @@ async def ask(
         for t in turns
     )
     so_far = fence(json.dumps(journal.view(), ensure_ascii=False))
-    async with asyncio.timeout(TIMEOUT_SECONDS):
+    async with my_turn(provider, TIMEOUT_SECONDS):
         reply = await provider.read_json(
             model, SYSTEM_PROMPT,
             [("user", f"<journal>\n{so_far}\n</journal>\n\n<turns>\n{told}\n</turns>")], SCHEMA,

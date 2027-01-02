@@ -23,7 +23,7 @@ def test_who_goes_there():
 
 
 def test_a_phase_spider_fades_after_its_attack_once_a_fight():
-    turn = fight("phase-spider", allies=1)
+    turn = fight("phase-spider", allies=2)
     spider = acts(turn, 2)
     assert spider.ethereal and turn.in_sight() == [] and TRIED in spider.spent
     assert "fades into the Ethereal Plane" in turn.log[-1]
@@ -37,8 +37,9 @@ def test_a_phase_spider_fades_after_its_attack_once_a_fight():
     assert "with advantage" not in " ".join(turn.log)
 
 
-def test_one_against_one_it_stays():
-    assert not acts(fight("phase-spider", allies=0), 2).ethereal
+@pytest.mark.parametrize("allies", [0, 1])
+def test_against_one_or_two_it_stays(allies):
+    assert not acts(fight("phase-spider", allies=allies), 2).ethereal
 
 
 @pytest.mark.parametrize("kind", ["ghost", "succubus-incubus", "nightmare", "night-hag"])

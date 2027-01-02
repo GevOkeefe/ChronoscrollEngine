@@ -15,8 +15,11 @@ from app.rules import srd
 from app.rules.casting import Casting, read_casting
 from app.rules.hiding import Hiding, read_hiding
 from app.rules.ferocity import Burst, Charge, read_burst, read_charge, same_weapon
-from app.rules.lures import Lures, read_lures, read_raising, read_shapes
-from app.rules.light import creature_sees_in_dark, shuns_sun
+from app.rules.lures import (
+    Lures, read_haunting, read_lures, read_pose, read_raising, read_shapes,
+)
+from app.rules.calling import GIANT_FLY
+from app.rules.light import creature_pierces, creature_sees_in_dark, shuns_sun
 from app.rules.powers import Possession, Power, read_possession, read_power
 from app.rules.riders import (
     DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits, read_web,
@@ -113,7 +116,9 @@ class Monster:
     web: Web | None = None
     power: Power | None = None
     possession: Possession | None = None
+    flies: bool = False
     sees_in_dark: bool = False
+    pierces: frozenset[str] = frozenset()  # magical darkness, fog: what does not blind it
     shuns_sun: bool = False  # disadvantage on attacks in sunlight
     grows: bool = False  # a duergar: once a fight, twice the size and the weapon dice
     lures: Lures = Lures()
@@ -121,6 +126,8 @@ class Monster:
     raises: tuple[str, str] | None = None  # a wraith: the action, and what it calls
     changes_to: str = ""  # a lycanthrope's other form, once it is hurt
     dies_as: str = ""  # and the one it falls back into
+    poses_as: str = ""  # the plain animal it looks like until then
+    haunts: str = ""  # a night hag: the maximum hit points that a night of her dreams costs
     rush: Rush | None = None
     rampage: Attack | None = None  # on somebody else, once its victim is down
     burst: Burst | None = None
@@ -143,6 +150,8 @@ class Monster:
     @property
     def called(self) -> tuple[str, ...]:
         """The names a story uses: "Werewolf" rather than "Werewolf, Hybrid Form"."""
+        if self.poses_as:
+            return (self.poses_as.replace("-", " ").title(),)
         name = re.sub(r" \(.*\)$|, [\w ]+ Form$", "", self.name)
         if "'" in name:  # the one creature with more than one spelling
             return name, "Will-o'-the-Wisp"
@@ -379,7 +388,9 @@ def _monster(record: dict) -> Monster:
         web=_web(record),
         power=read_power(record),
         possession=read_possession(record),
+        flies="fly" in record["speed"],
         sees_in_dark=creature_sees_in_dark(record),
+        pierces=creature_pierces(record),
         shuns_sun=shuns_sun(record),
         grows=any(a["name"] == "Enlarge" for a in record.get("actions", [])),
         lures=read_lures(record),
@@ -387,6 +398,8 @@ def _monster(record: dict) -> Monster:
         raises=read_raising(record),
         changes_to=shapes[0],
         dies_as=shapes[1],
+        poses_as=read_pose(record),
+        haunts=read_haunting(record),
         rush=_rush(record),
         rampage=_rampage(record),
         burst=read_burst(record),
@@ -402,7 +415,8 @@ def _monster(record: dict) -> Monster:
 
 
 # Every creature, for companions; some of these cannot attack.
-ALL_MONSTERS: dict[str, Monster] = {m.key: m for m in map(_monster, srd.load("Monsters"))}
+ALL_MONSTERS: dict[str, Monster] = {m.key: m for m in map(_monster, [
+    *srd.load("Monsters"), GIANT_FLY])}
 # Creatures with no attack the engine can play never turn up as enemies.
 MONSTERS: dict[str, Monster] = {k: m for k, m in ALL_MONSTERS.items() if m.attacks}
 

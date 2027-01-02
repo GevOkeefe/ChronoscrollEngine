@@ -15,7 +15,7 @@ from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
 
 # What a character took on for a round: a defense, an open guard, a hiding place.
-UNTIL_NEXT_TURN = ("guarded", "located", "reckless", "hidden")
+UNTIL_NEXT_TURN = ("guarded", "located", "reckless", "hidden", "away", "landed")
 TAKES_TURNS = ("ok", "dying")  # the dying make a death saving throw on their turn
 
 
@@ -169,18 +169,25 @@ def repair(state: GameState) -> None:
     encounter.order, encounter.current, encounter.round = [], 0, 0
 
 
+def _finish(turn: TurnContext, finished: str) -> None:
+    """What the end of somebody's turn brings."""
+    turn.end_enemy_turn(finished)
+    if character := turn.state.characters.get(finished):
+        turn.end_character_turn(character)
+        turn.blink(character)
+        if character.effects.get("hidden") == FIRST:
+            character.effects = {k: v for k, v in character.effects.items() if k != "hidden"}
+        turn.outlast_stuns(finished)
+
+
 def _advance(turn: TurnContext) -> None:
     encounter = turn.state.encounter
     encounter.awaiting = None  # the turn it was about is over
     if finished := encounter.active_id:
-        turn.end_enemy_turn(finished)
-        if character := turn.state.characters.get(finished):
-            turn.end_character_turn(character)
-            if character.effects.get("hidden") == FIRST:
-                character.effects = {
-                    k: v for k, v in character.effects.items() if k != "hidden"}
-            turn.outlast_stuns(finished)
-    for _ in range(len(encounter.order)):
+        _finish(turn, finished)
+    left = len(encounter.order)  # one round, or nobody in the party can act
+    while left > 0:
+        left -= 1
         encounter.current += 1
         if encounter.current >= len(encounter.order):
             encounter.current = 0
@@ -201,6 +208,12 @@ def _advance(turn: TurnContext) -> None:
                 turn.loosen()
                 turn.stand_up(character)
                 turn.start_turn(character)
+                if turn.run_wild(character):
+                    _finish(turn, character.id)
+                    if not turn.living_enemies():
+                        return
+                    left = len(encounter.order)  # their own turn comes a round later
+                    continue
                 return
             turn.outlast_stuns(entry.id)
             if character:  # nobody to give orders, so their companions fend alone
@@ -212,7 +225,8 @@ def _advance(turn: TurnContext) -> None:
         if enemy:
             turn.count_round(enemy.id)
             turn.start_enemy_turn(enemy)
-            if not enemy.hp:  # it bled to death
+            turn.face_guardians(enemy)
+            if not enemy.hp:  # it bled to death, or the spirits had it
                 if not turn.living_enemies():
                     return
                 continue

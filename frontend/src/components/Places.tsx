@@ -1,10 +1,15 @@
-import { api, PLACES, useRequest, type Character, type Snapshot } from "../api";
+import { api, PLACES, useRequest, type Character, type KnownPlace, type Snapshot } from "../api";
 import { useConfirm } from "./Confirm";
+import { MapView } from "./Map";
 
 const sameName = (a: string, b: string) => {
   const key = (name: string) => name.toLowerCase().replace(/^the /, "").trim();
   return key(a) === key(b);
 };
+
+/** As long as a trip takes, with a word about the nights on the way. */
+const length = (hours: number) =>
+  `about ${hours} ${hours === 1 ? "hour" : "hours"}${hours > 8 ? ", camping on the way" : ""}`;
 
 /** The places the party has been to. Travelling to one is a decision of the whole party; a
  * human Dungeon Master simply says that the party is there. */
@@ -19,7 +24,7 @@ export function Places({ snapshot, token, playerId, character, isHost, disabled 
 }) {
   const { busy, error, run } = useRequest();
   const { confirm, dialog } = useConfirm();
-  const { places = [], place, session } = snapshot;
+  const { places = [], roads = [], place, session } = snapshot;
   const proposal = snapshot.rest?.kind === "travel" ? snapshot.rest : null;
   if (places.length === 0 && !proposal) return null;
 
@@ -43,12 +48,49 @@ export function Places({ snapshot, token, playerId, character, isHost, disabled 
     }
   };
 
+  const isHere = (name: string) => Boolean(place?.name) && sameName(place!.name, name);
+  // Worn and charged, it takes everybody anywhere at once.
+  const helm = character?.items?.find(
+    (i) => i.name === "Helm of Teleportation" && i.worn && (i.charges?.left ?? 0) > 0);
+  const choices = ({ name, kind }: KnownPlace, done?: () => void) => {
+    const go = (body: object) => {
+      done?.();
+      send("/rest", "POST", { type: "travel", place: name, ...body });
+    };
+    if (isHere(name)) return <small>you are here</small>;
+    if (leads) {
+      return (
+        <button className="quiet" disabled={off} aria-label={`The party is at ${name}`}
+          onClick={() => { done?.(); send("/place", "PATCH", { kind, name }); }}>
+          Go here
+        </button>
+      );
+    }
+    return !session.dm_player_id && character && (
+      <>
+        <button className="quiet" disabled={mute || Boolean(blocked)} aria-label={`Travel to ${name}`}
+          onClick={() => go({})}>
+          Travel
+        </button>
+        {helm && (
+          <button className="quiet" disabled={mute || Boolean(blocked)} aria-label={`Teleport to ${name}`}
+            title="A charge of your helm takes the whole party there at once" onClick={() => go({ teleport: true })}>
+            Teleport
+          </button>
+        )}
+      </>
+    );
+  };
+
   return (
     <section className="panel places" aria-label="Known places">
       <h2>Known places</h2>
       {proposal && (
         <>
-          <p>The party may travel to <strong>{proposal.place}</strong>.</p>
+          <p>
+            {proposal.teleport ? "Magic may take the party to " : "The party may travel to "}
+            <strong>{proposal.place}</strong>{proposal.hours ? `, ${length(proposal.hours)}` : ""}.
+          </p>
           <ul>
             {alive.map((c) => (
               <li key={c.id}>{c.name}: {proposal.plans[c.id]?.ready ? "ready" : "deciding…"}</li>
@@ -76,25 +118,20 @@ export function Places({ snapshot, token, playerId, character, isHost, disabled 
       )}
       {!proposal && (
         <>
+          {places.length > 1 && (
+            <MapView places={places} roads={roads} here={place?.name ?? ""} mayCorrect={mayRemove}
+              disabled={off} actions={choices}
+              onLength={(between, hours) => send("/roads", "PUT", { between, hours })} />
+          )}
           <ul>
-            {places.map(({ name, kind }) => {
-              const here = Boolean(place?.name) && sameName(place!.name, name);
+            {places.map((known) => {
+              const { name, kind, hours } = known;
               return (
                 <li key={name}>
-                  <span><strong>{name}</strong> <small>{PLACES[kind].toLowerCase()}</small></span>
+                  <span><strong>{name}</strong> <small>{PLACES[kind].toLowerCase()}
+                    {hours && !isHere(name) ? `, ${hours} h` : ""}</small></span>
                   <span className="row">
-                    {here ? <small>you are here</small> : leads ? (
-                      <button className="quiet" disabled={off} aria-label={`The party is at ${name}`}
-                        onClick={() => send("/place", "PATCH", { kind, name })}>
-                        Go here
-                      </button>
-                    ) : !session.dm_player_id && character && (
-                      <button className="quiet" disabled={mute || Boolean(blocked)}
-                        aria-label={`Travel to ${name}`}
-                        onClick={() => send("/rest", "POST", { type: "travel", place: name })}>
-                        Travel
-                      </button>
-                    )}
+                    {choices(known)}
                     {mayRemove && (
                       <button className="quiet" disabled={off} aria-label={`Remove ${name} from the list`}
                         onClick={() => remove(name)}>

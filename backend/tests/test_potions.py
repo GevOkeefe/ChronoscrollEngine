@@ -18,7 +18,7 @@ from tests.test_wearing import ready, struck
 
 STORY = {
     "oil of etherealness", "oil of slipperiness", "philter of love", "potion of animal friendship",
-    "potion of clairvoyance", "potion of climbing", "potion of diminution", "potion of flying",
+    "potion of clairvoyance", "potion of climbing", "potion of diminution",
     "potion of gaseous form", "potion of mind reading", "potion of water breathing",
 }
 FAMILIES = {"potion of giant strength", "potion of resistance"}
@@ -41,7 +41,8 @@ def test_every_potion_works_or_is_left_to_the_story_on_purpose():
         assert potion.effect or potion.poison
         if potion.effect:
             assert not potion.effect.concentration
-            assert (potion.key in EFFECTS) == (name.split()[-1] in ("heroism", "speed", "invisibility"))
+            assert (potion.key in EFFECTS) == (
+                name.split()[-1] in ("heroism", "speed", "invisibility", "flying"))
         assert gear.works(name, "potion") and "story" not in gear.works(name, "potion")
 
 
@@ -210,7 +211,7 @@ def test_a_potion_can_be_given_to_an_ally():
 
 
 def test_other_potions_still_play_out_in_the_story():
-    turn = drunk("Potion of Flying")
+    turn = drunk("Potion of Climbing")
     assert not turn.actor.items and not turn.state.spells
 
 

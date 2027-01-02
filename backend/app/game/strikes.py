@@ -54,7 +54,7 @@ class StrikesMixin:
     def attack(
         self, target_id: str, item_ref: str | None, advantage: Advantage = "none",
         smite: int = 0, strikes_only: int = 0, charges: int = 0, reckless: bool = False,
-        stunning: bool = False, flurry: bool = False,
+        stunning: bool = False, flurry: bool = False, arrow: str = "",
     ) -> str:
         """Every strike of an Attack action, or only `strikes_only` extra ones."""
         self._use_action()
@@ -66,21 +66,24 @@ class StrikesMixin:
         self.check_strike(weapon, charges)
         strike = blow(actor, weapon)
         self._check_extras(strike, smite, reckless, stunning)
+        slayer_arrow = self.nock(arrow, weapon, target) if arrow else None
         target.engaged = target.engaged or not strike.ranged
+        if not strike.ranged:
+            self.come_down(actor)
         standing = [e.id for e in self.living_enemies()]
 
         props = weapon.properties if weapon else {}
         # A weapon the data does not know deals untyped damage.
         harm = strike.power.blade or items.damage_type(
             str(props.get("weapon", weapon.name)).replace("_", " ")
-        ) if weapon else "slashing" if strike.claws else "bludgeoning"
+        ) if weapon else strike.kind
         mastery, modifier = strike.mastery, strike.modifier
         subclass = actor.subclass_rules
         crit_range = subclass.crit_range if subclass else 20
         bonus = strike.bonus + (self.weapon_bonus(actor) if weapon else 0)
         magical = bool(strike.claws or weapon and (
             weapon.gear.magic or self.weapon_bonus(actor) or strike.pact
-            or "sacred" in actor.effects
+            or "sacred" in actor.effects or "staff" in actor.effects
         ))
         low_dice = Again(MAX_DICE, most=2) if strike.rerolls else None
 
@@ -169,6 +172,9 @@ class StrikesMixin:
                     messages += self.spend_on_hit(target, weapon, charges, critical)
                     charges = 0
                 self.do_deed(target, weapon, strike.power, critical, before)
+                if slayer_arrow and target.hp > 0:
+                    messages += self.slay_with(slayer_arrow, target)
+                    slayer_arrow = None
             messages += self.extra_damage(target, critical, harm)
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
                 messages.append(self._smite(target, smite, critical))

@@ -70,6 +70,12 @@ class SessionRow(Base):
     visited: Mapped[list] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb"), default=list
     )
+    # The ways between them with their hours (game/atlas.py), and the minutes that have passed
+    # in the story since midnight before the first day (game/clock.py).
+    roads: Mapped[list] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), default=list
+    )
+    clock: Mapped[int] = mapped_column(Integer, server_default="480", default=480)
     # How long a player's turn in a fight may take (game/turn_clock.py); 0 is no limit.
     turn_seconds: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     # The player running the game in the AI's place, or None while the AI does.

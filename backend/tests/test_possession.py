@@ -42,7 +42,7 @@ def taken(**kwargs):
 def test_only_a_ghost_possesses():
     assert [k for k, m in MONSTERS.items() if m.possession] == ["ghost"]
     rule = MONSTERS["ghost"].possession
-    assert (rule.dc, rule.ability, rule.recharge) == (13, "cha", 6)
+    assert (rule.dc, rule.ability) == (13, "cha")
 
 
 def test_it_slips_into_a_body():
@@ -76,16 +76,12 @@ def test_whom_it_leaves_alone(why):
     assert not takes(turn, target).possesses
 
 
-def test_it_recharges_on_a_six():
+def test_it_tries_only_once_a_fight():
     turn = haunted()
     foe(turn).spent = ["Horrifying Visage", POSSESSION]
-    dice(turn, 5, fallback=LOW)
+    dice(turn, fallback=6)  # a six would bring it back in the rules
     turn.enemy_turn(foe(turn).id, "c2")
     assert not foe(turn).possesses
-    turn._enemies_acted.clear()
-    dice(turn, 6, fallback=LOW)
-    turn.enemy_turn(foe(turn).id, "c2")
-    assert foe(turn).possesses == "c2"
 
 
 def test_it_fights_with_the_body_but_without_its_training():

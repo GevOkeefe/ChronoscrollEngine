@@ -156,5 +156,5 @@ class WanderingMixin:
         except RuleError:
             return ""
         self.met_by_chance = True
-        count, kind = len(self.living_enemies()), MONSTERS[key].name
+        count, kind = len(self.living_enemies()), MONSTERS[key].called[0]
         return f"{count} x {kind}" if count > 1 else f"one {kind}"

@@ -289,6 +289,11 @@ class WearingMixin:
             return self._cast_from(item, target_id, spell_key, charges)
         if known.calls:
             return self.call_from(item)
+        if known.flies:
+            self._ready(item)
+            return self.take_wing(item)
+        if known.teleports:
+            raise RuleError(f"{item.name} takes the party to a known place: choose one on the map")
         if known.by_itself:
             raise RuleError(f"{item.name} spends its charges by itself, on a critical hit")
         self._ready(item)
@@ -369,6 +374,14 @@ class WearingMixin:
                 left = items.stock(known.breaks)
                 actor.add_item(left.name, 1, left.item_type, dict(left.properties))
         return item
+
+    def spend_charge_of(self, bearer: Character, item: Item) -> None:
+        """One charge of something another than the acting character may carry."""
+        acting, self.actor_id = self.actor_id, bearer.id
+        try:
+            self._spend_charges(item, 1)
+        finally:
+            self.actor_id = acting
 
     def _destroy(self, item: Item, line: str) -> None:
         self.actor.remove_item(item.id)

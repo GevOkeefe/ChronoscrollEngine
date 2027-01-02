@@ -102,9 +102,11 @@ class HidingMixin:
 
     def slip_away(self, enemy: Enemy) -> None:
         """A goblin's bonus action, once it has attacked. One against one it stays and
-        fights: in the simulation it cost a hero alone too many fights."""
-        duel = len(self.living_enemies()) == 1 and len(self.prey()) == 1
+        fights, and so does a phase spider against one or two: in the simulation it cost
+        small parties too many fights."""
         hiding = MONSTERS[enemy.monster].hiding
+        few = len(self.prey())
+        duel = few <= 2 if hiding.phases else few == 1 and len(self.living_enemies()) == 1
         if duel or not (hiding.slips or hiding.phases) or not self._can_hide(enemy):
             return
         if hiding.phases:

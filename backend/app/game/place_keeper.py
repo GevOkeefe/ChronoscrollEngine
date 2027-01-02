@@ -5,7 +5,7 @@ import logging
 
 from sqlalchemy import func, select
 
-from app.game import place, repository
+from app.game import atlas, clock, place, repository
 from app.game.common import AuthPlayer, GameError
 from app.game.engine import GameState, TurnContext
 from app.game.journal import Told, name_key, one_line
@@ -67,12 +67,13 @@ class PlaceMixin:
                 ).order_by(TurnRow.sequence.desc()).limit(MOST_TURNS)
             ))[::-1]
             names = await repository.character_names(db, session_id)
+            last = session.visited[0]["name"] if session.visited else ""
         if not rows:
             return
         reply = await place.ask(
             self._registry.get(session.provider_id), session.model_id, before,
             [Told(names.get(r.character_id or "", "Dungeon Master"), r.action_text, r.narrative)
-             for r in rows],
+             for r in rows], last,
         )
         now = place.settle(before, reply.data, rows[-1].sequence)
         async with self._sessions.begin() as db:
@@ -83,17 +84,24 @@ class PlaceMixin:
             # Somebody may have corrected it meanwhile, switched it off or taken over as the
             # Dungeon Master. `version` is left alone: a turn in progress goes on.
             stored = place.Place.model_validate(fresh.place)
+            before_part, later = clock.part_of(fresh.clock), False
             stale = stored.through > before.through or not place.asked_for(fresh)
             if now and not stale:
+                hours, known = place.hours_told(reply.data), len(fresh.roads)
                 fresh.place = now.model_dump()
-                fresh.visited = place.remember(fresh.visited, now)
+                fresh.visited, fresh.roads = atlas.arrive(fresh.visited, fresh.roads, now, hours)
+                if hours and len(fresh.roads) > known:  # the way there took its time
+                    fresh.clock += hours * 60
+                part = reply.data.get("time")
+                fresh.clock = clock.follow(fresh.clock, part if isinstance(part, str) else "")
+                later = clock.view(fresh.clock)["part"] != before_part
         if now is None:
             raise LLMError("The answer about the place was unusable")
-        if not stale and now.view() != before.view():
+        if not stale and (later or now.view() != before.view()):
             await self._publish_snapshot(session_id)
 
     async def set_place(
-        self, player: AuthPlayer, kind: str, name: str, light: str = "",
+        self, player: AuthPlayer, kind: str, name: str, light: str = "", time: str = "",
     ) -> dict:
         """A correction. The host picks the kind; only a human Dungeon Master gives names,
         because nobody else decides what there is in the world."""
@@ -119,7 +127,25 @@ class PlaceMixin:
                 kind=kind, name=one_line(name, place.MAX_NAME), light=light,
                 through=last or 0)
             session.place = now.model_dump()
-            session.visited = place.remember(session.visited, now)
+            session.visited, session.roads = atlas.arrive(session.visited, session.roads, now)
+            session.clock = clock.follow(session.clock, time)
+        return await self._publish_snapshot(player.session_id)
+
+    async def set_road(self, player: AuthPlayer, one: str, other: str, hours: int) -> dict:
+        """A correction, from the same people who may take a place off the list."""
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            if session.dm_player_id:
+                if session.dm_player_id != player.id:
+                    raise GameError("The Dungeon Master decides how far it is", 403)
+            else:
+                self._require_host(player)
+            if (session.rest or {}).get("place"):
+                raise GameError("The party is about to travel. Call that off first", 409)
+            ends = [place.find(session.visited, name) for name in (one, other)]
+            if None in ends or not atlas.has_road(session.roads, one, other):
+                raise GameError("There is no such way on the map", 404)
+            session.roads = atlas.set_road(session.roads, ends[0].name, ends[1].name, hours)
         return await self._publish_snapshot(player.session_id)
 
     async def set_light(self, player: AuthPlayer, lit: bool) -> dict:
@@ -159,7 +185,7 @@ class PlaceMixin:
                 raise GameError("There is no such place on the list", 404)
             if name_key((session.rest or {}).get("place", "")) == name_key(name):
                 raise GameError("The party is about to travel there. Call that off first", 409)
-            session.visited = kept
+            session.visited, session.roads = kept, atlas.without(session.roads, name)
         return await self._publish_snapshot(player.session_id)
 
     @staticmethod

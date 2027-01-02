@@ -874,3 +874,58 @@ def test_only_creatures_nobody_knew_of_lie_in_wait():
     dull = HistoryEntry("Ada", "I wait", "Nothing stirs.")
     assert not _brings("goblin", reply, "I walk on along the road", [seen])
     assert _brings("goblin", reply, "I walk on along the road", [seen, dull, dull, dull])
+
+
+def _dry_then(answers, cap, full=800):
+    """A server that gives these (text, finish_reason) one after another."""
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["max_tokens"])
+        text, finish = answers[len(seen) - 1]
+        return httpx.Response(200, json={"choices": [
+            {"finish_reason": finish, "message": {"content": text}}]})
+
+    provider = OpenAICompatProvider(
+        "lmstudio", "LM Studio", "http://model/v1", max_reply_tokens=full,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    return provider.start("m", "s", "u", [], max_tokens=cap), seen
+
+
+def test_a_short_reply_without_a_word_is_asked_again_with_the_full_limit():
+    talk, seen = _dry_then([("<think>hmm", "length"), ("The door opens.", "stop")], 400)
+    assert run(talk.step()).text == "The door opens." and seen == [400, 800]
+
+
+@pytest.mark.parametrize(("cap", "asked"), [(400, [400, 800]), (None, [800]), (1200, [1200])])
+def test_it_gives_up_once_the_full_limit_is_not_enough(cap, asked):
+    talk, seen = _dry_then([("", "length")] * 3, cap)
+    with pytest.raises(LLMError, match="used all its tokens"):
+        run(talk.step())
+    assert seen == asked
+
+
+def test_a_reply_that_was_only_cut_is_kept():
+    talk, seen = _dry_then([("The door op", "length")], 400)
+    assert run(talk.step()).text == "The door op" and seen == [400]
+
+
+def test_background_questions_wait_in_line_without_losing_time():
+    from app.llm.line import my_turn
+    provider, order = FakeProvider(), []
+
+    async def ask(name):
+        async with my_turn(provider, 0.15):
+            order.append(f"{name} starts")
+            await asyncio.sleep(0.08)
+            order.append(f"{name} ends")
+
+    async def main():
+        await asyncio.gather(*(ask(n) for n in "abcd"))  # four take longer than one may
+        with pytest.raises(TimeoutError):
+            async with my_turn(provider, 0.01):
+                await asyncio.sleep(1)
+        await ask("e")  # the line goes on after that
+
+    run(main())
+    assert order == [f"{n} {what}" for n in "abcde" for what in ("starts", "ends")]

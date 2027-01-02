@@ -54,6 +54,15 @@ class PlaceSelection(_Body):
     ]
     name: _text(40) | Literal[""] = ""  # from a human Dungeon Master only
     light: Literal["", "sun", "lit", "dark"] = ""  # "" leaves it as it is
+    # The clock moves on to it; "" leaves it alone.
+    time: Literal["", "dawn", "morning", "midday", "afternoon", "dusk", "night"] = ""
+
+
+class RoadLength(_Body):
+    """How far two known places are from each other."""
+
+    between: tuple[_text(40), _text(40)]
+    hours: int = Field(ge=1, le=72)
 
 
 class LightSelection(_Body):
@@ -80,6 +89,7 @@ class RestPropose(_Body):
         "", "persuasion", "intimidation", "deception", "animal_handling"
     ] = ""
     place: _text(40) | Literal[""] = ""  # to travel to; the server looks it up in its list
+    teleport: bool = False  # with the magic of the proposer's helm
 
 
 class RestRespond(_Body):
@@ -214,6 +224,7 @@ class QuickCast(_Body):
     target_id: Annotated[str, StringConstraints(max_length=60)] = ""
     item: Annotated[str, StringConstraints(max_length=60)] = ""  # a scroll to read it from
     quickened: bool = False  # a sorcerer's Quickened Spell
+    again: bool = False  # a spell cast before, such as Spiritual Weapon, strikes once more
     choice: Annotated[str, StringConstraints(max_length=40)] = ""
 
 

@@ -10,7 +10,7 @@ from app.llm.base import LLMError
 from app.rules import srd
 from app.rules.character import RuleError
 from app.rules.data import CLASSES, MONSTERS
-from app.rules.spell_effects import CHOICES, EFFECTS
+from app.rules.spell_effects import CHOICES, EFFECTS, SUSTAINED
 from app.rules.spells import SPELLS
 from tests.conftest import ScriptedRng, Step, auto_choices
 from tests.test_game import (  # noqa: F401 (fixtures)
@@ -63,17 +63,19 @@ def test_the_table_agrees_with_the_srd():
     records["protection_from_evil"] = records["protection_from_evil_and_good"]
     unlisted = {"hex", "armor_of_agathys", "paralyzing_ray"}  # the last is a wand's
     assert set(EFFECTS) - set(records) == unlisted
-    for key, effect in EFFECTS.items():
-        if key in unlisted:
+    for key, effect in (EFFECTS | SUSTAINED).items():
+        if key in unlisted or key == "witch_bolt":
             continue
         record = records[key]
         assert effect.concentration == record["concentration"], key
         assert effect.bonus_action == (record["casting_time"] == "1 bonus action"), key
         assert effect.reaction == (record["casting_time"] == "1 reaction"), key
-        if key not in ("sanctuary", "web"):  # only their text mentions the save
+        # Of these only the text mentions the save; that of a moonbeam is its spell's own.
+        if key not in ("sanctuary", "web", "sleet_storm", "flaming_sphere", "heat_metal"):
             assert effect.save == record.get("dc", {}).get("dc_type", {}).get("index", ""), key
         lasts = {"8 hours": "day", "Up to 1 hour": "hour", "Instantaneous": "instant",
-                 "1 hour": "hour"}.get(record["duration"], "minutes")
+                 "1 hour": "hour", "24 hours": "day", "Up to 8 hours": "day",
+                 }.get(record["duration"], "minutes")
         # False Life only gives temporary hit points, and webs do not outlast a fight here.
         lasts = {"false_life": "instant", "web": "minutes"}.get(key, lasts)
         assert effect.lasts == lasts, key
@@ -82,20 +84,27 @@ def test_the_table_agrees_with_the_srd():
 def test_only_spells_outside_the_table_are_story_effects():
     for key, spell in SPELLS.items():
         assert (spell.kind in ("boon", "hinder")) == (key in EFFECTS), key
-        assert bool(spell.effect) == (key in EFFECTS), key
+        assert bool(spell.effect) == (key in EFFECTS or key in SUSTAINED), key
 
 
-@pytest.mark.parametrize("key", [k for k in EFFECTS if k not in ("shield", "greater_invisibility")])
+# The last two need something to undo: see test_fields.py.
+ELSEWHERE = ("shield", "greater_invisibility", "misty_step", "dispel_magic")
+OPEN_TO = {"silence": "priest", "animal_friendship": "wolf"}  # others work on a goblin
+
+
+@pytest.mark.parametrize("key", [k for k in EFFECTS if k not in ELSEWHERE])
 def test_every_spell_of_the_table_leaves_a_mark(key):
     effect = EFFECTS[key]
-    turn = caster("wizard", key, enemies=("goblin",), allies=1)
+    who = OPEN_TO.get(key, "goblin")
+    turn = caster("wizard", key, enemies=(who,), allies=1)
+    turn.state.encounter.enemies[0].engaged = not effect.spikes
     turn.actor.items = [item("dagger")]
     turn.actor.conditions = ["poisoned"]
     turn.rng = ScriptedRng(fallback=1)  # the creature fails its save
     if effect.pool or effect.spell_attack:
         turn.rng = ScriptedRng(fallback=8)
         turn.state.encounter.enemies[0].armor_class = 10
-    target = {"enemy": "goblin-1", "other": "c2"}.get(effect.aim, "c1")
+    target = {"enemy": f"{who}-1", "other": "c2"}.get(effect.aim, "c1")
     if key == "remove_curse":
         carry(turn.actor, "Berserker Axe (Greataxe)")
         turn.actor.put_on("Berserker Axe (Greataxe)")
@@ -609,7 +618,8 @@ def test_a_quick_spell_keeps_the_action_and_can_be_let_go(client, fake):
     assert state["spells"][0] | {"about": ""} == {
         "spell": "shield_of_faith", "name": "Shield of Faith", "tag": "shielded", "about": "",
         "caster_id": me, "targets": [me], "caster": "",
-        "concentration": True, "helps": True, "left": None}
+        "concentration": True, "helps": True, "left": None, "again": "", "ready": True,
+        "bound": False}
     assert turn_of(host) == me and len(fake.prompts) == calls  # still to act, model not asked
     gone = host.call("DELETE", f"/api/session/{host.session_id}/concentration")
     assert gone.status_code == 200 and gone.json()["spells"] == []

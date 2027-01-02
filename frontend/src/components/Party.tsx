@@ -45,7 +45,8 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                   <meter min={0} max={character.max_hp} value={character.hp}
                     low={character.max_hp / 4} high={character.max_hp / 2} optimum={character.max_hp}
                     aria-label={`${character.name} hit points`} />
-                  {(character.conditions.length > 0 || character.status !== "ok" || enchanted) && (
+                  {(character.conditions.length > 0 || character.status !== "ok" || enchanted
+                    || character.flying) && (
                     <span className="chips">
                       {character.status !== "ok" && (
                         <span className="chip bad">{label(character.status)}</span>
@@ -53,6 +54,12 @@ export function Party({ snapshot, online, token, isHost, disabled }: {
                       {character.conditions.map((c) => (
                         <span key={c} className="chip bad">{label(c)}</span>
                       ))}
+                      {character.flying && (
+                        <span className="chip"
+                          title="Creatures that can neither fly nor shoot attack at a disadvantage. Striking hand to hand brings the flyer down until their next turn">
+                          In the air
+                        </span>
+                      )}
                       <SpellTags spells={snapshot.spells} id={character.id} />
                     </span>
                   )}

@@ -75,6 +75,7 @@ class Enemy(BaseModel):
     ethereal: bool = False  # on the Ethereal Plane: `hidden`, and no search finds it
     wounds: int = 0  # by a Sword of Wounding: each bleeds as its turn begins
     unhealing: int = 0  # the hit points that sword took: they do not come back in a fight
+    fades: int = 0  # how many of its turns may still begin before it vanishes
     possesses: str = ""  # the character whose body it is in, see `game/possession.py`
 
 
@@ -133,6 +134,9 @@ class Encounter(BaseModel):
     enemies: list[Enemy] = Field(default_factory=list)
     # Some outlast the fight, until a rest.
     afflictions: list[Affliction] = Field(default_factory=list)
+    # A night hag still follows the party, for so many more nights, see `game/nightmares.py`.
+    haunter: str = ""
+    haunted: int = Field(default=0, ge=0)
     spawned: int = 0
     order: list[Combatant] = Field(default_factory=list)  # empty outside combat
     current: int = 0
@@ -177,6 +181,8 @@ class RestProposal(BaseModel):
     plans: dict[str, RestPlan] = Field(default_factory=dict)
     approach: str = ""  # the skill used to negotiate
     place: str = ""  # the name of the known place to travel to
+    hours: int = 0  # how long the trip will take
+    teleport: bool = False  # by the magic of whoever proposed it
 
 
 class Remains(BaseModel):
@@ -256,6 +262,10 @@ class ActiveSpell(BaseModel):
     actions: int = 3  # its caster's actions left outside one
     potion: str = ""  # its name, if it was drunk; `spell` is then the effect it stands for
     power: int = 0  # temporary hit points it lends, or images left (see `MagicMixin._power`)
+    # For one that strikes again, see `game/sustained.py`.
+    dice: str = ""
+    to_hit: int = 0
+    fresh: bool = False  # it has struck in this turn already
 
 
 class GameState(BaseModel):
@@ -274,7 +284,7 @@ class Intent(BaseModel):
 
     type: Literal[
         "free", "check", "attack", "cast", "use_item", "death_save", "pass",
-        "escape", "wake", "stanch", "cut",
+        "escape", "wake", "stanch", "cut", "again", "change",
     ] = "free"
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False
@@ -287,6 +297,7 @@ class Intent(BaseModel):
     slot_level: int = Field(default=0, ge=0, le=9)
     smite: int = Field(default=0, ge=0, le=3)  # spell slot spent on Divine Smite
     charges: int = Field(default=0, ge=0, le=50)  # of a magic item; 0 is as few as it takes
+    arrow: str | None = Field(default=None, max_length=80, pattern=_PRINTABLE)  # a magic one
     reckless: bool = False  # a barbarian's Reckless Attack
     stunning: bool = False  # a monk's Stunning Strike, on the first hit
     metamagic: Literal["empowered", "heightened", "twinned"] | None = None

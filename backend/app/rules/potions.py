@@ -48,6 +48,9 @@ POTIONS: dict[str, Potion] = {
         "invisibility",
         "attacks with advantage, is attacked with disadvantage; attacking or casting ends it",
         "hour"),
+    "potion of flying": _borrowed(
+        "fly",
+        "flying: creatures that can neither fly nor shoot attack at a disadvantage", "hour"),
     "potion of growth": _own(
         "growth", "enlarged", "+1d4 weapon damage, advantage on STR checks and saves",
         extra_damage="1d4", advantage_on=("str",), adept="str"),
