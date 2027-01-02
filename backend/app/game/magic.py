@@ -17,7 +17,7 @@ from app.rules.character import Character, RuleError
 from app.rules.data import MONSTERS, SKILLS
 from app.rules.dice import Advantage, D20Result, roll_d20
 from app.rules.potions import potion
-from app.rules.spell_effects import CHOICES, CURABLE, EFFECTS, SpellEffect
+from app.rules.spell_effects import CHOICES, COMMAND, CURABLE, DEEDS, EFFECTS, SpellEffect
 from app.rules.spells import SPELLS, Spell
 from app.rules.srd import key_for
 
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 
 def effect_of(active: ActiveSpell) -> SpellEffect:
+    if active.spell in DEEDS:
+        return DEEDS[active.spell]
     if active.potion:
         return potion(active.potion).effect
     return CHOICES[active.spell][active.choice][1] if active.choice else EFFECTS[active.spell]
@@ -88,6 +90,10 @@ def enemy_armor_class(state: GameState, enemy: Enemy) -> int:
 def settle(state: GameState) -> None:
     """What a spell lends or does to a character goes when it does."""
     release_lifted(state)
+    if any(c.kind == "elemental" for c in state.companions):
+        callers = {s.caster_id for s in state.spells if s.spell == COMMAND}
+        state.companions = [
+            c for c in state.companions if c.kind != "elemental" or c.owner_id in callers]
     for character in state.characters.values():
         if character.temp_from and not any(
             s.spell == character.temp_from and character.id in s.targets
@@ -119,6 +125,9 @@ def tidy(state: GameState) -> None:
         if caster is None or held and (not caster.hp or _distracted(state, caster.id)):
             continue
         targets = [t for t in active.targets if t in present]
+        if active.spell == COMMAND:  # the elemental is gone, or belongs to an older command
+            targets = [t for t in targets if any(
+                c.owner_id == t and c.kind == "elemental" for c in state.companions)]
         if effect.unarmored_base:  # it ends for those who put on armor
             targets = [t for t in targets if not state.characters[t].wears_armor]
         if effect.misty:
@@ -181,7 +190,8 @@ class MagicMixin:
         return armor_class(self.state, character, extra)
 
     def enemy_armor_class(self, enemy: Enemy) -> int:
-        return enemy_armor_class(self.state, enemy)
+        host = self.host(enemy)
+        return self.armor_class(host) if host else enemy_armor_class(self.state, enemy)
 
     def _extras(self, roller_id: str, kind: str, ability: str = "") -> list[tuple[int, str]]:
         """What spells add to a roll: an attack, a weapon attack, a save or a check."""
@@ -275,10 +285,11 @@ class MagicMixin:
         resistant = magical and MONSTERS[enemy.monster].traits.magic_resistance or (
             ability == "str" and enemy.large)
         weak = ability == "dex" and self.under(enemy.id, "snared") or any(
-            e.weak_save == ability for _, e in self.spells_on(enemy.id)
+            ability in e.weak_save.split() for _, e in self.spells_on(enemy.id)
         )
+        host = self.host(enemy) if ability in ("str", "dex", "con") else None
         roll = roll_d20(
-            MONSTERS[enemy.monster].save_modifiers[ability],
+            host.modifier(ability) if host else MONSTERS[enemy.monster].save_modifiers[ability],
             _combine(
                 advantage, "disadvantage" if weak else "none",
                 "advantage" if resistant else "none",
@@ -289,14 +300,24 @@ class MagicMixin:
         note = "".join(f" ({name} {amount:+d})" for amount, name in extras)
         return total >= dc, total, note
 
-    def attack_mode(self, target_id: str, attacker: Character | None = None) -> Advantage:
-        """How spells sway an attack by the party's side on a creature."""
+    def attack_mode(
+        self, target_id: str, attacker: Character | None = None,
+        eyes: Character | None = None,
+    ) -> Advantage:
+        """How spells sway an attack by the party's side on a creature. `eyes`: who attacks,
+        where only what they see counts and not that they are unseen."""
         hidden = attacker is not None and (
             self.unseen(attacker) or self.under(attacker.id, "aims")
         )
         target = next((e for e in self.state.encounter.enemies if e.id == target_id), None)
         reckless = bool(target and target.reckless)
-        veiled = self.under(target_id, "veiled") or bool(target and self.unseen_foe(target))
+        eyes = eyes or attacker
+        sees = eyes is not None and self.sees(eyes)
+        veiled = any(
+            e.veiled and not (sees and (e.unseen or e.hidden))
+            for _, e in self.spells_on(target_id)
+        ) or bool(target and self.unseen_foe(target) and not sees)
+        veiled = veiled or target is not None and eyes is not None and self.gropes(eyes)
         open_to = hidden or reckless or self.under(target_id, "exposed")
         return _combine(
             "advantage" if open_to else "none",
@@ -322,10 +343,12 @@ class MagicMixin:
             e.averse and s.caster_id == target_id for s, e in self.spells_on(enemy.id)
         )
         hampered = veiled or averse or self.under(enemy.id, "hampered")
+        sees = target is not None and self.sees(target)
+        unseen = enemy.hidden or not sees and (
+            self.unseen_foe(enemy) or self.under(enemy.id, "unseen"))
         return _combine(
-            "disadvantage" if hampered else "none",
-            "advantage" if enemy.hidden or self.unseen_foe(enemy)
-            or self.under(enemy.id, "unseen") else "none",
+            "disadvantage" if hampered else "none", "advantage" if unseen else "none",
+            *self.light_on(enemy, target),
         )
 
     def weapon_bonus(self, character: Character) -> int:
@@ -470,7 +493,8 @@ class MagicMixin:
     def _touches(self, enemy: Enemy, to_hit: int, hidden: bool) -> bool:
         """A spell attack that decides whether a lasting spell takes hold."""
         mode = _combine(
-            "advantage" if hidden or enemy.prone else "none", self.attack_mode(enemy.id),
+            "advantage" if hidden or enemy.prone else "none",
+            self.attack_mode(enemy.id, eyes=self.actor),
             self.cursed_aim(enemy), self.weary(self.actor),
         )
         hit, _, text = self.aim_at(enemy, to_hit, mode, roller=self.actor_id)
@@ -526,6 +550,8 @@ class MagicMixin:
     ) -> list[Enemy]:
         def immune(enemy: Enemy) -> str:
             monster = MONSTERS[enemy.monster]
+            if host := self.host(enemy):
+                return f"{spell.name} cannot reach the ghost inside {host.name}"
             if effect.only and monster.kind != effect.only:
                 return f"{spell.name} works only on a {effect.only}"
             if effect.condition in monster.condition_immunities or (
@@ -600,9 +626,12 @@ class MagicMixin:
 
     def end_spells(self, ending: Iterable[ActiveSpell]) -> list[str]:
         ending = list(ending)
+        before = self.state.companions
         self.state.spells = [s for s in self.state.spells if s not in ending]
         tidy(self.state)
-        return [self.record(f"{name_of(s)} ends") for s in ending]
+        lines = [self.record(f"{name_of(s)} ends") for s in ending]
+        gone = [c.name for c in before if c not in self.state.companions]
+        return [*lines, self.record(f"{', '.join(gone)} vanishes")] if gone else lines
 
     def end_lasting(self, *lasts: str) -> None:
         """End every spell of these durations, as a fight or a rest is over."""

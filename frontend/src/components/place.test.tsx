@@ -35,7 +35,7 @@ test("the host corrects the kind and cannot type a name", async () => {
   expect(screen.queryByRole("textbox")).toBeNull();
   await userEvent.selectOptions(screen.getByLabelText("Kind of place"), "Village or town");
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(calls).toEqual([["/api/session/s1/place", "PATCH", { kind: "settlement", name: "" }]]);
+  expect(calls).toEqual([["/api/session/s1/place", "PATCH", { kind: "settlement", name: "", light: "" }]]);
   expect(screen.getByRole("button", { name: "Change the place" })).toBeTruthy();
 });
 
@@ -46,7 +46,26 @@ test("a human Dungeon Master names the place, and the host then leaves it alone"
   await userEvent.type(screen.getByLabelText("Name of the place"), " the Sunken Abbey ");
   await userEvent.selectOptions(screen.getByLabelText("Kind of place"), "Swamp");
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(calls[0][2]).toEqual({ kind: "swamp", name: "the Sunken Abbey" });
+  expect(calls[0][2]).toEqual({ kind: "swamp", name: "the Sunken Abbey", light: "" });
   rerender(<PlaceLine {...seat} snapshot={table(MINE, "p2")} isHost />);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the dark says who has a light and who sees nothing, and the light can go out", async () => {
+  const dark = { ...MINE, light: "dark" } as const;
+  const shot = (light: Snapshot["light"]) => ({ ...table(dark), light }) as Snapshot;
+  const { container, rerender } = render(
+    <PlaceLine {...seat} isHost={false} snapshot={shot({ bearer: "Mira", doused: false, blind: [] })} />);
+  expect(container.textContent).toContain("underground · dark");
+  expect(container.textContent).toContain("Mira has a light");
+  await userEvent.click(screen.getByRole("button", { name: "Put out the light" }));
+  expect(calls).toEqual([["/api/session/s1/light", "PUT", { lit: false }]]);
+  rerender(<PlaceLine {...seat} isHost={false}
+    snapshot={shot({ bearer: "Mira", doused: true, blind: ["Mira", "Bo"] })} />);
+  expect(container.textContent).toContain("the light is out · Mira, Bo cannot see");
+  await userEvent.click(screen.getByRole("button", { name: "Light the way" }));
+  expect(calls[1]).toEqual(["/api/session/s1/light", "PUT", { lit: true }]);
+  rerender(<PlaceLine {...seat} isHost={false} snapshot={shot({ bearer: "", doused: false, blind: ["Bo"] })} />);
+  expect(container.textContent).toContain("nobody has a light");
   expect(screen.queryByRole("button")).toBeNull();
 });

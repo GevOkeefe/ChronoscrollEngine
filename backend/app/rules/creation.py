@@ -15,6 +15,7 @@ from app.rules.choosing import settle
 from app.rules.dice import RandomSource, roll_dice
 from app.rules.progression import XP_THRESHOLDS
 from app.rules.equipment import SHOP, STARTING_BUDGET_CP
+from app.rules.light import has_light
 from app.rules.origins import (
     ALIGNMENTS, BACKGROUNDS, FEAT_ABILITIES, FEATS, LANGUAGES, RACES, SECRET_LANGUAGES, Feat,
 )
@@ -22,6 +23,7 @@ from app.rules.spells import SPELLS
 
 MAX_ROLL_SETS = 3
 MAX_STARTING_SCORE = 20
+TORCHES = 5  # for whoever chose nothing that shines
 
 
 class Purchase(BaseModel):
@@ -252,6 +254,9 @@ def create_character(
         items=items,
     )
     settle(character)
+    # By the rules every class starts with a pack, and nearly all of those hold a light.
+    if not has_light(character):
+        character.add_item("Torch", TORCHES, "gear", {})
     character.dress()
     character.refit(0)
     return character

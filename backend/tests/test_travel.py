@@ -238,7 +238,7 @@ def test_the_party_travels_once_all_agree(client, fake):  # noqa: F811
     assert ready(guest).json()["place"]["name"] == "the inn"  # still waiting for the host
     questions = len(fake.place_questions)
     done = ready(host).json()
-    assert done["place"] == {"kind": "underground", "name": "the old mine"}
+    assert done["place"] == {"kind": "underground", "name": "the old mine", "light": "dark"}
     assert names(done["places"]) == ["the old mine", "the inn"] and done["rest"] is None
     turn = done["turns"][-1]
     assert turn["action_text"] == "The party travels to the old mine."

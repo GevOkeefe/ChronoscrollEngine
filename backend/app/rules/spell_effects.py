@@ -53,6 +53,7 @@ class SpellEffect:
     veiled_from: frozenset[str] = frozenset()  # only from these kinds (empty: everyone)
     unseen: bool = False  # advantage on its own attacks, whatever it does
     hidden: bool = False  # advantage on its own attacks; attacking or casting ends the spell
+    sees: bool = False  # the invisible is plain to see
     images: int = 0  # attacks may strike one of these instead
     misty: bool = False  # half damage from what is not magical; no attacks, spells or items
     turns_away: bool = False  # attackers must save or choose another target
@@ -77,7 +78,7 @@ class SpellEffect:
     exposed: bool = False  # attacks against it have advantage
     hampered: bool = False  # its attacks have disadvantage
     snared: bool = False  # disadvantage on Dexterity saves
-    weak_save: str = ""  # disadvantage on saves with this ability
+    weak_save: str = ""  # disadvantage on saves with this ability, or several ("str con")
     averse: bool = False  # disadvantage on attacks against the caster
     shrunk: bool = False  # 1d4 less damage with its attacks
     loses_turn: bool = False
@@ -118,6 +119,10 @@ EFFECTS: dict[str, SpellEffect] = {
         "self", "sure of aim", "advantage on your next attack", rounds=2, aims=True),
     "enhance_ability": _ENHANCED,
     "enlarge_reduce": _ENLARGED,
+    "see_invisibility": SpellEffect(
+        "self", "sees the invisible",
+        "sees invisible creatures and points them out; they have no advantage on the caster",
+        lasts="hour", concentration=False, sees=True),
     # The party's defence
     "protection_from_energy": _INSULATED,
     "protection_from_poison": SpellEffect(
@@ -254,6 +259,23 @@ EFFECTS: dict[str, SpellEffect] = {
         "enemy", "asleep", "sleep until harmed; takes 5d8 hit points of creatures, weakest first",
         concentration=False, count=0, pool=(5, 8), condition="charmed", exposed=True,
         loses_turn=True, helpless=True, wakes=True),
+}
+
+# Not spells: what magic weapons leave behind, and the hold over a called elemental.
+COMMAND = "elemental_command"
+DEEDS: dict[str, SpellEffect] = {
+    "dread": SpellEffect(  # until the end of the wielder's next turn
+        "enemy", "frightened", "it attacks with disadvantage", rounds=2, concentration=False,
+        condition="frightened", hampered=True),
+    "withered": SpellEffect(
+        "enemy", "withered", "disadvantage on STR and CON saves", lasts="hour",
+        concentration=False, weak_save="str con"),
+    "envenomed": SpellEffect(
+        "enemy", "poisoned", "it attacks with disadvantage", concentration=False,
+        condition="poisoned", hampered=True),
+    COMMAND: SpellEffect(
+        "self", "in command", "an elemental obeys, as long as its caller concentrates",
+        lasts="hour"),
 }
 
 

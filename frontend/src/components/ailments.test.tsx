@@ -89,6 +89,31 @@ test("a wound can be stanched, by its owner or another, only while there is one"
   });
 });
 
+test("a web can be cut with what does cut, by its victim or a friend", async () => {
+  const web = harm({ conditions: ["restrained"], escape_dc: 12, clings: true, target_id: "c2" });
+  bar(mira, [web]);
+  expect(screen.queryByRole("option", { name: "Cut the web" })).toBeNull();
+  cleanup();
+  const armed = {
+    ...mira, web_cutters: [{ name: "Longsword", item: "i1" }, { name: "Fire Bolt", spell: "fire_bolt" }],
+  } as Character;
+  bar(armed, [web]);
+  await userEvent.selectOptions(screen.getByLabelText("Action type"), "Cut the web");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[0]).toMatchObject({
+    intent: { type: "cut", target_id: "c2", item: "i1" }, action_text: "I cut at the web around Bo.",
+  });
+  await userEvent.selectOptions(screen.getByLabelText("With what"), "Fire Bolt");
+  await userEvent.click(screen.getByRole("button", { name: "Take action" }));
+  expect(calls[1]).toMatchObject({ intent: { type: "cut", target_id: "c2", spell: "fire_bolt" } });
+});
+
+test("the page says how a web and a possession end", () => {
+  expect(api.wayOut(harm({ escape_dc: 12, clings: true }))).toBe(
+    "Break free: DC 12, or somebody cuts it with a blade or fire");
+  expect(api.wayOut(harm({ name: "Possession" }))).toMatch(/beaten down .*not dying/);
+});
+
 test("nobody breaks free of turning to stone", () => {
   const stiff = { ...mira, conditions: ["restrained"] } as Character;
   const stone = harm({ harm: "stone", conditions: ["restrained"], ability: "con" });

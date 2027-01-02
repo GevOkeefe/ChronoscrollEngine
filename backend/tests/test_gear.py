@@ -66,7 +66,8 @@ def test_the_numbers_agree_with_the_text_of_each_item():
     for name, charges in gear.CHARGED.items():
         text = " ".join(srd.text(MAGIC_ITEMS[name]).lower().split())
         if charges.most > 1:
-            assert f"{charges.most} charges" in text or name == "robe of stars", name
+            assert f"{charges.most} charges" in text or name == "robe of stars" or (
+                "once three fuzzy objects" in text), name
         if charges.dc:
             assert f"dc {charges.dc}" in text or f"dc of {charges.dc}" in text, name
         if charges.regains not in ("", "all"):

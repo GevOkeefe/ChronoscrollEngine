@@ -42,6 +42,24 @@ class Power:
     recharge: int | None = None  # a d6 of at least this restores it
 
 
+@dataclass(frozen=True)
+class Possession:
+    """A ghost's way into someone's body, see `game/possession.py`."""
+
+    dc: int
+    ability: str
+    recharge: int | None
+
+
+def read_possession(record: dict) -> Possession | None:
+    for action in record.get("actions", []):
+        save = _SAVE.search(action.get("desc", ""))
+        if save and "be possessed by" in action["desc"]:
+            usage = action.get("usage") or {}
+            return Possession(int(save[1]), save[2][:3].lower(), usage.get("min_value"))
+    return None
+
+
 def read_entry(entry: dict, free: bool) -> Power | None:
     """One action or trait that gives a condition after a saving throw."""
     text = entry["desc"]

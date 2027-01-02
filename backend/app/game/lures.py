@@ -6,6 +6,7 @@ once the creature falls or cannot act. Where the official power would end a figh
 it is milder here; docs/guide/monsters.md lists every difference.
 """
 
+from app.game.deeds import mend
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy, _combine,
 )
@@ -36,6 +37,9 @@ class LuresMixin:
     def foe(self, ref: str) -> Enemy:
         """The enemy the acting character goes for, unless it hides or has charmed them."""
         enemy = self.enemy(ref)
+        if enemy.ethereal:
+            raise RuleError(
+                f"{enemy.name} is on the Ethereal Plane, out of reach until it comes back")
         if enemy.hidden:
             raise RuleError(
                 f"{enemy.name} is out of sight: search for it with a Perception check")
@@ -227,11 +231,9 @@ class LuresMixin:
 
     def feed(self, enemy: Enemy, target: Character, amount: int) -> list[str]:
         """A bite heals the vampire by half of the life it drains. Then it lets go."""
-        before, lines = enemy.hp, []
-        enemy.hp = min(enemy.max_hp, enemy.hp + amount // 2) if enemy.hp else 0
-        if enemy.hp > before:
-            lines.append(self.record(
-                f"{enemy.name} drinks and regains {enemy.hp - before} HP", FAILED))
+        lines = []
+        if enemy.hp and (healed := mend(enemy, amount // 2)):
+            lines.append(self.record(f"{enemy.name} drinks and regains {healed} HP", FAILED))
         for grip in list(self.state.encounter.afflictions):
             if grip.source_id == enemy.id and grip.target_id == target.id and grip.escape_dc:
                 self._free(grip)

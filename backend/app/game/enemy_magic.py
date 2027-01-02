@@ -8,6 +8,7 @@ gives a character are an `Affliction` that names the spell; the two end together
 
 import re
 
+from app.game.deeds import mend
 from app.game.magic import concentration_of, effect_of, name_of, tidy
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, ActiveSpell, Affliction, Companion, Enemy,
@@ -246,9 +247,8 @@ class EnemyMagicMixin:
         start = len(self.log)
         if self._pay(enemy, casting, spell, level):
             amount = self._roll(self._spell_dice(spell, level, casting.level)).total
-            before = friend.hp
-            friend.hp = min(friend.max_hp, friend.hp + amount + casting.modifier)
-            self.record(f"{friend.name} regains {friend.hp - before} HP", FAILED)
+            healed = mend(friend, amount + casting.modifier)
+            self.record(f"{friend.name} regains {healed} HP", FAILED)
         return " ".join(self.log[start:])
 
     def _cast_harm(
@@ -439,6 +439,7 @@ class EnemyMagicMixin:
                     self.end_spells([active])
             return False, False, text
         roll = self._to_hit(bonus, mode, roller, weapon)
+        self.natural = roll.natural
         critical, armor = roll.natural >= crit_range, self.enemy_armor_class(enemy)
         hit = critical or roll.natural != 1 and roll.total >= armor
         if hit and not critical and roll.total < armor + EFFECTS["shield"].ac:

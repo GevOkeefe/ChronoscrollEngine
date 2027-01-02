@@ -28,6 +28,8 @@ export interface Item {
   charges?: {
     max: number; left: number;
     casts: { spell: string; cost: number; most: number }[];
+    /** A weapon spends them when it slays; nobody uses it for that. */
+    by_itself?: boolean;
     /** Charges that one hit with this weapon can spend. */
     on_hit: number;
   } | null;
@@ -131,6 +133,10 @@ export interface Character {
   auto_counterspell?: boolean;
   /** And spend an inspiration die where it spoils an attack. */
   auto_cutting_words?: boolean;
+  /** And a monk's ki on throwing a caught missile back. */
+  auto_throw_back?: boolean;
+  /** What could cut a web, while one holds somebody. */
+  web_cutters?: { name: string; item?: string; spell?: string }[];
   /** What was chosen among the class features, by choice. */
   features?: Record<string, string[]>;
   /** What is still to be chosen. */
@@ -174,9 +180,16 @@ export interface Enemy {
   shoots?: boolean;
   /** It hides: nothing of the party's reaches it until somebody finds it. */
   out_of_sight?: boolean;
+  /** It is on the Ethereal Plane: out of reach, and no search finds it. */
+  ethereal?: boolean;
+  /** The character whose body it is in. Armor Class and hit points are then the body's. */
+  possesses?: string;
   /** Attacks on it have disadvantage until it attacks, even once it was found. */
   invisible?: boolean;
 }
+
+export const LIGHTS = { sun: "Daylight", lit: "Lamps or moonlight", dark: "Dark" };
+export type Light = keyof typeof LIGHTS;
 
 /** Why a character has some of their conditions, and what ends them. */
 export interface Affliction {
@@ -189,6 +202,8 @@ export interface Affliction {
   ability: string;
   dc: number;
   escape_dc: number;
+  /** A creature's web, which can also be cut. */
+  clings?: boolean;
   lasts: "fight" | "hour" | "day" | "cured";
   /** The spell a creature cast to cause it, or "". */
   spell?: string;
@@ -224,6 +239,9 @@ export function wayOut(affliction: Affliction): string {
     const harm = affliction.rouses === "others" ? "when somebody else harms you" : "whenever you are harmed";
     return `You will not harm it. WIS save after each turn, ${harm}, and when an ally shakes you`;
   }
+  if (affliction.name === "Possession") {
+    return "Until your body is beaten down (you are knocked out, not dying), a cleric turns it or nobody else is left to fight";
+  }
   if (affliction.harm === "stone" && affliction.ability) {
     return "A CON save after your next turn decides";
   }
@@ -235,7 +253,9 @@ export function wayOut(affliction: Affliction): string {
     return `${cure}, or a CON save (DC ${affliction.dc}) each long rest`;
   }
   if (affliction.spell === "sleep") return "Until harmed or shaken awake";
-  if (affliction.escape_dc) return `Break free: DC ${affliction.escape_dc}`;
+  if (affliction.escape_dc) {
+    return `Break free: DC ${affliction.escape_dc}${affliction.clings ? ", or somebody cuts it with a blade or fire" : ""}`;
+  }
   if (affliction.ability) return `${affliction.ability.toUpperCase()} save after each turn`;
   if (affliction.lasts === "fight") return "Until the fight is over";
   return affliction.lasts === "day" ? "Until a long rest" : "Until a rest";
@@ -329,7 +349,9 @@ export interface Snapshot {
   usage?: { input: number; output: number; cached: number; turns: number };
   journal?: Journal;
   /** Where the party is; null while the game does not know. */
-  place?: { kind: PlaceKind; name: string } | null;
+  place?: { kind: PlaceKind; name: string; light?: Light } | null;
+  /** In the dark: who carries a light, whether it is out, and who sees nothing now. */
+  light?: { bearer: string; doused: boolean; blind: string[] } | null;
   /** The named places it has been to, the latest first. */
   places?: { kind: PlaceKind; name: string }[];
   companions?: Companion[];
@@ -496,7 +518,7 @@ export interface ProviderInfo {
 }
 
 export interface Intent {
-  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch";
+  type: "free" | "check" | "attack" | "cast" | "use_item" | "death_save" | "pass" | "escape" | "wake" | "stanch" | "cut";
   skill?: string;
   save?: boolean;
   group?: boolean;

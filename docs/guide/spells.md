@@ -24,6 +24,7 @@ enemies in the combat strip show who is under what, and the dice log says what e
 | Protection from Evil | The same, from aberrations, celestials, elementals, fey, fiends and undead |
 | Haste | +2 to Armor Class, advantage on DEX saves, one more strike when you attack |
 | Invisibility | Advantage on your attacks, disadvantage on those against you, until you attack or cast |
+| See Invisibility | You see invisible creatures and point them out to everybody, and they attack you without advantage. An hour, no concentration |
 | Aid | +5 current and maximum HP for up to three (5 more per higher slot); no concentration |
 | False Life | 1d4 + 4 temporary HP (5 more per higher slot); no concentration |
 | Heroism | As each of the target's turns begins, temporary HP equal to the caster's modifier; it cannot be frightened |

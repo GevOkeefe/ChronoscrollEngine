@@ -98,9 +98,9 @@ creatures the AI is offered for its own scenes.
   the party is now. Nobody waits for the answer. If you act before it is there, it is dropped and the next question covers
   both turns (at most the last three). On a slow local model the line can therefore lag behind.
 - **What the server accepts:** one of ten kinds (village or town, road, forest, underground, ruins, mountains, swamp,
-  water, desert, snow) and a short name. If the kind changes but the name does not, the name is dropped. An unusable
+  water, desert, snow), a short name, and how [light](combat.md#light-and-darkness) it is. If the kind changes but the name does not, the name is dropped. An unusable
   answer changes nothing.
-- **Corrections:** the host can **Change** the kind, but not type a name, so nobody can use it to invent facts. The check on
+- **Corrections:** the host can **Change** the kind and the light, but not type a name, so nobody can use it to invent facts. The check on
   things a player only claims to see does not trust it either. A human Dungeon Master sets name and kind freely.
 - **Cost:** about 500 tokens for each question, counted in the token meter.
 - **Not asked** during a fight, with the offline scripted DM, while a person is Dungeon Master, or when the host has switched

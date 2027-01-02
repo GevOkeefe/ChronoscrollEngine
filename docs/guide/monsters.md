@@ -79,8 +79,7 @@ you to 0 HP has no further effect. A troll at 0 HP is dead. Spider poison does n
 paralyzed. Companions take the extra damage but have no conditions, and do not use traits. If the AI
 Dungeon Master stuns or paralyzes someone, they get a Constitution save (DC 12) each turn.
 
-Left to the story: falling unconscious from poison, a night hag's dreams, a ghost's possession, and the years its
-visage costs.
+Left to the story: falling unconscious from poison, a night hag's dreams, and the years a ghost's visage costs.
 
 ### Creatures that shoot
 
@@ -96,7 +95,10 @@ About forty creatures have a bow, a crossbow, a sling or something to throw, fro
 - **Webs** (giant spider, ettercap): a hit restrains you. Tear free with **Break free**, a Strength check. The web stays
   when the spider dies. It spins a new one on a 5 or 6 on a d6, and throws it with disadvantage hand to hand.
 
-Simplified: there are no distances, cover or ammunition. A web cannot be cut or burned.
+- **Cut the web** is an action for yourself or an ally: Armor Class 10, 5 hit points. Fire counts double, a fire cantrip works
+  as well, and blunt weapons do nothing. Only for webs that creatures throw, not for the spell.
+
+Simplified: there are no distances, cover or ammunition.
 
 ### Charges and fierce creatures
 
@@ -162,6 +164,20 @@ and **Protection from Evil** keeps fiends, fey and undead from charming you (a h
 *Simplified:* a succubus gives no orders, so nobody has to attack their friends. By the rules only a harpy's victims save
 after each turn, the other charms last a day, and nobody can be shaken out of them. Companions are neither charmed nor held.
 Nobody has to walk toward a harpy, because positions are not tracked.
+
+### A ghost that takes a body
+
+Instead of attacking, a **ghost** reaches into one of you: a CHA save (DC 13), and it tries again on a 6 on a d6. If you fail, it is inside.
+
+- **Your hero** is not yours to play meanwhile. On its turns the ghost strikes your friends with your weapon, without your proficiency
+  and your class features.
+- **Your friends** attack "Ghost (in Mira)", and Mira's Armor Class and hit points count. At 0 HP the ghost has to leave, and Mira is
+  **knocked out but stable**. Area spells and companions pass her by, and no spell that lasts can be put on her to stop the ghost.
+- **Turn Undead** drives it out at once, unharmed.
+- Whoever saved or was freed is immune to that ghost from then on. **Protection from Evil** keeps it out.
+- It never takes the last hero who can still act, so a character alone is safe.
+
+Simplified: the rules let you spare somebody only with a melee hit; here every attack does.
 
 ### Changing shape, and the dead that rise
 

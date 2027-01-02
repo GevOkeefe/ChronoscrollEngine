@@ -37,9 +37,10 @@ Each magic item says in one line what it does here. The numbers come from the it
 | Armor Class, saves, checks | Armor +1 to +3, Ring and Cloak of Protection, Bracers of Defense, Luckstone, dragon scale mail |
 | Ability scores | Gauntlets of Ogre Power, Headband of Intellect, Belts of Giant Strength, Ioun Stones. An Amulet of Health also lends maximum hit points |
 | Half damage of a kind | Rings and Armor of Resistance, Ring of Warmth, Brooch of Shielding |
-| Weapons | +1 to +3, Flame Tongue, Frost Brand, Sun Blade, Giant Slayer, Vicious Weapon, Bracers of Archery |
+| Weapons | +1 to +3, Flame Tongue, Frost Brand, Sun Blade, Giant Slayer, Vicious Weapon, Bracers of Archery; see [below](#what-a-hit-does-besides) |
 | Defence | Adamantine Armor, Cloak of Displacement, Mantle of Spell Resistance, Ring of Free Action |
 | Spells and skills | Wand of the War Mage, Robe of the Archmagi, Cloak of Elvenkind, Eyes of the Eagle |
+| Sight | Goggles of Night, Gem of Seeing, Lantern of Revealing; see [light](combat.md#light-and-darkness) |
 
 - **Charges:** choose **Use an item**, the spell, the number of charges and a target. It takes your
   action and no spell slot. The save DC and attack bonus are the item's, or yours if it names none. Works
@@ -54,6 +55,42 @@ Each magic item says in one line what it does here. The numbers come from the it
   the effect.
 - **The AI cannot give away strong magic early:** common and uncommon items from level 1, rare from 3, very rare
   from 5, legendary never. Loot keeps its [own chances](#what-can-turn-up). A human DM has no limit.
+
+### What a hit does besides
+
+| Weapon | Effect |
+|---|---|
+| Giant Slayer | A giant makes a STR save (DC 15) or falls prone |
+| Mace of Disruption | A fiend or undead left with 25 HP or fewer makes a WIS save (DC 15): it is destroyed, or frightened until the end of your next turn |
+| Sword of Wounding | Once a turn a hit leaves a wound: 1d4 necrotic damage as each of the creature's turns begins, until a CON save (DC 15) closes them all. What it lost does not regenerate |
+| Sword of Life Stealing | On a 20: 3d6 more necrotic damage, and as many temporary HP for you. Not from constructs and undead |
+| Nine Lives Stealer | A critical hit slays a creature with fewer than 100 HP that fails a CON save (DC 15). Each death takes one of its 1d8+1 charges, which never return. Not constructs and undead |
+| Staff of Withering *(a charge)* | 2d10 necrotic damage, and a CON save (DC 15) or disadvantage on STR and CON saves |
+| Dagger of Venom *(a charge)* | A CON save (DC 15) or 2d10 poison damage, and poisoned |
+
+*Simplified:* creatures do not spend a turn on closing their wounds, and the dagger is coated as it hits, without an action.
+
+### Items that call creatures
+
+Choose **Use an item**. Whoever comes stays until the fight ends or the party rests, and appears in the
+[Companions](characters.md#companions) panel. They act from your next turn on.
+
+| Item | Who comes |
+|---|---|
+| Figurines of Wondrous Power | A griffon, two lions, a giant goat, an elephant, a nightmare, a mastiff, a giant owl or a raven |
+| Bags of Tricks (gray, rust, tan) | One of eight beasts, by a d8; three times |
+| Elemental Gems | An elemental, as long as you concentrate; the gem is used up |
+| Bowl, brazier, censer and stone that command elementals | The same, again after a long rest |
+| Horns of Valhalla | Berserkers: 2d4+2 (silver), 3d4+3 (brass), 4d4+4 (bronze) or 5d4+5 (iron). Without training in all simple weapons (brass), medium armor (bronze) or all martial weapons (iron) **they attack you** |
+| Staff of the Python | A giant constrictor snake. If it dies, the staff is destroyed; otherwise it can be thrown again at once |
+
+- The party has room for 16 companions, so an iron horn may bring fewer.
+- **These are strong.** In a simulation a silver horn turned a hopeless fight (four of level 5 against three trolls) into one won in 64 of
+  100 cases, and an iron horn nearly every fight. An elemental lets one of level 3 beat an ogre in 6 of 10 cases, but does little against
+  several giants. They are rare finds; a human Dungeon Master should think twice before giving one away.
+
+*Simplified:* what returns after days returns after a long rest. An elemental leaves when its caller loses concentration, instead of
+turning on the party. The three ivory goats are one, and the nightmare always obeys.
 
 ### Potions
 
@@ -110,8 +147,8 @@ take the item off. The Rulebook button always shows the full text.
 
 ### What is left out
 
-- **Left to the story:** flying, teleporting, summoning, wishes, changing shape, spells above level 3,
-  the Bags of Tricks and the Deck of Many Things, and side effects such as a Giant Slayer knocking giants down.
+- **Left to the story:** flying, teleporting, wishes, changing shape, spells above level 3, the Ebony Fly, rings and bottles with
+  genies, Arrows of Slaying and the Deck of Many Things.
 
 Magic items make fights easier. In a simulation with one or two typical items each, four level 5
 characters went from losing 6% of the largest fights to none, and at level 3 two characters from 34% to 22%.

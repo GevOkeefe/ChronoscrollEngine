@@ -132,7 +132,10 @@ class WardsMixin:
             ]
         if weak:
             parts = [(amount // 2, kind) for amount, kind in parts]
-        parts = self.lessen(target, parts, missile=attack.ranged and not spell)
+        missile = attack.ranged and not spell
+        announced = sum(amount for amount, _ in parts)
+        parts = self.lessen(target, parts, missile)
+        caught = missile and announced and not sum(amount for amount, _ in parts)
         thorns = [s for s, e in self.spells_on(target.id) if e.thorns] if attack.melee else []
         feeds = attack.rider.feeds if attack.rider else ""
         drunk = self.lessened(target, [(n, kind) for n, kind in parts if kind == feeds])[0]
@@ -141,6 +144,8 @@ class WardsMixin:
             halved=attack.ranged and not spell and target.worn.missile_guard,
         )
         lines = [self.record(f"{prefix}, hit. {harm}", FAILED)]
+        if caught:
+            lines += self.throw_back(target, enemy, attack)
         if feeds:  # only this part of a bite drains, whatever follows
             lines += self.feed(enemy, target, drunk)
             lines += self.apply_rider(enemy, attack.rider, target, drunk)

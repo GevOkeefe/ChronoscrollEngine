@@ -128,10 +128,10 @@ class CharactersMixin:
 
     async def set_reactions(
         self, player: AuthPlayer, shield: bool | None, counterspell: bool | None,
-        cutting_words: bool | None = None,
+        cutting_words: bool | None = None, throw_back: bool | None = None,
     ) -> dict:
-        """Whether the server may spend Shield, Counterspell or Cutting Words for the
-        player's character."""
+        """Whether the server may spend Shield, Counterspell, Cutting Words or the ki to throw
+        a caught missile back for the player's character."""
 
         async def change(db, session, state: GameState) -> None:
             character = self._own_character(player, state)
@@ -141,6 +141,10 @@ class CharactersMixin:
                 raise GameError(f"{character.name} does not know Counterspell")
             if cutting_words and not character.has("cutting_words"):
                 raise GameError(f"{character.name} does not know Cutting Words")
+            if throw_back and not character.has("deflect_missiles"):
+                raise GameError(f"{character.name} cannot catch missiles")
+            if throw_back is not None:
+                character.auto_throw_back = throw_back
             if cutting_words is not None:
                 character.auto_cutting_words = cutting_words
             if shield is not None:

@@ -63,9 +63,12 @@ class AilmentsMixin:
         return "petrified" in target.conditions
 
     def prey(self) -> list[str]:
-        """Whom creatures attack: those standing, but not statues."""
+        """Whom creatures attack: those standing, but not statues, nor whoever has one of
+        them inside."""
+        taken = {e.possesses for e in self.living_enemies()}
         return [
-            c.id for c in self.state.characters.values() if c.hp > 0 and not self.is_stone(c)
+            c.id for c in self.state.characters.values()
+            if c.hp > 0 and not self.is_stone(c) and c.id not in taken
         ] + [c.id for c in self.state.companions]
 
     # --- how it begins ----------------------------------------------------

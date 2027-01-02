@@ -101,6 +101,8 @@ class FakeProvider:
         self.place: dict | Exception | list = {}
         self.place_questions: list[str] = []
         self.place_delay = 0.0
+        self.foes: list | Exception = []  # what threatens the party, when it is asked
+        self.foes_questions: list[str] = []
 
     async def list_models(self):
         return [ModelInfo("one", "One"), ModelInfo("two", "Two")]
@@ -120,6 +122,11 @@ class FakeProvider:
             if isinstance(answer, Exception):
                 raise answer
             return JsonReply(answer)
+        if "foes" in schema["properties"]:
+            self.foes_questions.append(turns[-1][1])
+            if isinstance(self.foes, Exception):
+                raise self.foes
+            return JsonReply({"foes": self.foes})
         self.ledger_questions.append(turns[-1][1])
         if isinstance(self.ledger, Exception):
             raise self.ledger

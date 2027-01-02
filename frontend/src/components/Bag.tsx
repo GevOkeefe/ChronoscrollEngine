@@ -12,7 +12,7 @@ export const PLACES: [string, string][] = [
 /** Things the action "Use an item" can do something with right now. */
 export function usable(items: Item[]): Item[] {
   const found = items.filter((i) => i.item_type === "potion" || (i.scroll && !i.cannot_read) || (
-    i.charges && i.charges.left > 0 && (i.charges.casts.length > 0 || !i.charges.on_hit)
+    i.charges && i.charges.left > 0 && (i.charges.casts.length > 0 || !(i.charges.on_hit || i.charges.by_itself))
     && (!i.place || i.worn)
   ));
   return found.filter((i, at) => found.findIndex((other) => other.name === i.name) === at);

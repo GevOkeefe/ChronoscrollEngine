@@ -184,6 +184,20 @@ test("the sheet uses abilities that cost nothing, and has the Cutting Words swit
   expect(onAutoCuttingWords).toHaveBeenCalledWith(true);
 });
 
+test("a monk decides whether ki goes into throwing missiles back", async () => {
+  const onAutoThrowBack = vi.fn();
+  const monk = (level: number) => (
+    <CharacterSheet character={{ ...ora, class_name: "monk", level } as unknown as Character}
+      rules={rules} onAutoThrowBack={onAutoThrowBack}
+      play={{ characters: [ora], enemies: [], disabled: false, onUse: vi.fn() }} />);
+  const { rerender } = render(monk(2));
+  await userEvent.click(screen.getByRole("tab", { name: "Combat" }));
+  expect(screen.queryByLabelText(/Throw a caught missile back/)).toBeNull();
+  rerender(monk(3));
+  await userEvent.click(screen.getByLabelText(/Throw a caught missile back/));
+  expect(onAutoThrowBack).toHaveBeenCalledWith(true);
+});
+
 const swaps = [
   { key: "spell", out: [{ key: "burning_hands" }], into: [{ key: "mage_armor" }] },
   { key: "invocations", out: [{ key: "devils_sight", label: "Devil's Sight", text: "" }],

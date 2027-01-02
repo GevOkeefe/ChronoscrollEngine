@@ -287,6 +287,10 @@ class WearingMixin:
             raise RuleError(f"{item.name} has no automatic effect; describe how you use it")
         if known.casts:
             return self._cast_from(item, target_id, spell_key, charges)
+        if known.calls:
+            return self.call_from(item)
+        if known.by_itself:
+            raise RuleError(f"{item.name} spends its charges by itself, on a critical hit")
         self._ready(item)
         if known.slot:
             spent = [
@@ -406,7 +410,7 @@ class WearingMixin:
     ) -> list[str]:
         """What a magic weapon deals on top of its hit."""
         lines = []
-        kind = MONSTERS[target.monster].kind
+        kind = "" if self.host(target) else MONSTERS[target.monster].kind  # a friend's body
         extras = []
         if power.extra and (not power.against or kind in power.against):
             extras.append((power.extra[0], power.extra[1] or harm, critical))
@@ -434,4 +438,9 @@ class WearingMixin:
                 )]
         dealt = self._damage_roll([strike.dice] * charges, critical and not strike.dc)
         hurt = self._hurt_enemy(target, dealt, strike.kind, magical=True, critical=critical)
-        return [self.record(f"{weapon.name} spends its magic: {hurt}", PASSED)]
+        lines = [self.record(f"{weapon.name} spends its magic: {hurt}", PASSED)]
+        if strike.leaves and target.hp > 0 and not self.host(target) and not (
+            strike.leaves_dc and self.withstands(target, "con")
+        ):
+            self.leave(target, strike.leaves, weapon.name)
+        return lines

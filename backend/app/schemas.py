@@ -53,6 +53,11 @@ class PlaceSelection(_Body):
         "desert", "snow",
     ]
     name: _text(40) | Literal[""] = ""  # from a human Dungeon Master only
+    light: Literal["", "sun", "lit", "dark"] = ""  # "" leaves it as it is
+
+
+class LightSelection(_Body):
+    lit: bool
 
 
 class TurnTimerSelection(_Body):
@@ -188,6 +193,7 @@ class Reactions(_Body):
     shield: bool | None = None
     counterspell: bool | None = None
     cutting_words: bool | None = None
+    throw_back: bool | None = None
 
 
 class ChooseFeatures(_Body):

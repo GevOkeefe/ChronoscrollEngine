@@ -158,7 +158,7 @@ def test_it_is_found_after_an_action_and_reaches_the_next_prompt(client, fake): 
     assert host.state()["place"] is None
     play(host, 1, fake)
     place = until(lambda: host.state()["place"], "the place")
-    assert place == {"kind": "underground", "name": "the old mine"}
+    assert place == {"kind": "underground", "name": "the old mine", "light": "dark"}
     assert "Place so far: not known" in fake.place_questions[0]
     assert "I do thing 0" in fake.place_questions[0]
     play(host, 1, fake)

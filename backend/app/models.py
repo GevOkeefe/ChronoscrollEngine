@@ -159,6 +159,7 @@ class CharacterRow(Base):
     armor_class: Mapped[int]
     auto_shield: Mapped[bool] = mapped_column(default=False)
     auto_cutting_words: Mapped[bool] = mapped_column(default=False)
+    auto_throw_back: Mapped[bool] = mapped_column(default=False)
     features: Mapped[dict] = mapped_column(JSONB, default=dict)  # class features chosen
     auto_counterspell: Mapped[bool] = mapped_column(default=False)
     hit_dice_remaining: Mapped[int]

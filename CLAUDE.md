@@ -45,10 +45,14 @@ backend/app/
                         lures: charms, songs, kisses and a vampire's grip, rising: changes of shape and the dead that rise,
                         ferocity: charges, rampages, burning bodies and bursts,
                         hiding: who slips out of sight or turns invisible, and how they are found,
+                        possession: a ghost in a hero's body,
+                        light: who sees and is seen, calling: creatures from magic items and
+                        who joins or leaves, deeds: what magic weapons do besides damage,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
-                        prompt, tools, model loop), told (creatures a reply describes but never adds, or too few of), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
+                        prompt, tools, model loop), told (creatures a reply describes but never adds, or too few of), threat (adds them, and asks the model when a reply
+                        is suspicious), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper, place (where the
@@ -63,6 +67,7 @@ backend/app/
                         lures (who charms, sings, kisses or changes shape),
                         ferocity (charges, and what bursts when it dies),
                         hiding (who hides, vanishes or passes for an object),
+                        light (what shines, who sees in the dark), calling (what items call),
                         habitats (which creatures live where, and how hard a meeting is),
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,

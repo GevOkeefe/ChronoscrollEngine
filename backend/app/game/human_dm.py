@@ -8,6 +8,7 @@ from app.game import combat, prose, repository
 from app.game.common import AuthPlayer, GameError
 from app.game.dm import execute_tool
 from app.game.engine import GameState, TurnContext
+from app.game.possession import possessor
 from app.game.travel import TRAVEL
 from app.llm.base import ToolCall
 from app.models import ChatRow, PlayerRow, SessionRow, TurnRow, new_id
@@ -164,7 +165,10 @@ class HumanDmMixin:
                 raise GameError("It is not that creature's turn", 409)
             scratch = TurnContext(state, next(iter(state.characters)), self._rng)
             scratch.human_dm = True
-            targets = [c.id for c in state.characters.values() if c.hp > 0]
+            targets = [
+                c.id for c in state.characters.values()
+                if c.hp > 0 and possessor(state, c.id) is None
+            ]
             targets += [c.id for c in state.companions]
             if action == "hold" or action == "auto" and not targets:
                 scratch.record(f"{enemy.name} holds back")

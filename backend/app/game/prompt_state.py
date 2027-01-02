@@ -2,7 +2,7 @@
 
 import json
 
-from app.game import magic
+from app.game import light, magic
 from app.game.ailments import told
 from app.game.ambush import sneaking
 from app.game.archery import stays_back
@@ -15,7 +15,7 @@ from app.rules.origins import ALIGNMENTS, BACKGROUNDS, FEATS, LANGUAGES, RACES
 
 # What the server keeps count of and the story has no use for.
 _INNER = {"stunned_by", "stunned_turns", "opened", "engaged", "reacted", "spent", "reckless",
-          "hidden", "invisible"}
+          "hidden", "invisible", "ethereal", "possesses"}
 
 
 def _character_state(c: Character, acting: bool, armor_class: int, harm: list[str]) -> dict:
@@ -63,11 +63,16 @@ def state_json(turn: TurnContext) -> str:
             | {"armor_class": turn.enemy_armor_class(e)}
             | ({"stunned": True} if e.stunned_by else {})
             | ({"shoots": True} if stays_back(turn.state, e) else {})
-            | ({"out_of_sight": True} if e.hidden else {})
+            | ({"on_the_ethereal_plane": True} if e.ethereal else
+               {"out_of_sight": True} if e.hidden else {})
+            | ({"controls_the_body_of": host.name, "hp": host.hp, "max_hp": host.max_hp}
+               if (host := turn.host(e)) else {})
             | ({"invisible": True} if turn.unseen_foe(e) else {})
             for e in turn.living_enemies()
         ],
     }
+    if how := light.told(turn.state):
+        state["light"] = how
     if quiet := sneaking(turn.state):
         # Who notices them is not for the model to say.
         state["sneaking_unnoticed"] = quiet

@@ -312,6 +312,19 @@ def test_the_cutting_words_switch_is_for_bards_who_know_them(client):  # noqa: F
     assert guest.character()["auto_cutting_words"] is True
 
 
+def test_the_switch_for_throwing_missiles_back_is_for_monks(client):  # noqa: F811
+    host = host_game(client)
+    path = "/api/character/reactions"
+    refused = host.call("PATCH", path, json={"throw_back": True})
+    assert refused.status_code == 422 and "cannot catch missiles" in refused.text
+    guest = Seat(client, client.post("/api/session/join", json={
+        "join_code": host.join_code, "player_name": "Monk"}).json())
+    guest.make_character("monk", level=3, subclass="open_hand")
+    assert guest.character()["auto_throw_back"] is False
+    assert guest.call("PATCH", path, json={"throw_back": True}).status_code == 200
+    assert guest.character()["auto_throw_back"] is True
+
+
 def test_told_matches_the_choices():
     for key in ("favored_enemy", "favored_terrain", "ancestor", "boon"):
         assert key in CHOICES

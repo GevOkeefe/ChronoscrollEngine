@@ -7,13 +7,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.game import combat, magic
-from app.game.archery import stays_back
+from app.game import combat, light, magic
+from app.game.archery import stays_back, web_cutters
 from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
 from app.game.journal import Journal
 from app.game.place import known_places, place_of
+from app.game.possession import host_of
 from app.game.ailments import weigh
 from app.game.loot import search_blocker
 from app.game.wearing import copy_price
@@ -38,7 +39,7 @@ SNAPSHOT_MESSAGES = 100
 
 _SCALARS = (
     "name", "class_name", "level", "abilities", "hp", "max_hp", "temp_hp", "temp_from",
-    "armor_class", "auto_shield", "auto_counterspell", "auto_cutting_words",
+    "armor_class", "auto_shield", "auto_counterspell", "auto_cutting_words", "auto_throw_back",
     "hit_dice_remaining", "conditions", "death_successes", "death_failures", "race",
     "subrace", "subclass", "background", "alignment", "gender", "skills", "languages", "masteries",
     "spells", "gold_cp", "feat_spells", "feat_ability", "feat_cast_used", "xp",
@@ -99,6 +100,9 @@ async def load_state(db: AsyncSession, session: SessionRow) -> GameState:
         companions=[Companion.model_validate(c) for c in session.companions or []],
         spells=[ActiveSpell.model_validate(s) for s in session.active_spells or []],
     )
+    state.encounter.light = place_of(session).light
+    if state.encounter.light != "dark":  # the next dark place finds the light burning
+        state.encounter.doused = False
     tidy(state)
     return state
 
@@ -213,6 +217,7 @@ def _carried(character: Character, item: Item) -> dict:
                 for c in charges.casts
             ],
             "on_hit": charges.strike.most if charges.strike else 0,
+            "by_itself": charges.by_itself,
         } if charges else None,
     }
 
@@ -412,6 +417,8 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         ],
         "characters": [
             {**character_view(c), "armor_class": magic.armor_class(state, c)}
+            | ({"web_cutters": web_cutters(c)} if any(
+                a.clings for a in state.encounter.afflictions) else {})
             for c in state.characters.values()
         ],
         "spells": magic.view(state),
@@ -424,7 +431,10 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
                 "armor_class": magic.enemy_armor_class(state, e),
                 "shoots": e.hp > 0 and stays_back(state, e),
                 "out_of_sight": e.hp > 0 and e.hidden > 0,
-            }
+            } | ({  # blows at it strike the body it is in
+                "armor_class": magic.armor_class(state, host), "hp": host.hp,
+                "max_hp": host.max_hp,
+            } if e.hp > 0 and (host := host_of(state, e)) else {})
             for e in state.encounter.enemies
         ]},
         "rest": state.rest.model_dump() if state.rest else None,
@@ -440,6 +450,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "usage": await token_usage(db, session_id),
         "journal": Journal.model_validate(session.journal).view(),
         "place": place_of(session).view(),
+        "light": light.view(state) if state.encounter.light == "dark" else None,
         "places": known_places(session),
     }
 

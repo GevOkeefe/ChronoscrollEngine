@@ -120,7 +120,8 @@ def test_new_session_and_character_sheet(client):
     sheet = host.character()
     assert sheet["hp"] == sheet["max_hp"] == 14
     assert sheet["abilities"]["str"] == 19 and sheet["modifiers"]["str"] == 4
-    assert len(sheet["items"]) == 2 and sheet["gold_cp"] == 2500
+    assert [i["name"] for i in sheet["items"]] == ["Longsword", "Shield", "Torch"]
+    assert sheet["gold_cp"] == 2500  # the torches are a gift
     assert sheet["race_label"] == "Human" and "Common" in sheet["language_labels"]
     assert "athletics" in sheet["proficient_skills"] and sheet["skills"]["athletics"] == 6
     # Every field the browser's Character type reads must be present.

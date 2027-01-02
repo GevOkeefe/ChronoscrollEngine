@@ -11,6 +11,9 @@ _SLIPS = re.compile(r"Hide action as a bonus action|bonus action to take the [^.
 _VANISHES = re.compile(r"magically (?:turns?|becomes?) invisible")
 _STEALTH = re.compile(r"stealth bonus is also improved to \+(\d+)")
 _POSES = re.compile(r"is indistinguishable from ([^.]+)\.")
+# The phase spider's way is a bonus action, the others spend their turn on it.
+_PHASES = re.compile(r"bonus action, .*shift from the Material Plane to the Ethereal Plane")
+_STEPS_OUT = re.compile(r"enters? the Ethereal Plane from the Material Plane")
 _CLEAR = re.compile(r"takes a successful DC (\d+) Wisdom \(Perception\) check to spot")
 
 
@@ -21,6 +24,9 @@ class Hiding:
     unseen: bool = False  # it is invisible from the start
     poses: str = ""  # what it is taken for while it stands still: "an inanimate statue"
     spot: int = 0  # the Perception that notices it in spite of that; 0: none does
+    shade: bool = False  # slips away only where the sun does not shine
+    phases: bool = False  # slips into the Ethereal Plane as a bonus action
+    steps_out: bool = False  # goes there with its action
     stealth: int = 0  # a better bonus than its skill
 
 
@@ -37,6 +43,9 @@ def read_hiding(record: dict) -> Hiding:
         slips=any(_SLIPS.search(text) for text in texts),
         vanishes=unseen or any(_VANISHES.search(a.get("desc", "")) for a in record.get("actions", [])),
         unseen=unseen,
+        shade=any("While in dim light or darkness" in text for text in texts),
+        phases=any(_PHASES.search(text) for text in texts),
+        steps_out=any(_STEPS_OUT.search(a.get("desc", "")) for a in record.get("actions", [])),
         poses=poses[1].split(" such as ")[0].rstrip(",") if poses else "clear air" if clear else "",
         spot=int(clear[1]) if clear else 0,
         stealth=int(better[1]) if better else 0,

@@ -87,7 +87,8 @@ because your action ends the turn. Counts follow the 2014 class tables.
 - **Reactions** such as Uncanny Dodge and Protection are taken by the server the first time they help. You
   have one a round, shared with Shield and Counterspell.
 - **Deflect Missiles** is a reaction against arrows, bolts, thrown weapons and the like; see
-  [Creatures that shoot](monsters.md#creatures-that-shoot). Throwing a caught missile back is left out.
+  [Creatures that shoot](monsters.md#creatures-that-shoot). If you catch one (no damage is left), you can
+  **throw it back** for 1 ki: an attack with your DEX that deals a monk weapon's damage. Switch it on beside your class abilities; it is off at first.
 
 ### Features you choose
 
@@ -161,6 +162,7 @@ with its own Armor Class, hit points and attacks from the monster data.
 | Find Steed | A warhorse, pony, camel, elk or mastiff (level 2 slot) |
 | Animate Dead | A skeleton or zombie until the next long rest (level 3 slot, up to four) |
 | Conjure Animals | 8, 4, 2 or 1 beasts depending on challenge (level 3 slot), until the fight ends or a rest |
+| [Magic items](items.md#items-that-call-creatures) | Figurines, Bags of Tricks, horns and elementals, until the fight ends or a rest |
 | The story | The DM, or the host, has a creature of challenge 2 or lower join a character (two each) |
 
 Cast summoning spells from this panel; only Conjure Animals can be cast during a fight.
@@ -174,7 +176,7 @@ Cast summoning spells from this panel; only Conjure Animals can be cast during a
   the others; spells cannot heal them.
 
 Simplified compared with the rules: companions share their owner's place in the turn
-order instead of rolling initiative, and positions, concentration, corpses for Animate
+order instead of rolling initiative, and positions, concentration (except for an item's elemental), corpses for Animate
 Dead and the steed's extra abilities are not tracked.
 
 ## Resting

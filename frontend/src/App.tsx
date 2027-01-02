@@ -384,6 +384,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
               api("/character/reactions", {
                 token: seat.token, method: "PATCH", body: { cutting_words },
               }))}
+            onAutoThrowBack={offline ? undefined : (throw_back) => run(() =>
+              api("/character/reactions", {
+                token: seat.token, method: "PATCH", body: { throw_back },
+              }))}
             play={{
               characters: snapshot.characters,
               enemies: snapshot.encounter.enemies.filter((e) => e.hp > 0),

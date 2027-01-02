@@ -105,6 +105,10 @@ class DmActionsMixin:
             )
         if len(self.living_enemies()) >= MAX_LIVING_ENEMIES:
             raise RuleError("The encounter is already full")
+        return self.enter(monster, name)
+
+    def enter(self, monster: Monster, name: str | None = None) -> str:
+        """A creature is there: nobody asks any more whether the party can deal with it."""
         encounter = self.state.encounter
         if len(encounter.enemies) >= MAX_LISTED_ENEMIES:
             encounter.enemies = self.living_enemies()
@@ -217,6 +221,8 @@ class DmActionsMixin:
     def enemy_attack(self, enemy_id: str, character_id: str, advantage: Advantage = "none") -> str:
         """A creature's action. Unless that is to vanish, it shows a hidden one."""
         enemy = self.enemy(enemy_id)
+        if enemy.ethereal:  # coming back is no surprise attack
+            self.show(enemy)
         away = bool(enemy.hidden or enemy.invisible)
         told = self._enemy_acts(enemy, character_id, advantage)
         if away:
@@ -235,6 +241,10 @@ class DmActionsMixin:
         if self.under(enemy.id, "loses_turn"):
             raise RuleError(f"{enemy.name} is under a spell and cannot act")
         monster = MONSTERS[enemy.monster]
+        if enemy.possesses:
+            told = self.act_through(enemy, target, advantage)
+            self._enemies_acted.add(enemy.id)
+            return told
         self._enemies_acted.add(enemy.id)
         if (
             self.grow(enemy) or self.vanish(enemy) or self.change_shape(enemy)
@@ -248,6 +258,8 @@ class DmActionsMixin:
         told = self.use_power(enemy, target)
         if told and not monster.power.free:
             return " ".join(told)
+        if taken := self.possess(enemy, target):
+            return " ".join([*told, *taken])
         if monster.breath and self._breath_ready(enemy, monster.breath):
             return self._breathe(enemy, monster.breath)
         target = self.face(enemy, target)

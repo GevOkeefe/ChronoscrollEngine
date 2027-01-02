@@ -5,6 +5,7 @@ Turns, surprise, hiding, meetings on the road and ways out of a fight. Back to t
 - [Combat turns](#combat-turns)
 - [Ambush and surprise](#ambush-and-surprise)
 - [Hiding and searching](#hiding-and-searching)
+- [Light and darkness](#light-and-darkness)
 - [Encounters on the road](#encounters-on-the-road)
 - [Leaving a fight](#leaving-a-fight)
 
@@ -90,7 +91,8 @@ turn (the 2024 rule; the 2014 one takes the whole first turn).
 
 **They lie in wait for you.** Creatures with the Stealth skill (goblins, wolves, bugbears, panthers, giant spiders,
 spies) and doppelgangers roll Stealth against the passive Perception of each of you. Those who notice them are not
-surprised. It happens only when a fight starts with creatures you could not know of: not if your party is sneaking,
+surprised. If they surprise somebody, up to half of them (or one that comes alone to several of you) begin
+[out of sight](#hiding-and-searching): their first attack has advantage. It happens only when a fight starts with creatures you could not know of: not if your party is sneaking,
 if you went for a fight, or if your action or the last three turns of the story named them.
 
 | Creature | In the first round |
@@ -131,8 +133,40 @@ best passive Perception among the characters and companions who can keep watch (
 
 Simpler or milder than the official rules: a creature may try only once, not every turn. One against one, a goblin,
 shadow or spy stays and fights, and a stalker can be seen once it has attacked; both would cost small
-parties too many fights. Light is not tracked, so a shadow can hide anywhere. Left out: stepping into the
-Ethereal Plane (phase spider, ghost) and attacking a place where a hidden creature might be.
+parties too many fights. Left out: attacking a place where a hidden creature might be.
+
+**See Invisibility**, a Gem of Seeing or a Lantern of Revealing in the party show invisible creatures to everybody, and
+whoever sees them is not attacked with advantage. They do not help against a goblin behind a bush.
+
+### The Ethereal Plane
+
+- A **phase spider** steps out after an attack; a **ghost**, succubus, incubus, night hag or nightmare does so below half its hit points.
+  Once per fight, like the creatures above.
+- Nothing reaches it there, and no search finds it. It comes back with its next attack, which has advantage.
+
+## Light and darkness
+
+The line with [the place](playing.md#where-the-party-is) also says how light it is: daylight, lamps or moonlight, or dark. Underground is
+always dark unless somebody corrects it. While nobody knows, nothing changes.
+
+| In the dark | Effect |
+|---|---|
+| Somebody has a light | No drawback, but the party surprises nobody and cannot sneak up: the light is seen from afar |
+| No light, and you do not see in the dark | Disadvantage on your attacks and Perception checks, and creatures have advantage against you |
+| No light, and you see in the dark | Your passive Perception is 5 lower, and so is everybody's |
+
+- **A light** is a torch, lantern, lamp or candle, a pack that holds one, the cantrip Light, Dancing Lights or Produce Flame, or a
+  weapon that shines (Flame Tongue, Sun Blade, Mace of Disruption). Torches are not used up. New characters without any of these
+  get five torches; characters from older games keep what they have.
+- **Put out the light**, beside the place, is for sneaking up on somebody. Anybody may do it, in a fight on their own turn, and it
+  costs no action. **Light the way** lights it again. In the next lit place the question is over.
+- **Who sees in the dark:** dwarves, elves, gnomes, half-elves, half-orcs and tieflings, warlocks with Devil's Sight, and whoever wears
+  Goggles of Night.
+- **Creatures without darkvision**, such as bandits, bring a light of their own, so nobody gropes as long as one of them stands.
+- **In daylight** kobolds, drow, duergar, specters, shadows, wights and wraiths have disadvantage on attacks, and shadows cannot slip away.
+
+Simplified: there are no distances, so a light reaches everybody, and dim light does not count by itself. Drow characters do not
+suffer from the sun. The spells Darkness and Daylight stay in the story.
 
 ## Encounters on the road
 

@@ -32,12 +32,16 @@ bugbears block the path and raise their clubs"), the model is asked once to add 
 not, the server adds them itself. Creatures that sit by a fire or howl far away stay part of the
 story, and so do guards doing their duty.
 
+- **When the words are not enough:** if the reply names a creature, nameless figures or a thing that could come alive, and the check
+  above found nothing, the model is asked one short question: does something here threaten the party, and what? The server believes it only
+  if the words it quotes stand in the reply and the creature exists. It costs half a second to two seconds on a small local model, and up to
+  five if something attacks. Ordinary replies are not asked about.
 - **Too few:** if the reply tells of three ghouls and only one joined, the missing ones are added, as far as the
   limit above allows. If it does not allow them all, the story says that the others hang back.
 - **Things that come alive:** a statue, a suit of armor, a sword, a chest or a tree that comes alive or attacks in the reply
   joins as a gargoyle, animated armor, flying sword, mimic or awakened tree. Saying so yourself does not wake it. Gargoyles,
   mimics and animated armor are too strong for a single hero of level 1, so none joins there.
-- These checks read English replies only.
+- The checks of words read English replies only.
 
 **Story text:** the narration carries no dice, damage or hit points; the numbers stay in the dice
 log above each reply. What the server adds to the story says it in words: somebody "is hurt", or "is badly hurt" with half
@@ -60,7 +64,7 @@ While a person is DM, the AI is not asked anything:
   take items and gold, set conditions and add companions.
   Tick **Lying in wait** to let new monsters [ambush](combat.md#ambush-and-surprise) the party; otherwise they never do.
   During a fight, creatures [hide](combat.md#hiding-and-searching) by themselves; you can still harm one nobody sees.
-- **The place:** **Change** above the story sets [where the party is](playing.md#where-the-party-is), name and kind.
+- **The place:** **Change** above the story sets [where the party is](playing.md#where-the-party-is): name, kind and light.
 - **Monster picker:** search the creatures by name; each shows its challenge rating, hit
   points and armour class.
 - **Whispers:** while a person is DM, the **Whispers** panel carries private messages between

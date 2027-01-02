@@ -16,7 +16,8 @@ from app.rules.casting import Casting, read_casting
 from app.rules.hiding import Hiding, read_hiding
 from app.rules.ferocity import Burst, Charge, read_burst, read_charge, same_weapon
 from app.rules.lures import Lures, read_lures, read_raising, read_shapes
-from app.rules.powers import Power, read_power
+from app.rules.light import creature_sees_in_dark, shuns_sun
+from app.rules.powers import Possession, Power, read_possession, read_power
 from app.rules.riders import (
     DAMAGE_TYPES, Rider, Traits, read_harm, read_rider, read_traits, read_web,
 )
@@ -111,6 +112,9 @@ class Monster:
     shots: tuple[Attack, ...] = ()  # one turn of shooting or throwing, from afar
     web: Web | None = None
     power: Power | None = None
+    possession: Possession | None = None
+    sees_in_dark: bool = False
+    shuns_sun: bool = False  # disadvantage on attacks in sunlight
     grows: bool = False  # a duergar: once a fight, twice the size and the weapon dice
     lures: Lures = Lures()
     bite: Attack | None = None  # a vampire's, for those who cannot or will not resist it
@@ -374,6 +378,9 @@ def _monster(record: dict) -> Monster:
         shots=_shots(record),
         web=_web(record),
         power=read_power(record),
+        possession=read_possession(record),
+        sees_in_dark=creature_sees_in_dark(record),
+        shuns_sun=shuns_sun(record),
         grows=any(a["name"] == "Enlarge" for a in record.get("actions", [])),
         lures=read_lures(record),
         bite=next((a for a in _usable(record).values() if a.rider and a.rider.feeds), None),

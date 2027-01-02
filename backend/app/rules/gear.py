@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from functools import cache
 
-from app.rules import srd
+from app.rules import calling, spell_effects, srd
 from app.rules.data import CLASSES
 from app.rules.equipment import ShopItem
 from app.rules.items import (
@@ -63,6 +63,7 @@ class Power:
     claws: bool = False  # unarmed strikes are magic weapons: +1, 1d8 slashing
     unslowed: bool = False
     quiet: bool = False  # the armor does not hinder Stealth
+    darkvision: bool = False
     archer: bool = False  # longbow and shortbow: training, and 2 more damage
     # A weapon's own.
     bonus: int = 0  # to hit and to damage
@@ -71,6 +72,7 @@ class Power:
     on_critical: str = ""  # more dice of the weapon's type
     blade: str = ""  # its damage type, if not the usual one
     finesse: bool = False
+    deed: str = ""  # one of DEEDS, done by `game/deeds.py`
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,8 @@ class Strike:
     kind: str
     most: int = 1
     dc: int = 0  # a CON save avoids it
+    leaves: str = ""  # one of `spell_effects.DEEDS`, on whoever it harms
+    leaves_dc: int = 0  # a CON save avoids only that
 
 
 @dataclass(frozen=True)
@@ -104,6 +108,8 @@ class Charges:
     dc: int = 0  # 0: the wearer's own
     to_hit: int = 0
     slot: bool = False  # gives back a spell slot instead
+    calls: calling.Call | None = None  # creatures
+    by_itself: bool = False  # nobody uses it: the weapon spends them when it slays
     # On a 1 after the last charge: "gone", or what is left of it. "spent" is always gone.
     breaks: str = ""
 
@@ -194,6 +200,7 @@ POWERS: dict[str, Power] = {
     "eyes of minute seeing": Power(keen=frozenset({"investigation"})),
     "eyes of the eagle": Power(keen=frozenset({"perception"})),
     "gauntlets of ogre power": _scores("str", 19),
+    "goggles of night": Power(darkvision=True),
     "headband of intellect": _scores("int", 19),
     "helm of brilliance": _resists("fire"),
     "mantle of spell resistance": Power(spell_saves=True),
@@ -232,22 +239,44 @@ POWERS: dict[str, Power] = {
     "dwarven thrower": Power(bonus=3),
     "flame tongue": Power(extra=("2d6", "fire")),
     "frost brand": _resists("fire", extra=("1d6", "cold")),
-    "giant slayer": Power(bonus=1, extra=("2d6", ""), against=frozenset({"giant"})),
+    "giant slayer": Power(bonus=1, extra=("2d6", ""), against=frozenset({"giant"}),
+                          deed="topple"),
     "hammer of thunderbolts": Power(bonus=1),
     "holy avenger": Power(
         bonus=3, extra=("2d10", "radiant"), against=frozenset({"fiend", "undead"}),
         spell_saves=True),
     "luck blade": Power(bonus=1, saves=1),
-    "mace of disruption": Power(extra=("2d6", "radiant"), against=frozenset({"fiend", "undead"})),
+    "mace of disruption": Power(
+        extra=("2d6", "radiant"), against=frozenset({"fiend", "undead"}), deed="disrupt"),
     "mace of smiting": Power(bonus=1, on_critical="2d6"),
-    "nine lives stealer": Power(bonus=2),
+    "nine lives stealer": Power(bonus=2, deed="slay"),
     "scimitar of speed": Power(bonus=2),
     "sun blade": Power(
         bonus=2, extra=("1d8", "radiant"), against=frozenset({"undead"}), blade="radiant",
         finesse=True),
+    "sword of life stealing": Power(deed="steal"),
     "sword of sharpness": Power(on_critical="4d6"),
+    "sword of wounding": Power(deed="wound"),
     "vicious weapon": Power(on_critical="2d6"),
     "vorpal sword": Power(bonus=3),
+}
+
+DEEDS = {
+    "topple": "a giant you hit makes a DC 15 STR save or falls prone",
+    "disrupt": "a fiend or undead left with 25 HP or fewer makes a DC 15 WIS save: it is "
+               "destroyed, or at least frightened",
+    "slay": "a critical hit slays a creature with fewer than 100 HP (DC 15 CON save), not "
+            "constructs and undead; each death takes a charge",
+    "steal": "on a 20, 3d6 more necrotic damage and as many temporary HP for you, not from "
+             "constructs and undead",
+    "wound": "once a turn a hit leaves a wound: 1d4 necrotic damage as each of its turns "
+             "begins, until a DC 15 CON save; what it loses does not regenerate",
+}
+
+# What works by being carried, in words for the sheet.
+KEPT = {
+    "lantern of revealing":
+        "While somebody of the party carries it, nobody stays hidden by being invisible.",
 }
 
 CURSES: dict[str, Curse] = {
@@ -281,9 +310,12 @@ def _staff(*casts: Cast, strike: Strike | None = None, breaks: str = "gone") -> 
 CHARGED: dict[str, Charges] = {
     "circlet of blasting": Charges(1, regains="all", casts=(Cast("scorching_ray"),), to_hit=5),
     "cloak of arachnida": Charges(1, regains="all", casts=(Cast("web"),), dc=13),
-    "dagger of venom": Charges(1, regains="all", strike=Strike("2d10", "poison", dc=15)),
+    "dagger of venom": Charges(1, regains="all", strike=Strike(
+        "2d10", "poison", dc=15, leaves="envenomed")),
+    "gem of seeing": Charges(3, regains="1d3", casts=(Cast("see_invisibility"),)),
     "helm of brilliance": Charges(dice="3d10", casts=(Cast("fireball"),), dc=18),
     "mace of terror": Charges(3, regains="1d3", casts=(Cast("fear"),), dc=15),
+    "nine lives stealer": Charges(dice="1d8+1", by_itself=True),
     "necklace of fireballs": Charges(
         dice="1d6+3", casts=(Cast("fireball", rises=True),), dc=15, breaks="spent"),
     "necklace of prayer beads": Charges(dice="1d4+2", regains="all", casts=(
@@ -309,7 +341,8 @@ CHARGED: dict[str, Charges] = {
     "staff of the woodlands": _staff(Cast("barkskin", 2), breaks="Quarterstaff"),
     "staff of thunder and lightning": Charges(
         1, regains="all", strike=Strike("2d6", "lightning")),
-    "staff of withering": Charges(3, regains="1d3", strike=Strike("2d10", "necrotic")),
+    "staff of withering": Charges(3, regains="1d3", strike=Strike(
+        "2d10", "necrotic", leaves="withered", leaves_dc=15)),
     "wand of binding": _wand(Cast("hold_person", 2), dc=17),
     "wand of fear": _wand(Cast("fear", 2), dc=15),
     "wand of fireballs": _wand(Cast("fireball", rises=True), dc=15),
@@ -317,6 +350,9 @@ CHARGED: dict[str, Charges] = {
     "wand of magic missiles": _wand(Cast("magic_missile", rises=True)),
     "wand of paralysis": _wand(Cast("paralyzing_ray"), dc=15),
     "wand of web": _wand(Cast("web"), dc=15),
+    **{name: Charges(1, regains="all", calls=call) for name, call in calling.DAILY.items()},
+    **{name: Charges(3, regains="all", calls=call) for name, call in calling.BAGS.items()},
+    **{name: Charges(1, calls=call, breaks="spent") for name, call in calling.GEMS.items()},
 }
 
 _COUNT = re.compile(r"(?:has|have) (\d+) charges|expend 1 of its (\d+) charges")
@@ -487,6 +523,7 @@ def _told(power: Power) -> list[str]:
            if power.against else "") if power.extra else "",
         f"{power.on_critical} more damage on a critical hit" if power.on_critical else "",
         f"deals {power.blade} damage" if power.blade else "",
+        DEEDS.get(power.deed, ""),
     ]
     return [line for line in (
         *weapon,
@@ -518,6 +555,7 @@ def _told(power: Power) -> list[str]:
         "your unarmed strikes are magical, +1 to hit, 1d8+1 slashing" if power.claws else "",
         "heavy armor does not slow you" if power.unslowed else "",
         "it does not hinder Stealth" if power.quiet else "",
+        "you see in the dark" if power.darkvision else "",
         "+2 damage with longbows and shortbows, which you can use" if power.archer else "",
     ) if line]
 
@@ -535,6 +573,8 @@ def works(name: str, item_type: str = "gear", resists: str = "") -> str:
                 "It is used up.")
     if known := potion(name):
         return f"{known.works[0].upper()}{known.works[1:]}."
+    if gear.magic in KEPT:
+        return KEPT[gear.magic]
     power = gear.power
     if gear.curse and gear.curse.exposes:
         power = exposed_armor(resists)
@@ -545,11 +585,18 @@ def works(name: str, item_type: str = "gear", resists: str = "") -> str:
         strike = gear.charges.strike
         if strike:
             told.append(f"a charge adds {strike.dice} {strike.kind} damage to a hit")
+            if strike.leaves:
+                told.append(
+                    f"a DC {strike.leaves_dc or strike.dc} CON save keeps the target from being "
+                    f"{spell_effects.DEEDS[strike.leaves].tag}")
+        if gear.charges.calls:
+            told.append(calling.in_words(gear.charges.calls))
         if gear.charges.slot:
             told.append("gives back one spent spell slot of level 3 or lower")
         if gear.charges.casts:
             told.append("casts spells with its charges")
-        if not (strike or gear.charges.slot or gear.charges.casts):
+        if not (strike or gear.charges.slot or gear.charges.casts or gear.charges.calls
+                or gear.charges.by_itself):
             told.append("the charges are counted, and the story tells what they do")
     if not told:
         if item_type == "weapon":

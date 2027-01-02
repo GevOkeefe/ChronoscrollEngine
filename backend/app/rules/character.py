@@ -118,6 +118,7 @@ class Character(BaseModel):
     temp_from: str = ""  # the spell that lends the temporary hit points, if they end with it
     auto_shield: bool = False  # the server may cast Shield when it stops a hit
     auto_counterspell: bool = False  # and Counterspell when a creature casts
+    auto_throw_back: bool = False  # and ki on throwing back a missile a monk has caught
     auto_cutting_words: bool = False  # and spend inspiration on a creature's attack
     armor_class: int
     hit_dice_remaining: int

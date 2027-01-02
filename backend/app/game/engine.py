@@ -10,7 +10,9 @@ from app.game.afflictions import AfflictionsMixin
 from app.game.ailments import AilmentsMixin
 from app.game.ambush import AmbushMixin
 from app.game.archery import ArcheryMixin
+from app.game.calling import CallingMixin
 from app.game.curses import CursesMixin
+from app.game.deeds import DeedsMixin
 from app.game.dm_actions import DmActionsMixin
 from app.game.enemy_magic import EnemyMagicMixin
 from app.game.magic import MagicMixin, choose
@@ -22,7 +24,9 @@ from app.game.state import (  # noqa: F401 (re-exported: callers import these fr
 )
 from app.game.ferocity import FerocityMixin
 from app.game.hiding import HidingMixin
+from app.game.light import LightMixin, gloom
 from app.game.lures import LuresMixin
+from app.game.possession import PossessionMixin
 from app.game.powers import PowersMixin
 from app.game.rising import RisingMixin
 from app.game.strikes import StrikesMixin
@@ -50,6 +54,7 @@ class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
     FerocityMixin, AmbushMixin, WanderingMixin, LuresMixin, RisingMixin, HidingMixin,
+    PossessionMixin, LightMixin, CallingMixin, DeedsMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -79,6 +84,8 @@ class TurnContext(
         self.shopping = False
         # A person is running the game: the limits that restrain the AI do not apply.
         self.human_dm = False
+        self.natural = 0  # the die of the party's last attack roll
+        self.wounded = False  # a Sword of Wounding has left its wound for this turn
         self.heightened = ""  # the enemy whose next save a Heightened Spell makes harder
         # Words for things only a player has claimed are there (singular, lower case).
         self.imagined: set[str] = set()
@@ -167,15 +174,10 @@ class TurnContext(
             character.effects = {
                 k: v for k, v in character.effects.items() if k in ("inspired", "aided", "strength", *LASTING)
             }
-        self.dismiss_companions("conjured")  # the conjuring does not outlast the fight
+        # What was conjured or called does not outlast the fight.
+        self.dismiss_companions("conjured", "summoned", "elemental")
         for companion in self.state.companions:
             companion.command = None
-
-    def dismiss_companions(self, *kinds: str) -> None:
-        gone = [c for c in self.state.companions if c.kind in kinds]
-        if gone:
-            self.state.companions = [c for c in self.state.companions if c not in gone]
-            self.record(f"{', '.join(c.name for c in gone)} vanishes")
 
     def hurt_companion(
         self, companion: Companion, parts: list[tuple[int, str]]
@@ -194,12 +196,13 @@ class TurnContext(
                 f"{companion.name} takes {total} damage "
                 f"({companion.hp}/{companion.max_hp} HP)"
             )
-        self.state.companions = [c for c in self.state.companions if c.id != companion.id]
-        return f"{companion.name} takes {total} damage and is gone"
+        return (
+            f"{companion.name} takes {total} damage and is gone{self.lose_companion(companion)}")
 
     def companion_attack(self, companion: Companion, enemy: Enemy) -> None:
         for attack in ALL_MONSTERS[companion.monster].attacks:
             enemy.engaged = enemy.engaged or attack.melee
+            self.drive_out()
             if enemy.hp <= 0 or companion.hp <= 0:
                 break
             mode = _combine("advantage" if enemy.prone else "none", self.attack_mode(enemy.id))
@@ -283,7 +286,7 @@ class TurnContext(
         ):
             raise RuleError(f"{actor.name} is {min(stuck)} and can only hold back")
         if actor.status == "ok" and self.berserk_with(actor) and intent.type in (
-            "check", "escape", "wake", "stanch"
+            "check", "escape", "wake", "stanch", "cut"
         ):
             self.act_freely()
         if intent.type == "death_save":
@@ -304,7 +307,9 @@ class TurnContext(
             self.action_used = True
         elif intent.type == "check":
             self._use_action()
-            hindered = HINDERS_CHECKS & set(actor.conditions) and not intent.save
+            hindered = not intent.save and (
+                HINDERS_CHECKS & set(actor.conditions)
+                or intent.skill == "perception" and gloom(self.state))
             result = self.check(
                 actor, _required(intent.skill, "skill or ability"),
                 "disadvantage" if hindered else "none", save=intent.save,
@@ -328,6 +333,8 @@ class TurnContext(
             self.break_free()
         elif intent.type == "stanch":
             self.stanch(self.character(intent.target_id or actor.id))
+        elif intent.type == "cut":
+            self.cut_web(self.character(intent.target_id or actor.id), intent.item, intent.spell)
         elif intent.type == "wake":
             self.wake_ally(_required(intent.target_id, "target"))
         elif intent.type == "use_item":
@@ -440,6 +447,8 @@ class TurnContext(
             self.action_used = True
             told = ". ".join(self.log[start:])
         self.heightened = ""
+        self.drive_out()
+        self.point_out()
         return ". ".join([told, *self.reap(standing)])
 
     def _play_out(self, spell: Spell, source: Source, target_id: str | None) -> str:
@@ -484,9 +493,10 @@ class TurnContext(
             if targets[0].status == "dead":
                 raise RuleError(f"{targets[0].name} is beyond this spell")
         elif spell.area:
-            targets = self.foes()
+            targets = self.crowd()
             if not targets:
-                raise RuleError("There are no enemies in sight to target")
+                raise RuleError("There are no enemies in sight to target" if not self.foes() else
+                                "That would only catch a friend with a ghost inside")
         else:
             targets = [self.foe(_required(target_id, "target"))]
         if source.second:
@@ -530,7 +540,8 @@ class TurnContext(
                 messages += self.extra_damage(target, False, weapon=False, struck=False)
             elif spell.kind == "attack":
                 mode = _combine(
-                    "advantage" if target.prone else "none", hidden, self.attack_mode(target.id),
+                    "advantage" if target.prone else "none", hidden,
+                    self.attack_mode(target.id, eyes=actor),
                     self.cursed_aim(target), self.weary(actor),
                 )
                 hit, critical, roll_text = self.aim_at(
@@ -624,6 +635,8 @@ class TurnContext(
         self, enemy: Enemy, amount: int, damage_type: str | None = None, magical: bool = False,
         critical: bool = False,
     ) -> str:
+        if host := self.host(enemy):
+            return self.hurt_host(host, amount, damage_type, magical)
         standing = enemy.hp > 0
         defence = None
         if damage_type and amount:
@@ -644,14 +657,19 @@ class TurnContext(
         if amount and enemy.hp:
             message += self.wake(enemy) + self.shake_caster(enemy, amount)
         if standing and enemy.hp == 0:
-            self.forget(enemy)
-            self.loosen()
-            message += self.change_back(enemy)
-            message += f"{self.stop_casters()}. {self.award_xp([enemy])}"
-            self.state.loot.remains = [
-                *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)
-            ][-MAX_LISTED_ENEMIES:]
+            message += self.fallen(enemy)
         return message
+
+    def fallen(self, enemy: Enemy) -> str:
+        """What follows a creature's last breath: to be added to the line that tells of it."""
+        self.forget(enemy)
+        self.loosen()
+        told = self.change_back(enemy)
+        told += f"{self.stop_casters()}. {self.award_xp([enemy])}"
+        self.state.loot.remains = [
+            *self.state.loot.remains, Remains(monster=enemy.monster, name=enemy.name)
+        ][-MAX_LISTED_ENEMIES:]
+        return told
 
     def award_xp(self, overcome: list[Enemy]) -> str:
         """Share the experience for these monsters equally among the living party."""

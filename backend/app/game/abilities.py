@@ -133,6 +133,7 @@ def _turn_away(turn: TurnContext, actor: Character, kinds: tuple[str, ...]) -> N
             f"{enemy.name} {'is turned' if enemy.turned else 'resists'} "
             f"({total} vs DC {dc}){note}"
         )
+        turn.drive_out()
         monster = MONSTERS[enemy.monster]
         if (
             enemy.turned and actor.has("destroy_undead") and monster.kind == "undead"

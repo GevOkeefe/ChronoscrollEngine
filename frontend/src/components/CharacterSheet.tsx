@@ -174,7 +174,7 @@ type Tab = (typeof TABS)[number];
  * belongings change only through the story. */
 export function CharacterSheet({
   character: c, rules, onDrop, onCopy, play, onShortcut, activeSpells = [], afflictions = [], onStopSpell,
-  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onWear, swaps,
+  onAutoShield, onAutoCounterspell, onAutoCuttingWords, onAutoThrowBack, onWear, swaps,
   sneaking = false,
 }: {
   character: Character;
@@ -191,6 +191,8 @@ export function CharacterSheet({
   onAutoCounterspell?: (on: boolean) => void;
   /** And for a bard's Cutting Words, when a creature hits. */
   onAutoCuttingWords?: (on: boolean) => void;
+  /** And for a monk's ki, when they catch a missile. */
+  onAutoThrowBack?: (on: boolean) => void;
   /** Given, each item offers to be thrown away. */
   onDrop?: (itemId: string, quantity: number) => void;
   onCopy?: (itemId: string) => void;
@@ -482,6 +484,13 @@ export function CharacterSheet({
               <input type="checkbox" checked={Boolean(c.auto_cutting_words)}
                 onChange={(e) => onAutoCuttingWords(e.target.checked)} />{" "}
               Use Cutting Words when a die could spoil a creature&apos;s hit (spends an inspiration)
+            </label>
+          )}
+          {onAutoThrowBack && c.class_name === "monk" && c.level >= 3 && (
+            <label className="check">
+              <input type="checkbox" checked={Boolean(c.auto_throw_back)}
+                onChange={(e) => onAutoThrowBack(e.target.checked)} />{" "}
+              Throw a caught missile back at whoever sent it (spends 1 ki)
             </label>
           )}
           {play && play.enemies.length > 0 && (

@@ -2,12 +2,14 @@
 
 Stealth rolled before a fight is remembered for a while. When creatures join, it is compared
 with their passive Perception; and sneaky creatures that nobody knew of may lie in wait
-themselves. Whoever is surprised has disadvantage on initiative and loses no turn.
+themselves. Whoever is surprised has disadvantage on initiative and loses no turn. Some of those who
+surprised somebody begin out of sight. A light in the dark gives the party away.
 """
 
 import re
 
-from app.game.hiding import SEARCHES
+from app.game.hiding import SEARCHES, TRIED
+from app.game.light import shining
 from app.game.state import (
     FAILED, INCAPACITATING, PASSED, Companion, Enemy, GameState,
 )
@@ -58,6 +60,9 @@ class AmbushMixin:
         if (first := encounter.stealth.get(character.id)) is not None:
             self.record(f"{character.name} is sneaking already: the first roll counts ({first})")
             return
+        if shining(self.state):
+            self.record("The party's light can be seen from afar: nobody will be surprised "
+                        "before it is put out")
         encounter.stealth[character.id] = total
         encounter.stealth_left = len(self.state.characters) + 1
 
@@ -95,7 +100,7 @@ class AmbushMixin:
             if c.status == "ok" and not INCAPACITATING & set(c.conditions)
         ]
         if encounter.stealth:
-            unnoticed = [
+            unnoticed = [] if shining(self.state) else [
                 c for c in able if encounter.stealth.get(c.id, 0) >= monster.perception
             ]
             # The rule for group checks: half of them are enough.
@@ -103,6 +108,8 @@ class AmbushMixin:
             if caught:
                 encounter.surprised = [*encounter.surprised, *(e.id for e in joined)]
             rolls = ", ".join(f"{c.name} {encounter.stealth.get(c.id, 'none')}" for c in able)
+            if shining(self.state):
+                rolls += ", and a light in the dark"
             return self.record(
                 f"{names} {'taken by surprise' if caught else 'noticed the party coming'} "
                 f"(passive perception {monster.perception} vs stealth: {rolls})",
@@ -118,10 +125,12 @@ class AmbushMixin:
             return ""
         skill = monster.initiative if monster.stealth is None else monster.stealth
         roll = roll_d20(skill, "none", self.rng)
-        caught = [c for c in able if roll.total >= passive_perception(c)]
+        caught = [c for c in able if roll.total >= self.dimmed(passive_perception(c))]
         encounter.surprised = [
             *encounter.surprised, *(c.id for c in caught if c.id not in encounter.surprised)
         ]
+        if caught:
+            self._lie_low(joined, roll.total, len(able))
         who = ", ".join(c.name for c in caught)
         return self.record(
             f"An ambush by {names}: stealth {roll.breakdown} vs passive perception, "
@@ -129,10 +138,20 @@ class AmbushMixin:
             FAILED if caught else PASSED,
         )
 
+    def _lie_low(self, joined: list[Enemy], total: int, party: int) -> None:
+        """Half of the ambushers, or one who is alone, are still out of sight as the fight
+        begins. One against one they come out at once, like creatures that hide later."""
+        if len(self.living_enemies()) == 1 and party == 1:
+            return
+        room = max(1, len(self.living_enemies()) // 2) - len(self.lost_from_sight())
+        for enemy in joined[:max(0, room)]:
+            enemy.hidden, enemy.spent = max(1, total), [*enemy.spent, TRIED]
+
     def _come_alive(self, names: str, hiding: Hiding, able: list[Character]) -> str:
         """What looked like an object was none: no roll, for nobody can tell the difference."""
         encounter = self.state.encounter
-        caught = [c for c in able if not hiding.spot or passive_perception(c) < hiding.spot]
+        caught = [c for c in able if not hiding.spot
+                  or self.dimmed(passive_perception(c)) < hiding.spot]
         encounter.surprised = [
             *encounter.surprised, *(c.id for c in caught if c.id not in encounter.surprised)
         ]
@@ -156,7 +175,10 @@ class AmbushMixin:
         encounter = self.state.encounter
         sharpest = max(MONSTERS[e.monster].perception for e in self.living_enemies())
         for character in self.state.characters.values():
-            if encounter.stealth.get(character.id, 0) >= sharpest and character.status == "ok":
+            if (
+                encounter.stealth.get(character.id, 0) >= sharpest and character.status == "ok"
+                and not shining(self.state)
+            ):
                 character.effects = {**character.effects, "hidden": FIRST}
                 self.record(f"{character.name} is still out of sight")
         encounter.stealth, encounter.stealth_left = {}, 0

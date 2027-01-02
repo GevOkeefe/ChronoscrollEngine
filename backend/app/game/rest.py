@@ -92,7 +92,7 @@ def resolve_night(turn: TurnContext, proposal: RestProposal, place: str = "") ->
         return chosen if awake and chosen in activities(kind) else "sleep"
 
     turn.record(f"The party begins a {kind} rest")
-    turn.dismiss_companions("conjured")  # they do not last through a rest
+    turn.dismiss_companions("conjured", "summoned", "elemental")  # they do not last through a rest
     turn.end_lasting("minutes")
     turn.stop_sneaking()
     risen = turn.who_rises(kind)

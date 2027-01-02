@@ -14,7 +14,7 @@ from app.rules.monsters import find_monster
 
 # A player who goes for a fight in their own words.
 FIGHTING = re.compile(
-    r"\b(?:attack|strik|fight|charg|slash|stab|shoot|swing|hit|kill|ambush|engage|battle|"
+    r"\b(?:attack|strik|fight|charg|slash|stab|shoot|swing|hit|kill|ambush|engage|battle(?!field)|"
     r"combat|brawl|draw (?:my|his|her|their) \w+|prepare for)", re.IGNORECASE)
 _BEFORE = (
     r"(?:\b(?:a|an|the|two|three|four|five|six|some|several|many|more|pair of|pack of|"
@@ -52,12 +52,12 @@ _ELSEWHERE = re.compile(
     r"playful\w*|friendly|tame|leash\w*|cages?|caged|chained)\b", re.IGNORECASE)
 _SPOKEN = re.compile(r"[\"“][^\"“”]*[\"”]")
 # People who may only be doing their duty, tame animals, and the word "shadow".
-_NO_FOES = frozenset({
+NO_FOES = frozenset({
     "guard", "commoner", "noble", "knight", "priest", "acolyte", "druid", "scout", "veteran",
     "gladiator", "spy", "mage", "archmage", "tribal-warrior", "shadow", "mastiff", "warhorse",
     "riding-horse", "draft-horse", "pony", "mule", "camel", "elephant", "pegasus", "unicorn",
 })
-_WORTHY_XP = 25  # a rat that snaps at a boot is no fight
+WORTHY_XP = 25  # a rat that snaps at a boot is no fight
 _MOST_KINDS = 3
 # What a story calls each creature, and its key: a werewolf is the one in human form.
 _CALLED = tuple(
@@ -73,7 +73,7 @@ _ADJECTIVES = (
 )
 _VAGUE = {"some": 2, "both": 2, "several": 3, "many": 6, "dozens of": 6, "all of the": 6}
 # What stands there like a thing, and the creature it turns out to be.
-_OBJECTS = (
+OBJECTS = (
     (r"(?:statues?|(?:stone|granite|marble) (?:figure|guardian|warrior|sentinel|giant)s?)",
      "gargoyle"),
     (r"(?:suits? of )?(?:plate )?armou?r", "animated-armor"),
@@ -117,6 +117,29 @@ _NOT_JUST = re.compile(
     r"(it|they)\b", re.IGNORECASE)
 
 
+THREAT = re.compile(rf"\b{_THREAT}", re.IGNORECASE)
+# Words with which a reply may bring somebody in: a creature, figures, or a thing that could
+# come alive. Without one of them nobody needs to be asked.
+_SOMEBODY = re.compile(
+    r"\b(?:" + "|".join((
+        rf"(?:{_NAMELESS}|shape|silhouette)s?", "m[ae]n", "wom[ae]n", r"skelet\w+", "corpses?",
+        r"undead|spirits?|apparitions?|robbers?|raiders?|brigands?|cutthroats?|outlaws?",
+        OBJECTS[0][0], r"suits? of (?:[a-z]+ )?armou?r", *sorted({named(n) for n, _ in _CALLED}),
+    )) + r")\b", re.IGNORECASE)
+# Trees, swords and chests are everywhere. They count if something in the sentence stirs.
+_THINGS = re.compile(rf"\b(?:some(?:thing|one)|{'|'.join(words for words, _ in OBJECTS)})\b", re.IGNORECASE)
+_STIRS = re.compile(
+    r"\b(?:alive|life|awak\w+|stir\w*|twitch\w*|shudder\w*|trembl\w*|quiver\w*|creak\w*|"
+    r"groan\w*|ris(?:e|es|ing)|lift(?:s|ing)?|turn(?:s|ing)?|mov(?:e|es|ing)|step(?:s|ping)?|"
+    r"march\w*|lung\w+|swing\w*|snap\w*|lash\w*|attack\w*|animat\w+|hover\w*|float\w*|sits? up|reach\w*|crawl\w*)\b",
+    re.IGNORECASE)
+
+
+def names_something(narrative: str) -> bool:
+    return bool(_SOMEBODY.search(narrative)) or any(
+        _THINGS.search(s) and _STIRS.search(s) for s in _sentences(narrative))
+
+
 def _sentences(narrative: str) -> list[str]:
     """What the narrator says, without the words of the people in the story."""
     told = _NOT_JUST.sub(r"\1", _SPOKEN.sub(" ", narrative))
@@ -128,9 +151,9 @@ def awakened(narrative: str) -> dict[str, int]:
     found: dict[str, int] = {}
     # "The empty armor": there it does not mean that nobody is about.
     sentences = [re.sub(r"\bempty,? ", "", s, flags=re.IGNORECASE) for s in _sentences(narrative)]
-    named_here = next((key for words, key in _OBJECTS
+    named_here = next((key for words, key in OBJECTS
                        if re.search(rf"\b{words}\b", narrative, re.IGNORECASE)), None)
-    objects = (*_OBJECTS, (_STAND_INS, named_here)) if named_here else _OBJECTS
+    objects = (*OBJECTS, (_STAND_INS, named_here)) if named_here else OBJECTS
     for index, sentence in enumerate(sentences):
         if any(out.search(sentence) for out in (_ABSENT, _NOT_REAL, _HELD)):
             continue
@@ -215,7 +238,7 @@ def threatens(narrative: str, kind: str, allies: set[str]) -> bool:
     """Whether the reply has this creature go for the party, here and now."""
     monster = find_monster(kind)
     key = monster.key
-    if key in _NO_FOES or monster.xp < _WORTHY_XP:
+    if key in NO_FOES or monster.xp < WORTHY_XP:
         return False
     ours = "|".join(re.escape(name) for name in ("you", "I", "your", *sorted(allies)))
     # "You leap past a goblin": that is no threat by the goblin.
@@ -299,11 +322,14 @@ def how_many(narrative: str, action: str, kind: str, allies: set[str]) -> int:
     return _NUMBERS[several[1].lower()] if several else 1
 
 
-def fill_ranks(turn, narrative: str, before: set[str]) -> tuple[bool, str]:
+def fill_ranks(
+    turn, narrative: str, before: set[str], counted: dict[str, int] | None = None,
+) -> tuple[bool, str]:
     """Creatures that the reply counts higher than the model did: three ghouls, one joined.
 
-    The missing ones come too, as far as the party can face them. Returns whether any did,
-    and what the story says of those that did not.
+    The missing ones come too, as far as the party can face them. `counted` is what the model
+    said when it was asked for threats. Returns whether any came, and what the story says of
+    those that did not.
     """
     if turn.met_by_chance:  # the server has set that number itself
         return False, ""
@@ -314,7 +340,7 @@ def fill_ranks(turn, narrative: str, before: set[str]) -> tuple[bool, str]:
         given = {re.sub(r"[ (]*\d+\)*$", "", e.name) for e in joined if e.monster == key}
         called = MONSTERS[key].called
         told, more = number_told(narrative, called, tuple(given - set(called)))
-        told = max(told, alive.get(MONSTERS[key].name, 0))
+        told = max(told, alive.get(MONSTERS[key].name, 0), (counted or {}).get(key, 0))
         fellows = [e for e in (joined if more else turn.living_enemies()) if e.monster == key]
         missing = told - len(fellows)
         if missing < 1:

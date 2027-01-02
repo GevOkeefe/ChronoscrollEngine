@@ -72,6 +72,10 @@ class Enemy(BaseModel):
     vexed_by: list[str] = Field(default_factory=list)  # their next attack has advantage
     hidden: int = 0  # its Stealth total while nobody knows where it is, see `game/hiding.py`
     invisible: bool = False  # until it attacks, even if it was found
+    ethereal: bool = False  # on the Ethereal Plane: `hidden`, and no search finds it
+    wounds: int = 0  # by a Sword of Wounding: each bleeds as its turn begins
+    unhealing: int = 0  # the hit points that sword took: they do not come back in a fight
+    possesses: str = ""  # the character whose body it is in, see `game/possession.py`
 
 
 def _combine(*modes: Advantage) -> Advantage:
@@ -100,6 +104,7 @@ class Affliction(BaseModel):
     dc: int = 0
     escape_dc: int = 0  # to break free of a grip
     clings: bool = False  # a web holds on without the creature that threw it
+    torn: int = 0  # the damage that web has taken
     # How often its creature's turn may still begin or end before it is over; 0: no limit.
     beats: int = 0
     hard: bool = False  # the repeated saving throws have disadvantage
@@ -145,6 +150,8 @@ class Encounter(BaseModel):
     stealth: dict[str, int] = Field(default_factory=dict)
     stealth_left: int = 0
     surprised: list[str] = Field(default_factory=list)
+    light: str = ""  # of the place, filled in as the game is loaded; see `game/light.py`
+    doused: bool = False  # the party has put out its light
     restless: list[Restless] = Field(default_factory=list)
     # Travelling actions since creatures last appeared, see `game/wandering.py`.
     quiet: int = 0
@@ -220,10 +227,11 @@ class Companion(BaseModel):
     owner_id: str
     monster: str
     name: str
-    kind: Literal["familiar", "steed", "undead", "conjured", "ally"]
+    kind: Literal["familiar", "steed", "undead", "conjured", "ally", "summoned", "elemental"]
     hp: int
     max_hp: int
     command: Command | None = None  # None: it acts as it sees fit
+    item: str = ""  # the staff it is made of, lost if it dies
 
     @property
     def can_attack(self) -> bool:
@@ -266,7 +274,7 @@ class Intent(BaseModel):
 
     type: Literal[
         "free", "check", "attack", "cast", "use_item", "death_save", "pass",
-        "escape", "wake", "stanch",
+        "escape", "wake", "stanch", "cut",
     ] = "free"
     skill: str | None = Field(default=None, max_length=40, pattern=_PRINTABLE)
     save: bool = False

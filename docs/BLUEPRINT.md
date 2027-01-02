@@ -494,6 +494,15 @@ Hiding during a fight lives in `game/hiding.py`; who can do it is read from the 
 The party's attacks, spells and abilities choose their targets through `foe()` and `foes()` (`game/lures.py`), which refuse
 or leave out whoever is hidden. Every check passes through `heed()`, so a Perception check by a player or asked for by the
 model is a search. The model learns that a creature is out of sight, and is asked not to tell where it is.
+`Enemy.ethereal` marks one that stepped onto the Ethereal Plane: hidden as well, but no search finds it.
+
+A possessed hero (`game/possession.py`) stays a character: `Enemy.possesses` names them, and the creature is the handle by which friends attack.
+`host()` answers whose Armor Class, saves and hit points count, `_hurt_enemy` passes the harm on, and `crowd()` is `foes()` without
+ghosts in a friend's body, for area spells. `combat` skips the hero's own turns.
+
+Light (`rules/light.py`, `game/light.py`) is a field of the place. `load_state` copies it to `Encounter.light`; `Encounter.doused` remembers that the
+party has put out its light (`PUT /api/session/{id}/light`). Everything else is worked out when asked for: who carries a light, who sees in
+the dark, and `light_on`, the one place that turns it into advantage and disadvantage.
 
 Chance meetings live in `game/wandering.py`. Before the model is asked about a free action, `send_prompt_to_dm` lets
 `chance_meeting` decide whether the action travels, where the party is (words in the action, then the stored place, then words in
@@ -509,6 +518,8 @@ is asked once more for the missing calls, and if it fails the server adds them u
 `awakened` does the same for statues, armor, swords, chests and trees that come alive. At the very end `fill_ranks` compares each kind that
 joined in this turn with the number in the reply, and adds the missing ones within the encounter budget. `without_figures` (`game/story.py`)
 cuts damage, hit points and dice that the model copied into its reply.
+All of this is called from `game/threat.py`, which also asks the model a narrow question with a fixed JSON answer when the words found nothing but
+the reply names something suspicious (`names_something`). A quote that is not in the reply, or an unknown creature, is thrown away.
 
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
@@ -559,7 +570,9 @@ prompt mentions it. `clings` is the one check behind taking off, swapping, dropp
 `POST /api/character/items/copy`.
 
 `game/companions.py` handles familiars, summons and allies (`sessions.companions`); they
-act when their owner's turn ends. Party chat is a separate table (`chat_messages`,
+act when their owner's turn ends. What magic items call is data in `rules/calling.py`; `game/calling.py` lets everybody join and leave.
+An elemental lasts as long as the entry `elemental_command` among the active spells, so concentration needs no code of its own. What magic weapons
+do besides damage is `Power.deed` in `rules/gear.py`, played by `game/deeds.py`. Party chat is a separate table (`chat_messages`,
 migration 0008), pushed over the WebSocket as its own `chat` event, outside the session
 queue and never part of a DM prompt. A row with `to_player_id` set (migration 0016) is a
 whisper between a human DM and one player: it is left out of the shared snapshot, sent with

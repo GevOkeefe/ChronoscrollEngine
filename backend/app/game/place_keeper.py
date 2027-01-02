@@ -7,7 +7,9 @@ from sqlalchemy import func, select
 
 from app.game import place, repository
 from app.game.common import AuthPlayer, GameError
+from app.game.engine import GameState, TurnContext
 from app.game.journal import Told, name_key, one_line
+from app.game.light import bearer
 from app.llm.base import LLMError
 from app.models import SessionRow, TurnRow
 
@@ -90,7 +92,9 @@ class PlaceMixin:
         if not stale and now.view() != before.view():
             await self._publish_snapshot(session_id)
 
-    async def set_place(self, player: AuthPlayer, kind: str, name: str) -> dict:
+    async def set_place(
+        self, player: AuthPlayer, kind: str, name: str, light: str = "",
+    ) -> dict:
         """A correction. The host picks the kind; only a human Dungeon Master gives names,
         because nobody else decides what there is in the world."""
         async with self._sessions.begin() as db:
@@ -108,12 +112,38 @@ class PlaceMixin:
                 name = before.name if before.kind == kind else ""
             last = await db.scalar(
                 select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id))
+            was = place.Place.model_validate(session.place)
+            light = light or (was.light if was.kind == kind else "")
             # Counts as the answer for every turn so far, so one on its way is not stored.
             now = place.Place(
-                kind=kind, name=one_line(name, place.MAX_NAME), through=last or 0)
+                kind=kind, name=one_line(name, place.MAX_NAME), light=light,
+                through=last or 0)
             session.place = now.model_dump()
             session.visited = place.remember(session.visited, now)
         return await self._publish_snapshot(player.session_id)
+
+    async def set_light(self, player: AuthPlayer, lit: bool) -> dict:
+        """Anyone may put out the party's light in the dark, or light it again; in a fight on
+        their own turn. It costs no action."""
+
+        async def change(db, session, state: GameState) -> None:
+            character = self._own_character(player, state)
+            encounter = state.encounter
+            if character.status != "ok":
+                raise GameError(f"{character.name} is in no state to do that", 409)
+            if encounter.order and encounter.active_id != character.id:
+                raise GameError("Wait for your turn", 409)
+            if encounter.light != "dark":
+                raise GameError("It is not dark here", 409)
+            if bearer(state) is None:
+                raise GameError("Nobody has a light with them", 409)
+            if encounter.doused != lit:
+                raise GameError("The light burns already" if lit else "The light is out", 409)
+            turn = TurnContext(state, character.id, self._rng)
+            turn.turn_light(lit)
+            await self._keep(db, session, state, turn, None)
+
+        return await self._mutate(player.session_id, change, owner=player.id)
 
     async def forget_place(self, player: AuthPlayer, name: str) -> dict:
         """Take a place off the list. It returns if the party does."""

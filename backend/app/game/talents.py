@@ -2,11 +2,14 @@
 Strike, Preserve Life and metamagic. Which features a character has is in `rules/features.py`.
 """
 
+import re
 from dataclasses import replace
 
 from app.game.magic import choose, concentration_of, effect_of
-from app.game.state import FAILED, PASSED, UNARMED, Companion, Enemy, _combine
-from app.rules.blows import blow
+from app.game.state import (
+    FAILED, HINDERS_ATTACKS, PASSED, UNARMED, Companion, Enemy, _combine,
+)
+from app.rules.blows import MONK_DIE, blow
 from app.rules.character import Character, Item, RuleError
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, D20Result
@@ -20,6 +23,9 @@ STUN_TURNS = 2  # the monk's turns whose end a stun outlasts, plus one: this one
 # Damage spells with several darts or rays, which a second target would not get.
 BIG = {"large", "huge", "gargantuan"}
 MANY_TARGETS = {"magic_missile", "scorching_ray", "eldritch_blast"}
+
+
+_BOULDER = re.compile(r"\brock|boulder", re.IGNORECASE)  # too big to catch in one hand
 
 
 def points_of(cost: int) -> str:
@@ -240,6 +246,33 @@ class TalentsMixin:
             less -= taken
             left.append((amount - taken, kind))
         return left
+
+    def throw_back(self, monk: Character, enemy: Enemy, attack: Attack) -> list[str]:
+        """A caught missile returns to whoever sent it, for 1 ki and as part of the same
+        reaction, if the player allows it."""
+        if (
+            not monk.auto_throw_back or not monk.has("deflect_missiles")
+            or not remaining(monk, "ki") or monk.status != "ok" or enemy.hp <= 0
+            or _BOULDER.search(attack.name) or self.spares(monk, enemy)
+            # Nobody gives up a hiding place without being asked.
+            or self.unseen(monk) or self.under(monk.id, "turns_away")
+        ):
+            return []
+        spend(monk, "ki")
+        modifier = monk.modifier("dex")
+        mode = _combine(
+            "disadvantage" if HINDERS_ATTACKS & set(monk.conditions) else "none",
+            self.weary(monk), self.attack_mode(enemy.id, monk),
+        )
+        hit, critical, rolled = self.aim_at(
+            enemy, modifier + monk.proficiency_bonus, mode, roller=monk.id, weapon=True)
+        line = f"{monk.name} catches the missile and throws it at {enemy.name}: {rolled}"
+        if not hit:
+            return [self.record(f"{line}, miss", FAILED)]
+        damage = max(0, self._damage_roll([MONK_DIE], critical) + modifier)
+        kind = attack.damage[0][1] if attack.damage else None
+        hurt = self._hurt_enemy(enemy, damage, kind, critical=critical)
+        return [self.record(f"{line}, hit. {hurt}", PASSED)]
 
     def strike_back(
         self, enemy: Enemy, attack: Attack, target: Character | Companion

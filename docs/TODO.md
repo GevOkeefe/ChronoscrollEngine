@@ -230,7 +230,12 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Cursed items** (`game/curses.py`): Berserker Axe, Demon Armor, Armor of Vulnerability, Shield of Missile
       Attraction. Hidden until they strike; Remove Curse frees the wearer.
 - [x] The damage of a Potion of Poison on later turns (in a fight).
-- [ ] *(later)* Flying, teleporting and summoning items, and a hit's side effects (Giant Slayer, Staff of Withering).
+- [x] **Side effects of a hit** (`game/deeds.py`): Giant Slayer, Staff of Withering, Mace of Disruption, Sword of Wounding, Sword of Life
+      Stealing, Nine Lives Stealer, Dagger of Venom.
+- [x] **Creatures from items** (`rules/calling.py`, `game/calling.py`): figurines, Bags of Tricks, elementals, Horns of Valhalla, Staff of the
+      Python, by the rules (the user's choice).
+- [ ] *(watch)* From the simulation: a silver horn wins 64% of the fights of four of level 5 against three trolls (0% without), an iron one 98%.
+- [ ] *(later)* Flying and teleporting items, genies, Arrows of Slaying, the Ebony Fly.
 
 ## Step 13: Class features that work, levels 1-5
 
@@ -290,19 +295,27 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] *(watch)* From the simulation, lost fights before and after: three goblins against one of level 3 (22%, now 29%), two shadows
       against two of level 2 (28%, now 32%), an invisible stalker against two of level 5 (16%, now 19%). The others moved by 0-4
       points. One against one, goblins, shadows and spies do not hide: that cost a hero alone 14-20 points.
-- [ ] *(later)* A phase spider or ghost stepping into the Ethereal Plane, hiding before the fight begins, light and darkness, See Invisibility.
+- [x] **The Ethereal Plane, See Invisibility, and ambushers out of sight** (`game/hiding.py`, `game/ambush.py`).
+- [x] **Light and darkness** (`rules/light.py`, `game/light.py`): part of the place; a light is assumed if somebody carries one (the user's choice).
+- [ ] *(watch)* From the simulation: ambushers out of sight move the odds by 5 points at most. Humans without any light lose most fights in the
+      dark (four of level 1 against four goblins win 6%, 66% with a light); everybody starts with a light, so it takes putting it out.
+- [ ] *(watch)* **A phase spider** against two of level 4: 48% won before it could fade, 37% now. Four characters do not notice.
+- [ ] *(later)* The spells Darkness and Daylight.
 - [x] **Three ghouls told, one joined** (`fill_ranks` in `game/told.py`): the server adds the missing ones up to the fight size limit (the
       user's choice); otherwise the story says that the others hang back.
 - [x] **Statues and the like that come alive** in the reply join as creatures (`awakened` in `game/told.py`). If only the player says so,
       nothing happens: players create no facts.
-- [ ] *(watch)* Living statues and armor in seven live games with gemma-4-e4b: no fight began in any of them. The model woke them in ever new words; the
-      check now knows several of them, which is tested, but not all ("it rises upright as if guided by invisible strings", "every head snaps
-      toward the sound"), and it has not yet been seen to start a fight in a live game.
-      Once three skeletons rose and only stood there, so they stayed in the story until somebody attacks.
+- [x] **Fights that never began** (`game/threat.py`): in seven live games with living statues and armor no fight began, because the model found ever new
+      words. It is now asked a short question when a reply is suspicious (the user's choice). With gemma-4-e4b both scenes start a fight
+      in live games, and 15 of 16 written scenes are judged rightly, all nine harmless ones among them.
+- [ ] *(watch)* The sixteenth: something in rotten linen sits up in a sarcophagus. The model names no creature, so no fight begins.
 - [x] **No damage or hit points in the story:** the server's recap says "is hurt" or "is badly hurt" (`game/prose.py`), checked with every dice
       line the test suite produces. What the model copies ("from 22 hit points to 17") is cut out (`without_figures` in `game/story.py`).
-- [ ] *(later)* A ghost's possession,
-      throwing a caught missile back, cutting or burning a web.
+- [x] **A ghost's possession** (`game/possession.py`), by the rules (the user's choice), **throwing a caught missile back** (`auto_throw_back`,
+      migration 0027) and **cutting or burning a web** (`game/archery.py`).
+- [ ] *(watch)* **Two ghosts** against four of level 5: 86% won before they could possess, 71% now. One ghost: 3-9 points less. If each ghost could
+      do it only once per fight, 78%.
+- [ ] *(later)* A night hag's dreams, lycanthropes as whole animals.
 
 ## Code health (do alongside any step that touches the file)
 

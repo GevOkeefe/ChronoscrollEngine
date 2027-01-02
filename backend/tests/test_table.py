@@ -190,18 +190,18 @@ def test_a_player_throws_away_only_their_own_things(client, fake):
     guest = join(client, host)
     fake.script = [
         Step(tool_calls=[ToolCall("g", "grant_item", {
-            "character_id": host.character_id, "name": "Torch", "quantity": 3,
+            "character_id": host.character_id, "name": "Candle", "quantity": 3,
             "item_type": "gear",
         })]),
-        Step(text="You find torches."),
+        Step(text="You find candles."),
     ]
     assert host.act().status_code == 200
-    torch = next(i for i in host.character()["items"] if i["name"] == "Torch")
+    candle = next(i for i in host.character()["items"] if i["name"] == "Candle")
     drop = "/api/character/items/drop"
-    body = {"item_id": torch["id"], "quantity": 2}
+    body = {"item_id": candle["id"], "quantity": 2}
     assert guest.call("POST", drop, json=body).status_code == 422
     assert host.call("POST", drop, json=body).status_code == 200
-    left = next(i for i in host.character()["items"] if i["name"] == "Torch")
+    left = next(i for i in host.character()["items"] if i["name"] == "Candle")
     assert left["quantity"] == 1
     assert host.call("POST", drop, json=body).status_code == 422
 

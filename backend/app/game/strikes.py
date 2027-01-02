@@ -99,6 +99,7 @@ class StrikesMixin:
         slayer = actor.chose("prey", "colossus_slayer") and not strikes_only
         savage = actor.feat == "savage_attacker" and weapon is not None
         for full in strikes:
+            self.drive_out()  # the strike before may have dropped the body a ghost was in
             if target.hp <= 0 or actor.hp <= 0:  # its flames may fell the attacker
                 break
             vexed = actor.id in target.vexed_by
@@ -155,7 +156,7 @@ class StrikesMixin:
                 messages.append(self.record(f"Colossus Slayer: {more} more damage"))
                 rolled += more
             added = modifier if full else min(modifier, 0)
-            damage = max(0, added + bonus + rolled)
+            damage, before = max(0, added + bonus + rolled), target.hp
             if strike.ability == "str" and self.under(actor.id, "enfeebled"):
                 damage //= 2
             messages.append(self.record(
@@ -167,6 +168,7 @@ class StrikesMixin:
                 if charges and target.hp > 0:
                     messages += self.spend_on_hit(target, weapon, charges, critical)
                     charges = 0
+                self.do_deed(target, weapon, strike.power, critical, before)
             messages += self.extra_damage(target, critical, harm)
             if smite and target.hp > 0:  # spent on the first hit that leaves a target
                 messages.append(self._smite(target, smite, critical))
@@ -191,13 +193,14 @@ class StrikesMixin:
                     messages.append(self.record(effect))
         if not strikes_only and actor.hp:
             messages += self._follow_up(target, weapon, strike, stunning)
+        self.drive_out()
         if not strikes_only:
             messages += self.reap(standing)
         self.action_used = True
         return " ".join(messages)
 
     def _another(self, target: Enemy) -> Enemy | None:
-        return next((e for e in self.foes() if e.id != target.id), None)
+        return next((e for e in self.crowd() if e.id != target.id), None)
 
     def _follow_up(
         self, target: Enemy, weapon: Item | None, strike: Blow, stunning: bool
@@ -232,7 +235,7 @@ class StrikesMixin:
     ) -> str:
         target.engaged = True
         hit, critical, roll_text = self.aim_at(
-            target, strike.to_hit, self.attack_mode(target.id), crit_range,
+            target, strike.to_hit, self.attack_mode(target.id, eyes=self.actor), crit_range,
             roller=self.actor_id, weapon=True,
         )
         critical = critical or hit and self.under(target.id, "helpless")

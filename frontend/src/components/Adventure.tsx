@@ -193,7 +193,7 @@ export function ActionBar(
   const enemies = snapshot.encounter.enemies.filter((e) => e.hp > 0);
   const charms = (snapshot.encounter.afflictions ?? []).filter((a) => a.target_id === character.id && a.rouses);
   // Nobody reaches a creature that hides, or harms the one that has charmed them.
-  const hiding = enemies.some((e) => e.out_of_sight);
+  const hiding = enemies.some((e) => e.out_of_sight && !e.ethereal);
   const foes = enemies.filter((e) => !e.out_of_sight && !charms.some((a) => a.source_id === e.id));
   const weapons = character.items.filter((i) => i.item_type === "weapon");
   const usables = usable(character.items);
@@ -231,9 +231,13 @@ export function ActionBar(
     && afflictions.some((a) => a.harm === "wound" && a.target_id === c.id));
   const sleepers = snapshot.characters.filter((c) => c.id !== character.id
     && afflictions.some((a) => (a.spell === "sleep" || a.rouses) && a.target_id === c.id));
+  const cutters = character.web_cutters ?? [];
+  const webbed = cutters.length === 0 ? [] : snapshot.characters.filter((c) => c.status !== "dead"
+    && afflictions.some((a) => a.clings && a.target_id === c.id));
+  const cutter = cutters.find((c) => c.name === choice.cutter) ?? cutters[0];
   // "Hold back" exists only in combat, the others only while there is a reason for them.
   const possible = !(kind === "pass" && !turnOf) && !(kind === "escape" && !held)
-    && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
+    && !(kind === "cut" && !webbed.length) && !(kind === "search" && !hiding) && !(kind === "wake" && !sleepers.length) && !(kind === "stanch" && !bleeding.length);
   const active: Kind = dying ? "death_save" : stuck ? "pass" : possible ? kind : "free";
 
   const item = usables.find((i) => i.name === pick("potion", usables.map((u) => u.name)));
@@ -368,6 +372,11 @@ export function ActionBar(
         return { type: "wake", target_id: pick("sleeper", sleepers.map((c) => c.id)) };
       case "stanch":
         return { type: "stanch", target_id: pick("bleeding", bleeding.map((c) => c.id)) };
+      case "cut":
+        return {
+          type: "cut", target_id: pick("webbed", webbed.map((c) => c.id)),
+          ...(cutter?.spell ? { spell: cutter.spell } : { item: cutter?.item }),
+        };
       default:
         return { type: active };
     }
@@ -390,7 +399,8 @@ export function ActionBar(
       return;
     }
     const actionText = text.trim() || (active === "free" ? "" : active === "search" ? SEARCHING : defaultText(
-      intent, active === "wake" ? sleepers : active === "stanch" ? bleeding : targetOptions, effect?.label,
+      intent, active === "wake" ? sleepers : active === "stanch" ? bleeding
+        : active === "cut" ? webbed : targetOptions, effect?.label,
     ));
     if (!actionText) return;
     const payload = JSON.stringify([actionText, intent]);
@@ -475,6 +485,7 @@ export function ActionBar(
             ))}
             {hiding && <option value="search">Search for hidden creatures</option>}
             {held && <option value="escape">Break free</option>}
+            {webbed.length > 0 && <option value="cut">Cut the web</option>}
             {sleepers.length > 0 && <option value="wake">Shake an ally</option>}
             {bleeding.length > 0 && <option value="stanch">Stanch the wound</option>}
             {turnOf && <option value="pass">Hold back</option>}
@@ -482,6 +493,12 @@ export function ActionBar(
         )}
         {active === "wake" && select("sleeper", "Whom to shake", sleepers.map((c) => [c.id, c.name]))}
         {active === "stanch" && select("bleeding", "Whose wound", bleeding.map((c) => [c.id, c.name]))}
+        {active === "cut" && (
+          <>
+            {select("webbed", "Whose web", webbed.map((c) => [c.id, c.id === character.id ? "Myself" : c.name]))}
+            {select("cutter", "With what", cutters.map((c) => [c.name, c.name]))}
+          </>
+        )}
         {active === "check" && (
           <>
             {select("save", "Roll type", [["no", "Check"], ["yes", "Saving throw"]])}
@@ -606,6 +623,8 @@ function defaultText(
       return `I shake ${target} to bring them to their senses.`;
     case "stanch":
       return `I press down on the wound of ${target}.`;
+    case "cut":
+      return `I cut at the web around ${target}.`;
     case "escape":
       return "I struggle to break free.";
     default:

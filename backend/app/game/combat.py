@@ -9,6 +9,7 @@ Monsters that arrive mid-fight (not covered by those rules) roll and slot in.
 from app.game import companions
 from app.game.ambush import FIRST
 from app.game.engine import INCAPACITATING, Combatant, GameState, TurnContext
+from app.game.possession import possessor
 from app.rules.character import Character
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
@@ -60,6 +61,8 @@ def sync(turn: TurnContext) -> None:
     """Start, extend or end the turn order to match who is in the fight."""
     encounter = turn.state.encounter
     turn.leave_statues()
+    turn.drive_out()
+    turn.point_out()
     if not turn.living_enemies():
         encounter.order, encounter.current, encounter.round = [], 0, 0
         encounter.surprised = []
@@ -132,12 +135,16 @@ def _can_act(state: GameState, combatant_id: str) -> bool:
         return encounter.manual and bool(targets) and any(
             e.id == combatant_id and e.hp > 0 for e in encounter.enemies
         )
-    return _takes_turns(character)
+    return _takes_turns(state, character)
 
 
-def _takes_turns(character: Character) -> bool:
-    """A statue has no saving throw to make and nothing to decide: its turn passes."""
-    return character.status in TAKES_TURNS and "petrified" not in character.conditions
+def _takes_turns(state: GameState, character: Character) -> bool:
+    """A statue has no saving throw to make and nothing to decide, and neither has whoever
+    lost their body to a ghost: the turn passes."""
+    return (
+        character.status in TAKES_TURNS and "petrified" not in character.conditions
+        and possessor(state, character.id) is None
+    )
 
 
 def repair(state: GameState) -> None:
@@ -182,7 +189,7 @@ def _advance(turn: TurnContext) -> None:
         if entry.side == "party":
             character = turn.state.characters.get(entry.id)
             turn.count_round(entry.id)
-            if character and _takes_turns(character):
+            if character and _takes_turns(turn.state, character):
                 encounter.bonus_used, encounter.extra_actions = False, 0
                 encounter.bonus_spell = False
                 encounter.reacted = [i for i in encounter.reacted if i != entry.id]
@@ -202,10 +209,14 @@ def _advance(turn: TurnContext) -> None:
                     return  # they finished the fight
             continue
         enemy = next((e for e in turn.living_enemies() if e.id == entry.id), None)
-        targets = turn.prey()
         if enemy:
             turn.count_round(enemy.id)
             turn.start_enemy_turn(enemy)
+            if not enemy.hp:  # it bled to death
+                if not turn.living_enemies():
+                    return
+                continue
+        targets = turn.prey()
         if enemy and targets:
             if encounter.manual:  # the human DM decides what it does
                 turn.record(f"It is {enemy.name}'s turn")

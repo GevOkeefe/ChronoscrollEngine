@@ -6,6 +6,7 @@ import { ActionBar } from "./Adventure";
 import { CombatStrip } from "./CombatStrip";
 import { Companions } from "./Companions";
 import { Encounter } from "./Encounter";
+import { Sight } from "./Sight";
 
 afterEach(() => {
   cleanup();
@@ -76,6 +77,14 @@ test("companions get no orders against it", () => {
     isHost={false} disabled={false} />);
   expect(options("Order for Fang")).toEqual(
     ["Acts on its own", "Hold back", "Attack Goblin 2", "Distract Goblin 2"]);
+});
+
+test("the page tells of bodies that are taken and of the Ethereal Plane", () => {
+  const { rerender } = render(<Sight enemy={{ hp: 9, possesses: "c2" } as Enemy} />);
+  expect(screen.getByText("in control of a friend").getAttribute("title")).toMatch(/not dying/);
+  rerender(<Sight enemy={{ hp: 9, out_of_sight: true, ethereal: true } as Enemy} />);
+  expect(screen.getByText("on the Ethereal Plane")).toBeTruthy();
+  expect(screen.queryByText("out of sight")).toBeNull();
 });
 
 test("the fight says who is out of sight or invisible", () => {

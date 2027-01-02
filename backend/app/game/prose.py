@@ -9,7 +9,8 @@ import re
 _SKIPPED = re.compile(
     r"initiative| is still out of sight$|^Each party member gains \d+ XP$|^Savage Attacker:"
     r"|^Colossus Slayer:|^\w+ Spell \(\d+ sorcery"
-    r"|^The last charge of |^The spell can affect \d+ hit points|^Mirror Image: d20|^(?:int|wis|cha) check vs DC", re.IGNORECASE
+    r"|^The last charge of |^The spell can affect \d+ hit points"
+    r"|^Mirror Image: d20|: d8 \[\d\]$|^(?:int|wis|cha) check vs DC", re.IGNORECASE
 )
 
 # "(resistant to fire)", and what kept a creature standing, with its dice.
@@ -28,6 +29,8 @@ def _harm(found: re.Match) -> str:
 _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r" \(id [\w-]+\)", ""),
     (r" \((?:helpless|[a-z ]+ [+-]\d+)\)", ""),
+    (r" \(in ([^()]+)\)", r" in \1's body"),
+    (r" takes \d+ damage and is knocked out", " is knocked out"),
     (r"^(.+) has \d+ temporary HP$", r"\1 is bolstered"),
     # Harm and healing, in words: "takes 9 damage (resistant to fire) and has 3/12 HP".
     (r" takes \d+ damage while down \(dead\)", " is struck while down and dies"),
@@ -90,6 +93,12 @@ _REWRITES = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r" is exhausted \(level \d\)$", " is exhausted"),
     (r" shines with holy light \(\+\d+ to hit\)$", " shines with holy light"),
     (r" is caught in the web$", " is caught in a web"),
+    (r"( cuts at the web around .+?) with [^:]+: [^.]*? vs AC \d+, miss$", r"\1 and misses"),
+    (r"( cuts at the web around .+?) with [^:]+: [^.]*? vs AC \d+, hit, but it holds$",
+     r"\1, but it holds"),
+    (r"( cuts at the web around .+?) with [^:]+: [^.]*? vs AC \d+, hit", r"\1"),
+    (r"( throws it at [^:]+): [^.]*? vs AC \d+, miss$", r"\1 and misses"),
+    (r"( throws it at [^:]+): [^.]*? vs AC \d+, hit", r"\1 and hits"),
     # Saving throws and checks.
     (r"^(.+?) \w+ save -?\d+ vs DC \d+: success", r"\1 partly escapes it"),
     (r"^(.+?) \w+ save -?\d+ vs DC \d+: failure", r"\1 is caught by it"),

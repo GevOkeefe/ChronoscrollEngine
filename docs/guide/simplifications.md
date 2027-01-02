@@ -12,7 +12,7 @@ Where the game differs from the rulebook as a whole. Smaller differences stand w
   opportunity attacks or reactions other than Shield, Counterspell and those of class features. The push and slow masteries are narrated only.
 - Spells marked "story effect" spend a slot and are left to the DM's narration. Concentration is
   tracked for the [spells that last](spells.md) only.
-- Magic items that fly, teleport, summon or grant wishes are left to the story. Untrained armor is
+- Magic items that fly, teleport or grant wishes are left to the story. Untrained armor is
   refused instead of worn at a penalty, and attuning takes no rest.
 - Multiclassing and feats in place of ability score improvements are not offered.
 - A player has one active character per game; rejoining as a new player would give fresh dice rolls.

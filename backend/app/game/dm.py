@@ -24,7 +24,8 @@ from app.game.story import (  # noqa: F401 (some re-exported for callers)
     HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, polish,
     story, without_figures, without_leaks,
 )
-from app.game.told import FIGHTING, fill_ranks, how_many, missing_creatures
+from app.game.threat import add_forgotten
+from app.game.told import FIGHTING, fill_ranks
 from app.llm.base import (
     CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
     ToolSpec,
@@ -44,13 +45,6 @@ REPEAT_MIN_LENGTH = 80
 TURN_TIMEOUT_SECONDS = 600
 COMPARE_LIMIT = 2000  # characters compared when looking for repetition
 logger = logging.getLogger("chronoscroll.llm")
-SPAWN_PROMPT = (
-    "You are the rules clerk of a fifth-edition game. The narration below brought "
-    "creatures into a fight, but the game engine was never told. Call spawn_enemy once "
-    "for each kind of creature the narration describes, with the number it describes. "
-    "Add nothing the narration does not mention. Write no story."
-)
-_SPAWN_CALLS = 3
 _MOST_RESIDENTS = 10  # creatures of the place that the DM is offered, the strongest ones
 KNOWN_FOR = 3  # turns of the story in which a creature counts as seen, so it cannot ambush
 
@@ -316,6 +310,7 @@ def _schema(model: type[_Args]) -> dict:
 
 
 TOOL_SPECS = [ToolSpec(t.name, t.description, _schema(t.args)) for t in _TOOLS.values()]
+SPAWN_SPEC = next(t for t in TOOL_SPECS if t.name == "spawn_enemy")
 
 
 def execute_tool(turn: TurnContext, call: ToolCall) -> ToolResult:
@@ -602,55 +597,6 @@ async def _converse(
     return without_leaks("\n\n".join(texts))
 
 
-def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
-    """Creatures the narration brought in although the engine knows of none."""
-    turn = context.turn
-    if context.scene or context.provider.id == "mock" or turn.living_enemies():
-        return []
-    known = {e.monster for e in turn.state.encounter.enemies}
-    if not FIGHTING.search(action):  # "the wolf snarls" is then the party's own wolf
-        known |= {c.monster for c in turn.state.companions}
-    return missing_creatures(narrative, action, known, turn.imagined, _party_names(turn))
-
-
-def _party_names(turn: TurnContext) -> set[str]:
-    return {
-        word for one in (*turn.state.characters.values(), *turn.state.companions)
-        for word in (one.name, one.name.split()[0])
-    }
-
-
-async def _spawn_told(
-    context: DMContext, narrative: str, action: str, kinds: list[str], usage: _Usage
-) -> bool:
-    """Ask once for the spawn_enemy calls the model left out. True if any creature joined.
-
-    If that brings nothing either, a creature that both the player and the reply speak of,
-    or that threatens the party in the reply, joins without the model, under the same limits.
-    """
-    spec = [t for t in TOOL_SPECS if t.name == "spawn_enemy"]
-    conversation = context.provider.start(
-        context.model, SPAWN_PROMPT,
-        f"<narration>\n{narrative}\n</narration>\nLikely creatures: {', '.join(kinds)}.",
-        spec,
-    )
-    try:
-        step = await conversation.step(True)
-        usage.add(step)
-        calls = [c for c in step.tool_calls[:_SPAWN_CALLS] if c.name == "spawn_enemy"]
-    except LLMError:
-        calls = []
-    joined = [c for c in calls if not execute_tool(context.turn, c).is_error]
-    for kind in () if joined else kinds:
-        count = how_many(narrative, action, kind, _party_names(context.turn))
-        if not count:
-            continue
-        call = ToolCall("server", "spawn_enemy", {"monster": kind, "count": count})
-        if not execute_tool(context.turn, call).is_error:
-            joined.append(call)
-    return bool(joined)
-
-
 async def _narrate_again(context: DMContext, action: str, usage: _Usage) -> str:
     """Retry narration only, with no history to copy. Tools have already run."""
     if context.draft:
@@ -669,7 +615,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
     """
     notices: list[str] = []
     usage = _Usage()
-    problem = None
+    problem = forgotten = None
     before = {e.id for e in context.turn.living_enemies()}
     context.turn.attacks_locked = not context.turn.living_enemies()
     context.turn.shopping = bool(SHOPPING.search(action))
@@ -694,8 +640,10 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
     try:
         async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
             narrative = await _converse(context, action, notices, usage)
-            told = _told_creatures(narrative, action, context) if narrative else []
-            if told and await _spawn_told(context, narrative, action, told, usage):
+            if narrative:
+                forgotten = await add_forgotten(
+                    context, narrative, action, usage, execute_tool, SPAWN_SPEC)
+            if forgotten is not None:
                 notices.append(
                     "The Dungeon Master described creatures without bringing them "
                     "into the game, so they were added."
@@ -743,7 +691,7 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
             [entry.narrative for entry in context.history], usage.add_tokens,
         )
         if context.provider.id != "mock":
-            grown, held_back = fill_ranks(context.turn, narrative, before)
+            grown, held_back = fill_ranks(context.turn, narrative, before, forgotten)
             if grown:
                 notices.append(
                     "The Dungeon Master described more creatures than it brought into the "

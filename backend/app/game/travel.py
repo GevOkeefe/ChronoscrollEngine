@@ -45,6 +45,7 @@ def resolve_travel(
     turn.end_lasting("minutes")
     turn.stop_sneaking()
     for country in stages(here, there):
+        turn.state.encounter.light = Place(kind=country).light
         if met := turn.met_on_the_way(country, how_often):
             turn.record("The journey is interrupted")
             combat.sync(turn)
@@ -52,6 +53,7 @@ def resolve_travel(
                 f"On the way to {there.name}, {KINDS[country]}, the party runs into {met}. The "
                 "journey stops here and the fight begins; the party has not arrived."
             )
+    turn.state.encounter.light = there.light
     turn.record(f"The party reaches {there.name}")
     return there, (
         f"The party travels to {there.name}, {KINDS[there.kind]}, and arrives without trouble. "

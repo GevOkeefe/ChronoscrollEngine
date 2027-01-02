@@ -7,6 +7,7 @@ story and stays until the story ends it.
 
 from app.game.ailments import more_dice, weigh
 from app.game.ambush import SNEAK
+from app.game.deeds import mend
 from app.game.state import (
     GROUP_DC, HINDERS_CHECKS, FAILED, INCAPACITATING, PASSED, Affliction, Companion, Enemy,
     GameState, _combine,
@@ -222,6 +223,7 @@ class AfflictionsMixin:
     def loosen(self) -> None:
         """A creature that fell or cannot act lets go, and so does one whose prey is down.
         What a fallen creature did for a few turns ends with it; its web stays."""
+        self.drive_out()
         standing = {e.id for e in self.living_enemies()}
         able = {
             e.id for e in self.living_enemies()
@@ -344,16 +346,18 @@ class AfflictionsMixin:
         enemy.reacted = enemy.reckless = False
         enemy.spent = [s for s in enemy.spent if s != SNEAK]
         self.pass_beat(enemy.id)
+        self.tire_of_body(enemy)
         traits = MONSTERS[enemy.monster].traits
+        self.lose_blood(enemy)
         stopped, enemy.seared = enemy.seared, False
-        if not traits.regeneration or enemy.hp >= enemy.max_hp:
+        if not traits.regeneration or enemy.hp >= enemy.max_hp or not enemy.hp:
             return
         if stopped:
             self.record(f"{enemy.name}'s wounds do not close")
             return
-        before = enemy.hp
-        enemy.hp = min(enemy.max_hp, enemy.hp + traits.regeneration)
-        self.record(f"{enemy.name} regenerates {enemy.hp - before} HP")
+        healed = mend(enemy, traits.regeneration)
+        self.record(f"{enemy.name} regenerates {healed} HP" if healed
+                    else f"{enemy.name}'s wounds do not close")
 
     def clings_on(
         self, enemy: Enemy, amount: int, damage_type: str | None, critical: bool

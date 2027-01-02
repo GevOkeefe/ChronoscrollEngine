@@ -180,7 +180,16 @@ async def set_place(
     session_id: UUID, body: schemas.PlaceSelection, player: Player, manager: Manager
 ) -> dict:
     _same_session(player, session_id)
-    return await manager.set_place(player, body.kind, body.name)
+    return await manager.set_place(player, body.kind, body.name, body.light)
+
+
+@router.put("/session/{session_id}/light")
+async def set_light(
+    session_id: UUID, body: schemas.LightSelection, player: Player, manager: Manager
+) -> dict:
+    """Put out the party's light in the dark, or light it again."""
+    _same_session(player, session_id)
+    return await manager.set_light(player, body.lit)
 
 
 @router.delete("/session/{session_id}/places")
@@ -339,7 +348,7 @@ async def cast_quickly(body: schemas.QuickCast, player: Player, manager: Manager
 @router.patch("/character/reactions")
 async def set_reactions(body: schemas.Reactions, player: Player, manager: Manager) -> dict:
     return await manager.set_reactions(
-        player, body.shield, body.counterspell, body.cutting_words
+        player, body.shield, body.counterspell, body.cutting_words, body.throw_back
     )
 
 
