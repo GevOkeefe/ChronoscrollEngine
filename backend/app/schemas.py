@@ -43,6 +43,10 @@ class ReplyLengthSelection(_Body):
     reply_length: Literal["short", "normal", "long"]
 
 
+class EncountersSelection(_Body):
+    encounters: Literal["off", "sometimes", "often"]
+
+
 class TurnTimerSelection(_Body):
     seconds: Literal[0, 60, 120, 300]
 

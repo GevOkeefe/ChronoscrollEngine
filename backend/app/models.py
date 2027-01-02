@@ -49,6 +49,10 @@ class SessionRow(Base):
     model_id: Mapped[str] = mapped_column(String(200))
     # How long the AI's replies are: short, normal or long (the host's choice).
     reply_length: Mapped[str] = mapped_column(String(10), server_default="normal", default="normal")
+    # How often creatures cross the party's path: off, sometimes or often (game/wandering.py).
+    encounters: Mapped[str] = mapped_column(
+        String(10), server_default="sometimes", default="sometimes"
+    )
     encounter: Mapped[dict] = mapped_column(JSONB)
     rest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     loot: Mapped[dict] = mapped_column(JSONB, default=dict)

@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { downloadText, seatStore, type Character, type Rules, type Snapshot } from "../api";
 import { ActionBar, NarrativeLog, lineOutcome } from "./Adventure";
 import { mergeTurns, useEarlierTurns } from "../useEarlierTurns";
+import { EncounterPicker } from "./EncounterPicker";
 import { ReplyLengthPicker } from "./ReplyLengthPicker";
 import { TokenMeter, compact } from "./TokenMeter";
 import { applyReader, readerStore, ReaderSettings } from "../reader";
@@ -882,6 +883,26 @@ test("only the host can pick the reply length, and the choice is sent", async ()
   await waitFor(() => expect(calls).toHaveLength(1));
   expect(calls[0]).toEqual({
     url: "/api/session/s1/reply-length", method: "PATCH", body: { reply_length: "short" },
+  });
+  vi.unstubAllGlobals();
+});
+
+test("only the host picks how often creatures appear, and the choice is sent", async () => {
+  const calls: { url: string; method?: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  const snapshot = { session: { id: "s1", encounters: "often" } } as unknown as Snapshot;
+  const { container, rerender } = render(<EncounterPicker snapshot={snapshot} token="t" isHost={false} />);
+  expect(container.textContent).toBe("");
+  rerender(<EncounterPicker snapshot={snapshot} token="t" isHost />);
+  const picker = screen.getByLabelText<HTMLSelectElement>("Encounters on the road");
+  expect(picker.value).toBe("often");
+  await userEvent.selectOptions(picker, "off");
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toEqual({
+    url: "/api/session/s1/encounters", method: "PATCH", body: { encounters: "off" },
   });
   vi.unstubAllGlobals();
 });

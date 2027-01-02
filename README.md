@@ -219,9 +219,16 @@ players, the server also checks:
   actions that involve no new thing (such as flying) are left to the model's judgement.
 
 **Groups of creatures:** the DM can add up to eight at once, and mix kinds. The XP of
-everything standing is capped at 100 per level 1 character, 200 at level 2, 400 at 3,
-500 at 4 and 750 at 5; a single creature within the challenge limit is always allowed.
-These numbers are this game's own.
+everything standing is capped at 100 per level 1 character, 200 at level 2, 300 at 3,
+400 at 4 and 550 at 5, and several creatures count for more than their sum. A single
+creature within the challenge limit may be worth half as much again. These numbers are
+this game's own.
+
+**Creatures told but forgotten:** a small model sometimes describes creatures without bringing
+them into the game. If you went for a fight, or if the reply has them threaten you ("three
+bugbears block the path and raise their clubs"), the model is asked once to add them; if it does
+not, the server adds them itself. Creatures that sit by a fire or howl far away stay part of the
+story, and so do guards doing their duty.
 
 **Story text:** the narration carries no dice or hit points; the numbers stay in the dice
 log above each reply.
@@ -523,6 +530,30 @@ it, never at disadvantage (an assassin: 4d6).
 
 Left out: creatures that hide again during a fight (goblins, shadows), and those that pass for an object, such as a gargoyle.
 
+### Encounters on the road
+
+Small models seldom let anything happen to you on the way. So while you travel, the server now and then lets creatures
+cross your path. The host chooses how often in **Settings → Encounters on the road**: **Off**, **Sometimes** (the start
+value, also for games begun earlier) or **Often**. Nothing of this applies while a person is Dungeon Master.
+
+- **When:** an action in your own words that moves through the world, such as "I follow the trail", outside a fight. The
+  server rolls a hidden d20; creatures come on 1-2 with Sometimes and on 1-4 with Often.
+- **Pause:** there is no roll at the start of an adventure or after a fight, for as many travelling actions as there are
+  characters, plus five. Alone that makes one meeting in about 16 travelling actions, or about 11 with Often. Talking,
+  checks, spells, shopping and searching do not count.
+- **Never** in a village, town, tavern, shop or temple, when somebody is down, or when the party has less than half of
+  its hit points.
+- **Who:** creatures that live in such a place: forest, underground, ruins and graves, mountains, swamp, water, desert,
+  snow, otherwise the open road. The server reads the place from the words of your action and of the last three
+  replies, so it can be wrong now and then. Good and harmless creatures never come this way.
+- **How strong:** by the official 2014 difficulty per character: easy on 1-2 of a d6, medium on 3-5, hard on 6, and
+  never above this game's own limit. At most three come for one character, five for two, seven for three.
+- Then it is a fight like any other: they may lie in wait, you may have sneaked up on them, and you can flee,
+  negotiate or surrender.
+
+The free rules have no roll for such encounters and no lists of creatures by place, so the chances and the places are
+this game's own. The offline scripted Dungeon Master brings its own goblins and gets no such meetings.
+
 ### Creatures that shoot
 
 About forty creatures have a bow, a crossbow, a sling or something to throw, from goblins to medusas.
@@ -808,7 +839,7 @@ this game's Dexterity value for them.
   needs advantage, or a conscious ally and no disadvantage.
 - A fight the DM starts rolls initiative before anyone attacks.
 - **Settings:** the header button opens one window for the Dungeon Master (who, model, reply length,
-  journal, token use; only the host can change these), this browser (theme, text, turn alerts) and
+  encounters on the road, journal, token use; only the host can change these), this browser (theme, text, turn alerts) and
   the game (export, new join code, saving to an account).
 - **Token meter (host):** **Settings** shows what the DM model has used in this game (input and
   output tokens, the share read from the prompt cache, and the last turn). It counts the narration,

@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.game import companions, magic, prose, referee
 from app.game.ailments import told
-from app.game.ambush import named
 from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
@@ -23,6 +22,7 @@ from app.game.story import (  # noqa: F401 (some re-exported for callers)
     HISTORY_TURNS, REPLY_EXCERPT, SENTENCE_END, HistoryEntry, _tail, clean, fence, polish,
     story, without_leaks,
 )
+from app.game.told import FIGHTING, how_many, missing_creatures
 from app.llm.base import (
     CUT_SHORT_NOTICE, DEFAULT_REPLY_TOKENS, LLMError, Provider, Step, ToolCall, ToolResult,
     ToolSpec,
@@ -41,21 +41,6 @@ REPEAT_MIN_LENGTH = 80
 TURN_TIMEOUT_SECONDS = 600
 COMPARE_LIMIT = 2000  # characters compared when looking for repetition
 logger = logging.getLogger("chronoscroll.llm")
-# A player who goes for a fight in their own words; the model must then also bring the
-# creatures into the engine, or no fight ever starts.
-_FIGHTING = re.compile(
-    r"\b(?:attack|strik|fight|charg|slash|stab|shoot|swing|hit|kill|ambush|engage|battle|"
-    r"combat|brawl|draw (?:my|his|her|their) \w+|prepare for)", re.IGNORECASE)
-_TOLD_BEFORE = (
-    r"(?:\b(?:a|an|the|two|three|four|five|six|some|several|many|more|pair of|pack of|"
-    r"group of|are|were|is|was)\s+(?:[a-z-]+\s+){0,2}?)"
-)
-# "A small creature, vaguely reptilian": someone is there, but the reply does not say who.
-_NAMELESS = "creature|beast|monster|being|figure|thing|animal"
-# In a sentence about a creature: it is not there, or no threat any more.
-_ABSENT = re.compile(
-    r"\b(?:no|not|never|none|nobody|nothing|nowhere|gone|empty|dead|corpse|lifeless|imagin\w*|"
-    r"might|vanish\w*|fle[de]|flees|escapes?)\b|n't\b", re.IGNORECASE)
 SPAWN_PROMPT = (
     "You are the rules clerk of a fifth-edition game. The narration below brought "
     "creatures into a fight, but the game engine was never told. Call spawn_enemy once "
@@ -64,7 +49,6 @@ SPAWN_PROMPT = (
 )
 _SPAWN_CALLS = 3
 KNOWN_FOR = 3  # turns of the story in which a creature counts as seen, so it cannot ambush
-_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
 adventure: an impartial referee and a vivid storyteller. You serve the truth of the \
@@ -366,6 +350,8 @@ class DMContext:
     unestablished: tuple[str, ...] = ()  # things the player spoke of that are not there
     reply_length: str = "normal"  # the host's setting: short, normal or long
     journal: dict = field(default_factory=dict)  # what the story established earlier
+    encounters: str = "off"  # how often creatures cross the party's path, see `wandering`
+    met: str = ""  # who has just done so
     draft: Draft | None = None  # given, the reply is shown while it is being written
 
     @property
@@ -413,6 +399,13 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
                 f"{turn.encounter_budget()} XP "
                 "(goblin 50, orc 100, ogre 450), and a crowd counts double."
             )
+    if context.met:
+        sections.append(
+            f"On the way the party meets {context.met}, already in the game: do not call "
+            "spawn_enemy. Tell in this reply how they appear, in keeping with the place and "
+            "with <engine_results>, by what they are and without their numbers, and stop "
+            "before the first blow."
+        )
     loot = turn.state.loot
     if not context.scene and (loot.items or loot.gold_cp):
         waiting = [f"{i.name} x{i.quantity}" for i in loot.items]
@@ -597,44 +590,21 @@ async def _converse(
 
 
 def _told_creatures(narrative: str, action: str, context: DMContext) -> list[str]:
-    """SRD creatures the narration brought in although the engine knows of none.
-
-    A small model sometimes writes "two ghouls leap out" without calling spawn_enemy;
-    then no encounter exists and no initiative is ever rolled. Only checked when the
-    player went for a fight, so a passing mention ("a wolf howls far away") is left alone.
-    If the reply only speaks of "a creature", or of "a bear", it is the one the player
-    named. That one goes first: "the shadow" in a reply is rarely the undead.
-    """
+    """Creatures the narration brought in although the engine knows of none."""
     turn = context.turn
     if context.scene or context.provider.id == "mock" or turn.living_enemies():
         return []
-    if not _FIGHTING.search(action):
-        return []
     known = {e.monster for e in turn.state.encounter.enemies}
-    found: list[str] = []
-    meant: list[str] = []
-    for key, monster in MONSTERS.items():
-        kind = monster.name.lower()
-        if key in known or kind.split()[-1] in turn.imagined or key in turn.imagined:
-            continue
-        pattern = named(kind)
-        if re.search(_TOLD_BEFORE + pattern + r"\b", narrative, re.IGNORECASE):
-            found.append(monster.name)
-        if re.search(rf"\b{pattern}\b", action, re.IGNORECASE) and any(
-            not {"no", "not", "never"} & set(there[0].lower().split())
-            for there in re.finditer(
-                rf"{_TOLD_BEFORE}(?:{_NAMELESS}|{re.escape(kind.split()[-1])})s?\b",
-                narrative, re.IGNORECASE)
-        ):
-            meant.append(monster.name)
-    return (meant or found)[:_SPAWN_CALLS]
+    if not FIGHTING.search(action):  # "the wolf snarls" is then the party's own wolf
+        known |= {c.monster for c in turn.state.companions}
+    return missing_creatures(narrative, action, known, turn.imagined, _party_names(turn))
 
 
-def _stands_there(narrative: str, kind: str) -> bool:
-    """Whether some sentence speaks of the creature, and none says that it is not there."""
-    about = re.compile(rf"\b(?:{named(kind.split()[-1])}|(?:{_NAMELESS})s?)\b", re.IGNORECASE)
-    sentences = [s for s in re.split(r"[.!?\n]+", narrative) if about.search(s)]
-    return bool(sentences) and not any(_ABSENT.search(s) for s in sentences)
+def _party_names(turn: TurnContext) -> set[str]:
+    return {
+        word for one in (*turn.state.characters.values(), *turn.state.companions)
+        for word in (one.name, one.name.split()[0])
+    }
 
 
 async def _spawn_told(
@@ -642,8 +612,8 @@ async def _spawn_told(
 ) -> bool:
     """Ask once for the spawn_enemy calls the model left out. True if any creature joined.
 
-    If that brings nothing either, a creature that both the player and the reply speak of
-    joins without the model, under the same limits.
+    If that brings nothing either, a creature that both the player and the reply speak of,
+    or that threatens the party in the reply, joins without the model, under the same limits.
     """
     spec = [t for t in TOOL_SPECS if t.name == "spawn_enemy"]
     conversation = context.provider.start(
@@ -659,14 +629,10 @@ async def _spawn_told(
         calls = []
     joined = [c for c in calls if not execute_tool(context.turn, c).is_error]
     for kind in () if joined else kinds:
-        meant = re.search(rf"\b{named(kind)}\b", action, re.IGNORECASE)
-        if not meant or not _stands_there(narrative, kind):
+        count = how_many(narrative, action, kind, _party_names(context.turn))
+        if not count:
             continue
-        several = re.search(
-            rf"\b({'|'.join(_NUMBERS)})\s+(?:[a-z-]+\s+){{0,2}}?{named(kind.split()[-1])}\b",
-            narrative, re.IGNORECASE)
-        call = ToolCall("server", "spawn_enemy", {
-            "monster": kind, "count": _NUMBERS[several[1].lower()] if several else 1})
+        call = ToolCall("server", "spawn_enemy", {"monster": kind, "count": count})
         if not execute_tool(context.turn, call).is_error:
             joined.append(call)
     return bool(joined)
@@ -701,12 +667,15 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
         ])
         context.unestablished = ruling.unknown
         context.turn.imagined = {word.rstrip("s") for word in ruling.unknown}
-        context.turn.looks_for_trouble = bool(_FIGHTING.search(action))
+        context.turn.looks_for_trouble = bool(FIGHTING.search(action))
         context.turn.lately = " ".join([action, *(
             f"{entry.action} {entry.narrative}" for entry in context.history[-KNOWN_FOR:])])
         # Whatever the model says, nothing the player made up can be picked up.
         if ruling.unknown and ruling.taking:
             context.turn.loot_only = True
+        if context.provider.id != "mock":  # the scripted one brings its own goblins
+            context.met = context.turn.chance_meeting(action, context.encounters, [
+                entry.narrative for entry in context.history[-KNOWN_FOR:]])
     try:
         async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
             narrative = await _converse(context, action, notices, usage)

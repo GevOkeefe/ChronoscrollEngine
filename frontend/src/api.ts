@@ -275,6 +275,7 @@ export interface Snapshot {
     id: string; title: string; join_code: string; provider_id: string; model_id: string;
     dm_player_id?: string | null;
     reply_length?: "short" | "normal" | "long";
+    encounters?: "off" | "sometimes" | "often";
     journal_on?: boolean;
     turn_seconds?: number;
   };

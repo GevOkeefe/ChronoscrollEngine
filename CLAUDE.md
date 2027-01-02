@@ -40,12 +40,12 @@ backend/app/
                         mixes in dm_actions and magic, the spells that last, and wards, which
                         settle attacks on the party, afflictions: what hits leave behind, ailments: harm that
                         lasts (drained life, stone, wounds, diseases, curses),
-                        archery: who shoots and webs, ambush: who is surprised, powers: what frightens or disables,
+                        archery: who shoots and webs, ambush: who is surprised, wandering: chance meetings on the road, powers: what frightens or disables,
                         ferocity: charges, rampages, burning bodies and bursts,
                         enemy_magic: creatures that cast, and wearing: gear on and off, potions,
                         scrolls, charges, magic weapons, curses: cursed items, strikes: the party's
                         attacks, and talents: class features in play) with state (limits, GameState and its models), dm (AI
-                        prompt, tools, model loop), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
+                        prompt, tools, model loop), told (creatures a reply describes but never adds), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
                         (what the DM remembers) and its background journal_keeper,
@@ -56,6 +56,7 @@ backend/app/
                         riders (what a monster's hit does besides damage, and its traits),
                         powers (what frightens or disables without a hit),
                         ferocity (charges, and what bursts when it dies),
+                        habitats (which creatures live where, and how hard a meeting is),
                         casting (which spells a monster knows), gear (where things are worn
                         and what each magic item does, looked up by name), potions,
                         features (class features and their choices, as data), choosing (making a

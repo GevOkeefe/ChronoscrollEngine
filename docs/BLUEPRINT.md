@@ -479,6 +479,17 @@ in wait, and answers in the tool result, so that the model can tell it. `Encount
 creatures alike; `combat.sync` gives them disadvantage on initiative, and the traits of bugbears and their like read it in round 1.
 What the party already knew of is judged by plain words in the action and the last three turns. A human DM decides with a box instead.
 
+Chance meetings live in `game/wandering.py`. Before the model is asked about a free action, `send_prompt_to_dm` lets
+`chance_meeting` decide whether the action travels, where the party is (words in the action, then in the last three replies)
+and whether a hidden d20 brings somebody; `Encounter.quiet` counts the travelling actions since creatures last appeared.
+`rules/habitats.py` holds the places, their creatures and the official difficulty per character. Whoever comes joins through
+`bring_in`, so surprise works as usual; the prompt names them, and the model can neither add others nor attack before
+initiative. The host's setting is `sessions.encounters` (migration 0024).
+
+After every reply `game/told.py` looks for creatures the model described without calling `spawn_enemy`: any kind if the
+player went for a fight, otherwise only creatures that threaten the party in the same or the next sentence. Then the model
+is asked once more for the missing calls, and if it fails the server adds them under the usual limits.
+
 Class features are data in `rules/features.py`: which class, subclass and level has each, and what can be
 chosen. `Character.features` (migration 0023) keeps the choices. `rules/choosing.py` says what is still
 open, makes a choice (`POST /api/character/features`, once, never in a fight) and, in `settle`, grants what

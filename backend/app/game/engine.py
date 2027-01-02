@@ -24,6 +24,7 @@ from app.game.ferocity import FerocityMixin
 from app.game.powers import PowersMixin
 from app.game.strikes import StrikesMixin
 from app.game.talents import TalentsMixin, points_of
+from app.game.wandering import WanderingMixin
 from app.game.wards import WardsMixin
 from app.game.wearing import Source, WearingMixin
 from app.rules.character import LASTING, Character, RuleError
@@ -45,7 +46,7 @@ class Countered(Exception):
 class TurnContext(
     DmActionsMixin, MagicMixin, WardsMixin, AfflictionsMixin, EnemyMagicMixin, WearingMixin,
     CursesMixin, AilmentsMixin, StrikesMixin, TalentsMixin, ArcheryMixin, PowersMixin,
-    FerocityMixin, AmbushMixin,
+    FerocityMixin, AmbushMixin, WanderingMixin,
 ):
     """A scratch copy of the game for one turn. Nothing is saved until commit."""
 
@@ -83,6 +84,7 @@ class TurnContext(
         self.lately = ""
         self.looks_for_trouble = False
         self.lying_in_wait = False
+        self.met_by_chance = False  # the server has just brought creatures in
 
     def _spend_budget(self, key: str, limit: int, message: str) -> None:
         if self._used.get(key, 0) >= limit:

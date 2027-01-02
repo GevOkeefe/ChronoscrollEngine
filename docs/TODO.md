@@ -263,8 +263,13 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
       initiative and does not lose a turn (the user's choice).
 - [ ] *(watch)* From that simulation: a doppelganger that ambushes two of level 4 wins 16% of the fights (1% without surprise), a
       bugbear against one of level 3 wins 38% (28%), four wolves against four of level 1 9% (4%).
-- [ ] *(later)* The small local model seldom brings in a creature unless the player goes for a fight: none in 10 live walks, and once
-      it described three bugbears without adding them. So it seldom springs an ambush. The server could start some meetings itself.
+- [x] **Encounters on the road** (`game/wandering.py`, `rules/habitats.py`): the server lets creatures that fit the place cross the
+      party's path. The host sets Off, Sometimes or Often. About one in 16 travelling actions with Sometimes and one in 11 with
+      Often for one character (the user's choice, between a first draft of 10 and a second of 26).
+- [x] **Creatures described but forgotten** (`game/told.py`): added after any action if the reply has them threaten the party.
+- [ ] *(watch)* Meetings in the simulation (fights to the death, without potions): parties of two or four lose 0-4%, one character
+      5-17%. Hardest for one of level 3: a giant toad (64%) and a brown bear (47%), which only come on a "hard" roll.
+- [ ] *(later)* The place is read from words, in English only. A place kept with the story (as the journal keeps people) would be surer.
 - [ ] *(later)* Creatures that hide during a fight (goblin, shadow) or pass for an object (gargoyle, animated armor, gelatinous cube).
 - [ ] *(later)* A harpy's song and a sea hag's Death Glare (they can end a low-level party outright), a ghost's possession,
       throwing a caught missile back, cutting or burning a web.

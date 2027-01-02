@@ -12,6 +12,14 @@ from app.rules.character import RuleError
 class PartyEventsMixin:
     """Methods of GameTurnManager. They rely on its helpers (_mutate, _commit, ...)."""
 
+    async def set_encounters(self, player: AuthPlayer, how_often: str) -> dict:
+        """Host only: how often creatures cross the party's path. From the next turn."""
+        self._require_host(player)
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            session.encounters = how_often
+        return await self._publish_snapshot(player.session_id)
+
     async def propose_rest(self, player: AuthPlayer, kind: str, approach: str = "") -> dict:
         """Propose a party decision: a rest, or a way out of the current fight."""
 

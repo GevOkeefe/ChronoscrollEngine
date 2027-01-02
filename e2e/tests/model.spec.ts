@@ -10,6 +10,16 @@ test("a model's reply is shown as it is written, can be stopped, and is remember
   const model = page.getByLabel(/^DM model/);
   await model.selectOption({ label: "stand-in" });
   await expect(model).toBeEnabled();
+  const encounters = page.getByLabel("Encounters on the road");
+  await expect(encounters).toHaveValue("sometimes");
+  await encounters.selectOption("often");
+  await expect(encounters).toBeEnabled();
+  await page.reload(); // the server keeps it
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(encounters).toHaveValue("often");
+  await expectTidy(page, "the settings");
+  await encounters.selectOption("off"); // the rest of this story is quiet
+  await expect(encounters).toBeEnabled();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
   const draft = page.locator(".pending .narrative");

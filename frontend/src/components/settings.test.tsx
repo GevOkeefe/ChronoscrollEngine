@@ -48,7 +48,7 @@ const openIt = async (props: Parameters<typeof Page>[0] = {}) => {
 
 test("the host finds every setting; another player only reads who the DM is", async () => {
   await openIt();
-  for (const name of ["Dungeon Master", /DM model/, "Replies", "Keep a journal for the AI", "Theme", "Text size"]) {
+  for (const name of ["Dungeon Master", /DM model/, "Replies", "Encounters on the road", "Keep a journal for the AI", "Theme", "Text size"]) {
     expect(screen.getByLabelText(name, { selector: "select, input" })).toBeTruthy();
   }
   expect(screen.getByText(/Tokens: 9k in/)).toBeTruthy();
@@ -67,6 +67,7 @@ test("a person as DM hides what only concerns the AI", async () => {
   await openIt({ snapshot: table({ dm_player_id: "p2" }) });
   expect(screen.queryByLabelText(/DM model/)).toBeNull();
   expect(screen.queryByLabelText("Replies")).toBeNull();
+  expect(screen.queryByLabelText("Encounters on the road")).toBeNull();
   expect(screen.queryByLabelText("Keep a journal for the AI")).toBeNull();
 });
 

@@ -133,6 +133,8 @@ class Encounter(BaseModel):
     stealth: dict[str, int] = Field(default_factory=dict)
     stealth_left: int = 0
     surprised: list[str] = Field(default_factory=list)
+    # Travelling actions since creatures last appeared, see `game/wandering.py`.
+    quiet: int = 0
 
     @property
     def active_id(self) -> str | None:

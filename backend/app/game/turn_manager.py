@@ -580,6 +580,7 @@ class GameTurnManager(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
             journal=session.journal if session.journal_on else {},
+            encounters=session.encounters if intent["type"] == "free" else "off",
             draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[
                 HistoryEntry(

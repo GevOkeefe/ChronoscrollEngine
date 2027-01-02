@@ -109,6 +109,7 @@ class DmActionsMixin:
         if len(encounter.enemies) >= MAX_LISTED_ENEMIES:
             encounter.enemies = self.living_enemies()
         encounter.spawned += 1
+        encounter.quiet = 0
         if name and name.strip().lower() in NO_NAME:
             name = None
         chosen = (name or f"{monster.name} {encounter.spawned}")[:40]
@@ -133,6 +134,8 @@ class DmActionsMixin:
         levels (this game's own limit, so that a story cannot bury the players). One
         creature alone may be worth half as much again.
         """
+        if self.met_by_chance:
+            raise RuleError("Creatures have just appeared. Tell of those, and add no others")
         if not 1 <= count <= MAX_LIVING_ENEMIES:
             raise RuleError(f"Choose between 1 and {MAX_LIVING_ENEMIES} creatures")
         monster = find_monster(monster_key)
@@ -179,19 +182,22 @@ class DmActionsMixin:
             f"{', '.join(examples(level, self.lone_limit()))}"
         )
 
-    def _room_for(self, xp: int) -> int:
+    def _room_for(self, xp: int, budget: int | None = None) -> int:
         """How many more creatures of this experience value the fight can hold."""
         present = [MONSTERS[e.monster].xp for e in self.living_enemies()]
-        party = sum(c.status != "dead" for c in self.state.characters.values())
-        shift = -1 if party < 3 else 1 if party > 5 else 0
+        budget = self.encounter_budget() if budget is None else budget
         fits = 0
         for more in range(1, MAX_LIVING_ENEMIES - len(present) + 1):
-            count = len(present) + more
-            row = next(i for i, (least, _) in enumerate(CROWD_FACTORS) if count >= least)
-            factor = CROWD_FACTORS[row + shift][1]
-            if (sum(present) + more * xp) * factor <= self.encounter_budget():
+            if self.adjusted([*present, *[xp] * more]) <= budget:
                 fits = more
         return fits
+
+    def adjusted(self, worth: list[int]) -> float:
+        """What these creatures are worth together against a party of this size."""
+        party = sum(c.status != "dead" for c in self.state.characters.values())
+        shift = -1 if party < 3 else 1 if party > 5 else 0
+        row = next(i for i, (least, _) in enumerate(CROWD_FACTORS) if len(worth) >= least)
+        return sum(worth) * CROWD_FACTORS[row + shift][1]
 
     def encounter_budget(self) -> int:
         """The total experience value of enemies this party may face at once."""

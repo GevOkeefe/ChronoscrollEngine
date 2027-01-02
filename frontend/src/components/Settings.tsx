@@ -3,6 +3,7 @@ import { ReaderSettings } from "../reader";
 import { TurnAlertToggle } from "../useTurnAlert";
 import { useConfirm } from "./Confirm";
 import { DmPicker } from "./DmPicker";
+import { EncounterPicker } from "./EncounterPicker";
 import { JournalSwitch } from "./Journal";
 import { Modal } from "./Modal";
 import { ModelPicker } from "./ModelPicker";
@@ -54,6 +55,7 @@ export function Settings({ snapshot, token, playerId, disabled, alerts, onAlerts
           {/* None of these matter while a person runs the game. */}
           {!dmId && <ModelPicker {...parts} />}
           {!dmId && <ReplyLengthPicker {...parts} />}
+          {!dmId && <EncounterPicker {...parts} />}
           {!dmId && isHost && <JournalSwitch snapshot={snapshot} token={token} disabled={disabled} />}
           {isHost && <TokenMeter snapshot={snapshot} />}
         </section>

@@ -11,6 +11,7 @@ from app.game.dm import (
     send_prompt_to_dm, tools_for,
 )
 from app.game.engine import GameState, TurnContext
+from app.game.state import Companion
 from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.base import LLMError, ProviderRegistry, Step, ToolCall, ToolResult
 from app.llm.mock import MockProvider
@@ -569,7 +570,8 @@ def test_a_clerk_that_fails_leaves_the_story_standing():
     )
     context = dm_context(provider)
     outcome = run(send_prompt_to_dm(context, "I attack"))
-    assert outcome.narrative.startswith("A goblin") and not context.turn.living_enemies()
+    assert outcome.narrative.startswith("A goblin")
+    assert [e.monster for e in context.turn.living_enemies()] == ["goblin"]  # by the server
 
 
 def test_a_creature_only_the_player_imagined_is_not_added():
@@ -638,11 +640,67 @@ def test_the_server_adds_the_creature_when_the_clerk_does_not(
     assert any("so they were added" in n for n in outcome.notices)
 
 
+@pytest.mark.parametrize("clerk", [True, False])
+@pytest.mark.parametrize(("reply", "monster", "count"), [
+    ("Three burly bugbears block the path and raise their clubs.", "bugbear", 3),
+    ("Two wolves step out of the brush. They snarl and circle you.", "wolf", 2),
+    ("From the dark leaps a dire wolf, straight at your throat.", "dire-wolf", 1),
+    ("You are not alone. A goblin lunges at you with a rusty blade.", "goblin", 1),
+    ("Two bandits bar your way, swords drawn. \"Your purse, friend,\" one says.", "bandit", 2),
+])
+def test_creatures_that_threaten_a_traveller_are_added(clerk, reply, monster, count):
+    provider = FakeProvider()
+    call = ToolCall("1", "spawn_enemy", {"monster": monster, "count": count})
+    _two_replies(provider, [Step(text=reply)], [Step(tool_calls=[call] if clerk else [])])
+    context = dm_context(provider)
+    for n in range(2, 5):
+        context.turn.state.characters[f"c{n}"] = hero(character_id=f"c{n}")
+    for character in context.turn.state.characters.values():
+        character.level = 3
+    outcome = run(send_prompt_to_dm(context, "I walk on"))
+    assert [e.monster for e in context.turn.living_enemies()] == [monster] * count
+    assert any("so they were added" in n for n in outcome.notices)
+
+
+@pytest.mark.parametrize("reply", [
+    "Three bugbears sit around a fire and share a roast.",
+    "A wolf howls far away.",
+    "A wolf snarls somewhere in the distance.",
+    "A tapestry shows two goblins attacking a knight.",
+    "Two guards block the gate and raise their spears.",  # only doing their duty
+    "The old man tells you how a troll attacked his mill.",
+    "\"A troll attacks everyone who goes there!\" the miller warns.",
+    "A shadow leaps across the wall as the torch flickers.",
+    "You leap over the ditch. A goblin watches you from the hill.",
+    "A rat snaps at your boot.",
+    "No goblin attacks you here.",
+    "A goblin lies asleep, its blade drawn even now.",
+    "A goblin could leap from any of these doors.",
+    "The goblins are gone, though their fire still burns.",
+])
+def test_creatures_that_do_no_harm_stay_in_the_story(reply):
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text=reply)], [])
+    context = dm_context(provider)
+    run(send_prompt_to_dm(context, "I walk on"))
+    assert not context.turn.living_enemies() and len(provider.prompts) == 1
+
+
+def test_the_partys_own_wolf_is_no_enemy():
+    provider = FakeProvider()
+    _two_replies(provider, [Step(text="The wolf growls at the dark and bares its teeth.")], [])
+    context = dm_context(provider)
+    context.turn.state.companions = [Companion(
+        id="w1", owner_id="c1", monster="wolf", name="Fang", kind="ally", hp=11, max_hp=11)]
+    run(send_prompt_to_dm(context, "I walk on"))
+    assert not context.turn.living_enemies() and len(provider.prompts) == 1
+
+
 @pytest.mark.parametrize(("action", "reply"), [
     ("I attack the goblin!", "The goblin is gone. Only its tracks are left."),
     ("I attack the goblin!", "You swing at the spot, but the goblin isn't there."),
     ("I attack the goblin!", "The goblin lies dead at your feet."),
-    ("I attack!", "A goblin leaps at you."),  # the player named nothing
+    ("I attack!", "A goblin is here."),  # the player named nothing, and it does nothing
     ("I attack the tarrasque and the troll!", "The troll towers over you."),  # too strong
 ])
 def test_the_server_adds_nothing_by_mistake(action, reply):
