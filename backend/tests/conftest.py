@@ -96,6 +96,11 @@ class FakeProvider:
             "summary": "", "people": [], "places": [], "quests": []}
         self.journal_questions: list[str] = []
         self.journal_delay = 0.0
+        # Where the party is: a dict, an exception, or a list of them used in turn. This one
+        # is no answer, so nothing comes of it.
+        self.place: dict | Exception | list = {}
+        self.place_questions: list[str] = []
+        self.place_delay = 0.0
 
     async def list_models(self):
         return [ModelInfo("one", "One"), ModelInfo("two", "Two")]
@@ -108,6 +113,13 @@ class FakeProvider:
             if isinstance(answer, Exception):
                 raise answer
             return JsonReply(answer, 700, 90)
+        if "kind" in schema["properties"]:
+            self.place_questions.append(turns[-1][1])
+            await asyncio.sleep(self.place_delay)
+            answer = self.place.pop(0) if isinstance(self.place, list) else self.place
+            if isinstance(answer, Exception):
+                raise answer
+            return JsonReply(answer)
         self.ledger_questions.append(turns[-1][1])
         if isinstance(self.ledger, Exception):
             raise self.ledger

@@ -89,8 +89,9 @@ export function JournalSwitch({ snapshot, token, disabled }: {
         Keep a journal for the AI
       </label>
       <small>
-        It remembers people, places and quests. Costs up to about 400 tokens a turn, and one more
-        model call every five turns.
+        It remembers people, places and quests, and keeps track of where the party is. Costs up to
+        about 400 tokens a turn, a small model call after each action outside a fight (about 500
+        tokens), and a larger one every five turns.
       </small>
       {error && <span className="error" role="alert">{error}</span>}
     </>

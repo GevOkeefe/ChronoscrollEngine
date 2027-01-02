@@ -184,6 +184,7 @@ While a person is DM, the AI is not asked anything:
   toolbox: add monsters, ask one character or the party to roll, harm, heal, give or
   take items and gold, set conditions and add companions.
   Tick **Lying in wait** to let new monsters [ambush](#ambush-and-surprise) the party; otherwise they never do.
+- **The place:** **Change** above the story sets [where the party is](#where-the-party-is), name and kind.
 - **Monster picker:** search the creatures by name; each shows its challenge rating, hit
   points and armour class.
 - **Whispers:** while a person is DM, the **Whispers** panel carries private messages between
@@ -544,8 +545,9 @@ value, also for games begun earlier) or **Often**. Nothing of this applies while
 - **Never** in a village, town, tavern, shop or temple, when somebody is down, or when the party has less than half of
   its hit points.
 - **Who:** creatures that live in such a place: forest, underground, ruins and graves, mountains, swamp, water, desert,
-  snow, otherwise the open road. The server reads the place from the words of your action and of the last three
-  replies, so it can be wrong now and then. Good and harmless creatures never come this way.
+  snow, otherwise the open road. A place named in your action counts first ("I walk into the forest"), then
+  [where the party is](#where-the-party-is). While nobody knows that, the server reads the words of the last three
+  replies, in English only. Good and harmless creatures never come this way.
 - **How strong:** by the official 2014 difficulty per character: easy on 1-2 of a d6, medium on 3-5, hard on 6, and
   never above this game's own limit. At most three come for one character, five for two, seven for three.
 - Then it is a fight like any other: they may lie in wait, you may have sneaked up on them, and you can flee,
@@ -1001,10 +1003,32 @@ quests met so far (up to six of each). Everyone can read it.
   that name. Nobody can write in the journal, so it cannot be used to invent facts, and the check on
   things a player only claims to see does not trust it.
 - **Cost:** up to about 400 more tokens in each DM prompt, and one more model call every five turns.
-  Both are in the token meter. The host can switch it off in **Settings**; it is then kept but not sent or updated.
+  Both are in the token meter. The host can switch it off in **Settings**; it is then kept but not sent or updated, and the game no longer
+  keeps track of [where the party is](#where-the-party-is).
 - **Not used** while a person is Dungeon Master or with the offline scripted DM. Party chat and
   whispers never reach it.
 - A small model may remember badly: check the journal now and then.
+
+## Where the party is
+
+Above the story stands where the party is, for example "The old mine · underground". The AI is told the same with every
+turn, and the place decides who [crosses your path](#encounters-on-the-road), who [comes at night](#resting) and which
+creatures the AI is offered for its own scenes.
+
+- **When:** after an action in your own words or a check outside a fight, the AI model is asked in the background where
+  the party is now. Nobody waits for the answer. If you act before it is there, it is dropped and the next question covers
+  both turns (at most the last three). On a slow local model the line can therefore lag behind.
+- **What the server accepts:** one of ten kinds (village or town, road, forest, underground, ruins, mountains, swamp,
+  water, desert, snow) and a short name. If the kind changes but the name does not, the name is dropped. An unusable
+  answer changes nothing.
+- **Corrections:** the host can **Change** the kind, but not type a name, so nobody can use it to invent facts. The check on
+  things a player only claims to see does not trust it either. A human Dungeon Master sets name and kind freely.
+- **Cost:** about 500 tokens for each question, counted in the token meter.
+- **Not asked** during a fight, with the offline scripted DM, while a person is Dungeon Master, or when the host has switched
+  the [journal](#the-journal) off. Without a person or the AI to keep it up to date, the line is hidden and nothing relies on it.
+
+Small models are right about nine times in ten: in 32 test scenes gemma-4-e4b got 30 kinds right. Its usual slip
+is a crypt that it calls "underground".
 
 ## Prompt size
 
@@ -1058,7 +1082,9 @@ The other six backgrounds are not in those rules, so their feats are this game's
 
 Any player proposes a short or long rest. Everyone chooses to sleep (elves meditate) or
 take a watch, then confirms; the host can start without waiting. Each watch may bring
-attackers. A guard who hears them wakes the party; otherwise sleepers are ambushed. An
+attackers, who fit [the place](#where-the-party-is) and are no stronger than the wolves, goblins, bandits, skeletons and
+(from level 3) orcs that come while the place is unknown. In a village, town, inn or temple nobody comes, except somebody killed by a
+shadow or a wight who [rises](#changing-shape-and-the-dead-that-rise). A guard who hears them wakes the party; otherwise sleepers are ambushed. An
 interrupted rest restores nothing. After a long rest whoever carries a [disease or a curse](#harm-that-lasts)
 makes a saving throw against it, and mummy rot lets nobody regain hit points. Sleepers taken by [surprise](#ambush-and-surprise)
 roll initiative with disadvantage.

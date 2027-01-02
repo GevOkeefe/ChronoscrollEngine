@@ -6,6 +6,7 @@ for people.
 """
 
 from app.rules.data import MONSTERS
+from app.rules.monsters import max_challenge
 
 # Words that name a place. A word that fits several places is left out.
 WORDS: dict[str, str] = {
@@ -34,6 +35,7 @@ SAFE = (
     r"blacksmith|merchants?|stables|harbou?rs?|docks|sanctuary"
 )
 ROAD = "road"  # wherever no other place was named
+SETTLEMENT = "settlement"  # among people: nobody jumps out at the party, and it has no list
 
 HABITATS: dict[str, tuple[str, ...]] = {
     "forest": (
@@ -83,6 +85,13 @@ HABITATS: dict[str, tuple[str, ...]] = {
     ),
 }
 assert all(key in MONSTERS for keys in HABITATS.values() for key in keys)
+
+
+def residents(place: str, level: int, most_xp: float) -> list[str]:
+    """Creatures that live there, within a party's challenge limit and worth no more than
+    this. Empty for a settlement, or while the place is unknown."""
+    return [key for key in HABITATS.get(place, ())
+            if MONSTERS[key].challenge <= max_challenge(level) and MONSTERS[key].xp <= most_xp]
 
 # Experience per character at which a fight counts as easy, medium, hard and deadly
 # (2014 Basic Rules, Building Combat Encounters).

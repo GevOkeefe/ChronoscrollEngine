@@ -13,7 +13,7 @@ from app.game.state import (
 from app.rules.character import Character
 from app.rules.data import MONSTERS
 from app.rules.dice import Advantage, roll_d20
-from app.rules.monsters import Attack
+from app.rules.monsters import Attack, Monster
 from app.rules.sheet import passive_perception
 
 LOUD = frozenset({"persuasion", "deception", "intimidation", "performance"})
@@ -25,6 +25,8 @@ SNEAK = "Sneak Attack"
 def named(kind: str) -> str:
     """A pattern for one or many of a kind: wolf, wolves."""
     kind = kind.lower()
+    if "'" in kind:  # a will-o'-wisp, with whatever apostrophe and with or without hyphens
+        return re.escape(kind).replace("'", "['’]").replace(r"\-", "[- ]") + "s?"
     if kind.endswith("f"):
         return re.escape(kind[:-1]) + "(?:f|ves)"
     return re.escape(kind) + "(?:e?s)?"
@@ -104,7 +106,7 @@ class AmbushMixin:
             )
         if self.human_dm and not self.lying_in_wait:
             return ""
-        if not self.human_dm and (monster.stealth is None or self._expected(monster.name)):
+        if not self.human_dm and (monster.stealth is None or self._expected(monster)):
             return ""
         skill = monster.initiative if monster.stealth is None else monster.stealth
         roll = roll_d20(skill, "none", self.rng)
@@ -119,10 +121,11 @@ class AmbushMixin:
             FAILED if caught else PASSED,
         )
 
-    def _expected(self, kind: str) -> bool:
+    def _expected(self, monster: Monster) -> bool:
         """Whether the party knew that such a creature was about."""
-        return self.looks_for_trouble or bool(
-            re.search(rf"\b{named(kind.split()[-1])}\b", self.lately, re.IGNORECASE)
+        return self.looks_for_trouble or any(
+            re.search(rf"\b{named(name.split()[-1])}\b", self.lately, re.IGNORECASE)
+            for name in monster.called
         )
 
     def begin_hidden(self) -> None:

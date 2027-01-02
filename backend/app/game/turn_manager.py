@@ -34,6 +34,8 @@ from app.game.human_dm import HumanDmMixin
 from app.game.journal_keeper import JournalMixin
 from app.game.loot import SEARCH_EVERY, search, take
 from app.game.party_events import PartyEventsMixin
+from app.game.place import place_of
+from app.game.place_keeper import ASKED_AFTER, PlaceMixin
 from app.game.session_actor import Hub, SessionCoordinator
 from app.game.turn_clock import Clock, TurnClockMixin, Watched
 from app.llm.base import LLMError, ProviderRegistry
@@ -63,7 +65,7 @@ Change = Callable[[AsyncSession, SessionRow, GameState], Awaitable[None]]
 
 
 class GameTurnManager(
-    CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, TurnClockMixin
+    CharactersMixin, PartyEventsMixin, HumanDmMixin, JournalMixin, PlaceMixin, TurnClockMixin
 ):
     def __init__(
         self,
@@ -102,6 +104,7 @@ class GameTurnManager(
         # Journal updates running in the background, and (failures in a row, last turn).
         self._journals: dict[str, asyncio.Task] = {}
         self._journal_failures: dict[str, tuple[int, int]] = {}
+        self._places: dict[str, asyncio.Task] = {}  # questions about the place, likewise
         # Turn timers, their tasks, and a turn the timer failed to move past.
         self._clocks: dict[str, Clock] = {}
         self._clock_tasks: set[asyncio.Task] = set()
@@ -561,6 +564,8 @@ class GameTurnManager(
                 action_text=action_text, intent=intent.model_dump(),
                 end_turn=ends_turn and intent.type == "free" and not human,
             )
+            if not fighting and intent.type in ASKED_AFTER:
+                self._keep_place(session)
             return await self._turn_response(session_id, row, duplicate=False)
 
     async def _narrate_and_commit(
@@ -579,7 +584,7 @@ class GameTurnManager(
         context = None if human else DMContext(
             provider=self._registry.get(session.provider_id), model=session.model_id,
             turn=turn, title=session.title, scene=scene, reply_length=session.reply_length,
-            journal=session.journal if session.journal_on else {},
+            journal=session.journal if session.journal_on else {}, place=place_of(session),
             encounters=session.encounters if intent["type"] == "free" else "off",
             draft=Draft(lambda text: self._hub.turn_draft(session.id, text)),
             history=[

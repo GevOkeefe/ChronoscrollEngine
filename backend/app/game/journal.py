@@ -118,7 +118,7 @@ async def ask(
     return reply
 
 
-def _tidy(value: object, limit: int) -> str:
+def one_line(value: object, limit: int) -> str:
     """One plain line of at most `limit` characters, without invisible characters."""
     if not isinstance(value, str):
         return ""
@@ -132,14 +132,14 @@ def _tidy(value: object, limit: int) -> str:
 
 
 def _short_summary(value: object) -> str:
-    text = _tidy(value, 4 * MAX_SUMMARY)
+    text = one_line(value, 4 * MAX_SUMMARY)
     if len(text) <= MAX_SUMMARY:
         return text
     ends = [m.end() for m in SENTENCE_END.finditer(text) if m.end() <= MAX_SUMMARY]
-    return text[:ends[-1]] if ends else _tidy(text, MAX_SUMMARY)
+    return text[:ends[-1]] if ends else one_line(text, MAX_SUMMARY)
 
 
-def _key(name: str) -> str:
+def name_key(name: str) -> str:
     return name.casefold().removeprefix("the ").strip()
 
 
@@ -158,17 +158,17 @@ def merge(journal: Journal, data: dict, characters: set[str]) -> Journal | None:
         return None
     result = journal.model_copy(deep=True)
     result.summary = summary
-    barred = {_key(name) for name in characters}
+    barred = {name_key(name) for name in characters}
     for kind in KINDS:
         entries: list[Entry] = getattr(result, kind)
         for row in data[kind][:2 * MAX_ENTRIES]:
             if not isinstance(row, dict):
                 continue
-            name, note = _tidy(row.get("name"), MAX_NAME), _tidy(row.get("note"), MAX_NOTE)
-            key = _key(name)
+            name, note = one_line(row.get("name"), MAX_NAME), one_line(row.get("note"), MAX_NOTE)
+            key = name_key(name)
             if not key or key in barred or f"{kind}:{key}" in result.removed:
                 continue
-            known = next((e for e in entries if _key(e.name) == key), None)
+            known = next((e for e in entries if name_key(e.name) == key), None)
             if known:
                 entries.remove(known)
             elif len(entries) >= MAX_ENTRIES:
@@ -189,11 +189,11 @@ def remove(journal: Journal, kind: str, name: str) -> Journal | None:
         result.summary = ""
         return result if journal.summary else None
     entries: list[Entry] = getattr(result, kind)
-    known = next((e for e in entries if _key(e.name) == _key(name)), None)
+    known = next((e for e in entries if name_key(e.name) == name_key(name)), None)
     if known is None:
         return None
     entries.remove(known)
-    result.removed = [*result.removed, f"{kind}:{_key(known.name)}"][-MAX_REMOVED:]
+    result.removed = [*result.removed, f"{kind}:{name_key(known.name)}"][-MAX_REMOVED:]
     return result
 
 

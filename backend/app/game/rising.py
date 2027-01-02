@@ -25,11 +25,9 @@ class RisingMixin:
         other = MONSTERS.get(MONSTERS[enemy.monster].changes_to)
         if other is None or enemy.hp >= enemy.max_hp:
             return False
-        before, old = enemy.name, MONSTERS[enemy.monster]
         enemy.monster, enemy.armor_class = other.key, other.armor_class
-        enemy.name = enemy.name.replace(old.name, other.name)[:40]
-        kind = other.key.partition("-")[0]
-        self.record(f"{before} changes shape: half human, half beast, a {kind}", FAILED)
+        kind = other.called[0].lower()
+        self.record(f"{enemy.name} changes shape: half human, half beast, a {kind}", FAILED)
         return True
 
     def change_back(self, enemy: Enemy) -> str:

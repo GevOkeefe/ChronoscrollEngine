@@ -112,7 +112,7 @@ class DmActionsMixin:
         encounter.quiet = 0
         if name and name.strip().lower() in NO_NAME:
             name = None
-        chosen = (name or f"{monster.name} {encounter.spawned}")[:40]
+        chosen = (name or f"{monster.called[0]} {encounter.spawned}")[:40]
         taken = {text.lower() for e in encounter.enemies for text in (e.id, e.name)}
         if chosen.lower() in taken:
             chosen = f"{chosen[:34]} ({encounter.spawned})"
@@ -127,6 +127,11 @@ class DmActionsMixin:
         encounter.enemies = [*encounter.enemies, enemy]
         return self.record(f"{enemy.name} (id {enemy.id}) joins the encounter")
 
+    def _made_up(self, monster: Monster) -> bool:
+        """Whether only the player spoke of such a creature."""
+        words = {monster.key, *(name.lower().split()[-1] for name in monster.called)}
+        return bool(words & self.imagined)
+
     def spawn_group(self, monster_key: str, name: str | None = None, count: int = 1) -> str:
         """Bring in several creatures of one kind, as many as the party can face.
 
@@ -139,12 +144,14 @@ class DmActionsMixin:
         if not 1 <= count <= MAX_LIVING_ENEMIES:
             raise RuleError(f"Choose between 1 and {MAX_LIVING_ENEMIES} creatures")
         monster = find_monster(monster_key)
-        if monster and {monster.name.lower().split()[-1], monster.key} & self.imagined:
+        if monster and self._made_up(monster):
             raise RuleError(
                 f"{monster.name} was only the player's idea: nothing has brought one here. "
                 "Describe none."
             )
-        if monster and name and name.strip().lower().rstrip("s") == monster.name.lower():
+        if monster and name and name.strip().lower().rstrip("s") in (
+            kind.lower() for kind in (monster.name, *monster.called)
+        ):
             name = None  # "goblins" is the kind, not a name
         if monster and not self.living_enemies():
             self._allow_alone(monster)

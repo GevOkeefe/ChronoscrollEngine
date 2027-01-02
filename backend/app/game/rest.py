@@ -5,13 +5,17 @@ something may come out of the dark. The engine decides what happens; the DM tell
 from app.game import combat, companions
 from app.game.engine import RestProposal, TurnContext
 from app.rules.character import Character, RuleError
+from app.rules.habitats import SETTLEMENT, residents
 
 WATCH_DC = 12
 # Per watch shift, a d20 roll at or below this brings an encounter.
 ENCOUNTER_ON = {"long": 3, "short": 2}
 SHIFTS = {"long": 3, "short": 1}
 SHIFT_NAMES = ("first watch", "second watch", "third watch")
+# Who comes while nobody knows where the party is. Elsewhere it is whoever lives there and is
+# no stronger than these.
 NIGHT_PROWLERS = ("wolf", "goblin", "bandit", "skeleton", "orc")
+PROWLER_XP, STRONG_PROWLER_XP = 50, 100  # from level 3 on
 MAX_ATTACKERS = 4
 
 
@@ -31,9 +35,11 @@ def check_can_rest(turn: TurnContext) -> None:
         raise RuleError(f"{', '.join(dying)} must be stabilised or healed first")
 
 
-def _spawn_attackers(turn: TurnContext, resting: list[Character]) -> None:
+def _spawn_attackers(turn: TurnContext, resting: list[Character], place: str) -> None:
     level = max(c.level for c in resting)
     pool = NIGHT_PROWLERS if level >= 3 else NIGHT_PROWLERS[:4]
+    if place:
+        pool = residents(place, level, STRONG_PROWLER_XP if level >= 3 else PROWLER_XP)
     monster = pool[turn.die(len(pool)) - 1]
     count = min(MAX_ATTACKERS, (len(resting) + 1) // 2 + (1 if level >= 3 else 0))
     for _ in range(count):
@@ -67,8 +73,11 @@ def _song(turn: TurnContext, resting: list[Character]) -> bool:
     return any(c.has("song_of_rest") and c.hp > 0 and not turn.is_stone(c) for c in resting)
 
 
-def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
-    """Play the rest out on the scratch state. Returns False if it was interrupted."""
+def resolve_night(turn: TurnContext, proposal: RestProposal, place: str = "") -> bool:
+    """Play the rest out on the scratch state. Returns False if it was interrupted.
+
+    Among people (`place` is a settlement) only the risen dead come for the party.
+    """
     check_can_rest(turn)
     kind = proposal.kind
     resting = participants(turn)
@@ -95,10 +104,10 @@ def resolve_night(turn: TurnContext, proposal: RestProposal) -> bool:
         turn.record(f"{label.capitalize()}: {names} on guard")
         if shift == rise_at:
             turn.rise(risen)
-        elif turn.die(20) > ENCOUNTER_ON[kind]:
+        elif place == SETTLEMENT or turn.die(20) > ENCOUNTER_ON[kind]:
             continue
         else:
-            _spawn_attackers(turn, resting)
+            _spawn_attackers(turn, resting, place)
         sleepers = [c for c in resting if c not in watchers]
         trancers = [c for c in sleepers if c.race == "elf" and c.hp > 0]
         if _raise_alarm(turn, watchers, trancers):

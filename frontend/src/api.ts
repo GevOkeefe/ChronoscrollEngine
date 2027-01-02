@@ -277,6 +277,14 @@ export type JournalKind = "people" | "places" | "quests";
 export type Journal = { summary: string }
   & Record<JournalKind, { name: string; note: string; done: boolean }[]>;
 
+/** The kinds of place the game knows, as the server calls them. */
+export const PLACES = {
+  settlement: "Village or town", road: "Road or open country", forest: "Forest",
+  underground: "Underground", ruins: "Ruins or graves", mountains: "Mountains or hills",
+  swamp: "Swamp", water: "Water or shore", desert: "Desert", snow: "Snow and ice",
+};
+export type PlaceKind = keyof typeof PLACES;
+
 export interface Snapshot {
   version: number;
   session: {
@@ -314,6 +322,8 @@ export interface Snapshot {
   /** What the model has used in this game so far. */
   usage?: { input: number; output: number; cached: number; turns: number };
   journal?: Journal;
+  /** Where the party is; null while the game does not know. */
+  place?: { kind: PlaceKind; name: string } | null;
   companions?: Companion[];
   spells?: ActiveSpell[];
   chat?: ChatMessage[];

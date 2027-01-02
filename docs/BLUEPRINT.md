@@ -50,6 +50,7 @@ CREATE TABLE sessions (                         -- "Session"
   journal      jsonb        NOT NULL DEFAULT '{}',     -- summary, people, places, quests
   journal_through integer   NOT NULL DEFAULT 0,        -- last turn the journal covers
   journal_on   boolean      NOT NULL DEFAULT true,     -- the host's switch
+  place        jsonb        NOT NULL DEFAULT '{}',     -- kind, name, last turn it covers
   turn_seconds integer      NOT NULL DEFAULT 0,        -- turn timer: 0 (off), 60, 120, 300
   encounter    jsonb        NOT NULL,
   version      integer      NOT NULL,           -- bumps on every change
@@ -488,7 +489,8 @@ creatures alike; `combat.sync` gives them disadvantage on initiative, and the tr
 What the party already knew of is judged by plain words in the action and the last three turns. A human DM decides with a box instead.
 
 Chance meetings live in `game/wandering.py`. Before the model is asked about a free action, `send_prompt_to_dm` lets
-`chance_meeting` decide whether the action travels, where the party is (words in the action, then in the last three replies)
+`chance_meeting` decide whether the action travels, where the party is (words in the action, then the stored place, then words in
+the last three replies)
 and whether a hidden d20 brings somebody; `Encounter.quiet` counts the travelling actions since creatures last appeared.
 `rules/habitats.py` holds the places, their creatures and the official difficulty per character. Whoever comes joins through
 `bring_in`, so surprise works as usual; the prompt names them, and the model can neither add others nor attack before
@@ -565,6 +567,13 @@ turns `journal_keeper` starts a background task, outside the session queue, that
 model for updates; the server merges them by name into the row as it then stands, without
 bumping `version`, so neither a turn in progress nor the host's removals are lost. The
 prompt carries at most 1,600 characters of it, for player actions only.
+
+Where the party is (`game/place.py`, `sessions.place`, migration 0025) is kept the same way by `place_keeper`, but after every
+free action or check outside a fight. The model answers with a kind and a name; `settle` accepts only kinds that
+`rules/habitats.py` knows and drops a name that did not change along with the kind. There is one question per game at a time: the next turn
+cancels the one before and reads its turns as well, and an answer is stored only if nothing newer is. `place_of` returns an
+unknown place when nobody keeps it up to date, so callers need no checks of their own. It reaches the prompt, chance meetings and
+the night's attackers (`residents`). `PATCH /api/session/{id}/place` corrects it: the kind for the host, the name for a human DM only.
 
 A human can replace the model (`sessions.dm_player_id`, migration 0009). Turns then
 commit with an empty narrative until answered, the DM's tools reuse `execute_tool`

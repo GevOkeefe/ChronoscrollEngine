@@ -49,7 +49,7 @@ def test_a_wounded_werewolf_spends_a_turn_on_changing():
     acts(turn)
     assert "changes shape" in log(turn) and turn.actor.hp == hp
     assert (wolf.monster, wolf.armor_class, wolf.id) == ("werewolf-hybrid", 12, key)
-    assert wolf.hp == wolf.max_hp - 10 and "Hybrid" in wolf.name
+    assert wolf.hp == wolf.max_hp - 10 and wolf.name == "Werewolf 1"
     acts(turn, MISS, MISS)
     assert "(Bite)" in log(turn) and "(Claws)" in log(turn)
 

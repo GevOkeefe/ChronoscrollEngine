@@ -9,6 +9,7 @@ import {
 } from "./useTurnAlert";
 import { Journal } from "./components/Journal";
 import { Settings } from "./components/Settings";
+import { PlaceLine } from "./components/PlaceLine";
 import { ActionBar, NarrativeLog, type Shortcut } from "./components/Adventure";
 import { CharacterSheet } from "./components/CharacterSheet";
 import { CharacterCreator } from "./components/CharacterCreator";
@@ -154,6 +155,10 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
     />
   );
   const isDm = dmId === seat.playerId;
+  const placeLine = (
+    <PlaceLine snapshot={snapshot} token={seat.token} playerId={seat.playerId}
+      isHost={isHost} disabled={offline} />
+  );
   const turnOf = activeTurnId(snapshot);
   const turnPlayer = snapshot.characters.find((c) => c.id === turnOf)?.player_id;
   const nudgeTurn = mine && turnPlayer && turnPlayer !== seat.playerId && !offline
@@ -295,6 +300,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
         <div className="columns">
           <aside>{dmPanel}</aside>
           <main className="story">
+            {placeLine}
             <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} history={history} />
           </main>
           <aside>
@@ -402,6 +408,7 @@ function Game({ seat, onLeave }: { seat: Seat; onLeave: (forget?: boolean) => vo
             }}
           />
           <main className="story">
+            {placeLine}
             <NarrativeLog snapshot={snapshot} activeTurn={game.activeTurn} onStop={stopTurn} history={history} />
             {game.failure && (
               <p className="error" role="alert">

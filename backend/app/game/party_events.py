@@ -4,6 +4,7 @@ from app.game import combat, repository
 from app.game.common import AuthPlayer, GameError
 from app.game.encounter import ENCOUNTER_KINDS, check_can_leave, conscious, resolve_departure
 from app.game.engine import GameState, RestPlan, RestProposal, TurnContext
+from app.game.place import place_of
 from app.game.rest import activities, check_can_rest, participants, resolve_night
 from app.models import SessionRow, new_id
 from app.rules.character import RuleError
@@ -181,7 +182,7 @@ class PartyEventsMixin:
             scene = f"{action} {'It works.' if ended else 'It fails and the fight goes on.'}"
             intent = {"type": "encounter", "choice": kind}
         else:
-            completed = resolve_night(turn, proposal)
+            completed = resolve_night(turn, proposal, place_of(session).kind)
             action = f"The party settles down for a {kind} rest."
             scene = (
                 f"The party completes a {kind} rest." if completed

@@ -13,7 +13,9 @@ from app.game.state import (
 from app.game.told import FIGHTING
 from app.rules.character import RuleError
 from app.rules.data import MONSTERS
-from app.rules.habitats import DIFFICULTY, HABITATS, OPEN_COUNTRY, ROAD, SAFE, WORDS
+from app.rules.habitats import (
+    DIFFICULTY, HABITATS, OPEN_COUNTRY, ROAD, SAFE, SETTLEMENT, WORDS,
+)
 from app.rules.monsters import max_challenge
 
 OFF, SOMETIMES, OFTEN = "off", "sometimes", "often"
@@ -65,7 +67,7 @@ def travels(action: str) -> bool:
         other.search(action) for other in (_STAYS, FIGHTING, SHOPPING, LOOTING))
 
 
-def _named_place(text: str) -> str | None:
+def named_place(text: str) -> str | None:
     """The wild place a text speaks of last, or the open road."""
     last = {place: max((m.start() for m in words.finditer(text)), default=-1)
             for place, words in _PLACES.items()}
@@ -75,21 +77,24 @@ def _named_place(text: str) -> str | None:
     return ROAD if _OPEN.search(text) else None
 
 
-def where(action: str, replies: list[str]) -> str | None:
+def where(action: str, replies: list[str], remembered: str = "") -> str | None:
     """The kind of place the party is in; None where nothing should jump out at it.
 
-    The player's words count first, then the latest reply that names a place at all.
+    The player's words count first: they say where the party is going. Then the place the
+    game remembers; without one, the latest reply that names a place at all.
     """
     action = _LOST.sub("ruins", _LEFT_BEHIND.sub(" ", action))
     if _SAFE.search(action):
         return None
-    if place := _named_place(action):
+    if place := named_place(action):
         return place
+    if remembered:
+        return None if remembered == SETTLEMENT else remembered
     for reply in reversed(replies):
         reply = _LOST.sub("ruins", _LEFT_BEHIND.sub(" ", reply))
         if _SAFE.search(reply):
             return None
-        if place := _named_place(reply):
+        if place := named_place(reply):
             return place
     return ROAD
 
@@ -105,12 +110,14 @@ def fit_to_travel(state: GameState) -> bool:
 class WanderingMixin:
     """The part of TurnContext that lets creatures cross the party's path."""
 
-    def chance_meeting(self, action: str, how_often: str, replies: list[str]) -> str:
+    def chance_meeting(
+        self, action: str, how_often: str, replies: list[str], remembered: str = "",
+    ) -> str:
         """Who comes, for the Dungeon Master to tell; empty when nobody does."""
         encounter = self.state.encounter
         if how_often not in COMES_ON or self.living_enemies() or not travels(action):
             return ""
-        place = where(action, replies)
+        place = where(action, replies, remembered)
         if place is None:
             return ""
         encounter.quiet += 1
@@ -130,7 +137,7 @@ class WanderingMixin:
         fitting = {
             key: count for key in HABITATS[place]
             if MONSTERS[key].challenge <= limit
-            and not {key, MONSTERS[key].name.lower().split()[-1]} & self.imagined
+            and not self._made_up(MONSTERS[key])
             and (count := min(
                 self._room_for(MONSTERS[key].xp, most), CROWD_BASE + CROWD_EACH * len(party)))
         }

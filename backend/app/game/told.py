@@ -9,6 +9,7 @@ import re
 
 from app.game.ambush import named
 from app.rules.data import MONSTERS
+from app.rules.monsters import find_monster
 
 # A player who goes for a fight in their own words.
 FIGHTING = re.compile(
@@ -57,21 +58,26 @@ _NO_FOES = frozenset({
 })
 _WORTHY_XP = 25  # a rat that snaps at a boot is no fight
 _MOST_KINDS = 3
+# What a story calls each creature, and its key: a werewolf is the one in human form.
+_CALLED = tuple(
+    (name, key) for key, monster in MONSTERS.items() for name in monster.called
+    if find_monster(name) is monster)
 _NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 
-def threatens(narrative: str, key: str, allies: set[str]) -> bool:
+def threatens(narrative: str, kind: str, allies: set[str]) -> bool:
     """Whether the reply has this creature go for the party, here and now."""
-    monster = MONSTERS[key]
+    monster = find_monster(kind)
+    key = monster.key
     if key in _NO_FOES or monster.xp < _WORTHY_XP:
         return False
     ours = "|".join(re.escape(name) for name in ("you", "I", "your", *sorted(allies)))
     # "You leap past a goblin": that is no threat by the goblin.
     threat = re.compile(rf"\b{_THREAT}\b", re.IGNORECASE)
     by_party = re.compile(rf"\b(?:{ours})\s+(?:[a-z]+ly\s+)?{_THREAT}\b", re.IGNORECASE)
-    about = re.compile(rf"{_BEFORE}{named(monster.name)}\b", re.IGNORECASE)
+    about = re.compile(rf"{_BEFORE}{named(kind)}\b", re.IGNORECASE)
     goes_on = re.compile(
-        rf"\s*(?:they|it|its|their|one|both|the {named(monster.name.split()[-1])})\b",
+        rf"\s*(?:they|it|its|their|one|both|the {named(kind.split()[-1])})\b",
         re.IGNORECASE)
     sentences = [s for s in re.split(r"[.!?\n]+", _SPOKEN.sub(" ", narrative)) if s.strip()]
     for index, sentence in enumerate(sentences):
@@ -97,27 +103,27 @@ def missing_creatures(
     named. That one goes first: "the shadow" in a reply is rarely the undead.
     """
     fighting = bool(FIGHTING.search(action))
-    spoken = f"{narrative} {action}".lower()
+    spoken = f"{narrative} {action}".lower().replace("’", "'")
     found: list[str] = []
     meant: list[str] = []
-    for key, monster in MONSTERS.items():
-        kind = monster.name.lower()
+    for name, key in _CALLED:
+        kind = name.lower()
         if key in known or kind.split()[-1] in imagined or key in imagined:
             continue
         if kind.split()[-1][:-1] not in spoken and not re.search(_NAMELESS, spoken):
             continue  # spares hundreds of searches
         pattern = named(kind)
         if re.search(_BEFORE + pattern + r"\b", narrative, re.IGNORECASE) and (
-            fighting or threatens(narrative, key, allies)
+            fighting or threatens(narrative, name, allies)
         ):
-            found.append(monster.name)
+            found.append(name)
         if fighting and re.search(rf"\b{pattern}\b", action, re.IGNORECASE) and any(
             not {"no", "not", "never"} & set(there[0].lower().split())
             for there in re.finditer(
                 rf"{_BEFORE}(?:{_NAMELESS}|{re.escape(kind.split()[-1])})s?\b",
                 narrative, re.IGNORECASE)
         ):
-            meant.append(monster.name)
+            meant.append(name)
     # "A dire wolf" is no wolf as well.
     whole = [k for k in found if not any(
         k != other and f" {k.lower()} " in f" {other.lower()} " for other in found)]
@@ -134,8 +140,7 @@ def _stands_there(narrative: str, kind: str) -> bool:
 def how_many(narrative: str, action: str, kind: str, allies: set[str]) -> int:
     """How many of them the server adds by itself; 0 if the words leave any doubt."""
     meant = re.search(rf"\b{named(kind)}\b", action, re.IGNORECASE)
-    key = next(k for k, m in MONSTERS.items() if m.name == kind)
-    if not (meant and _stands_there(narrative, kind) or threatens(narrative, key, allies)):
+    if not (meant and _stands_there(narrative, kind) or threatens(narrative, kind, allies)):
         return 0
     several = re.search(
         rf"\b({'|'.join(_NUMBERS)})\s+(?:[a-z-]+\s+){{0,2}}?{named(kind.split()[-1])}\b",

@@ -91,6 +91,7 @@ def create_app(
         finally:
             await app.state.manager.stop_clocks()
             await app.state.manager.stop_journals()
+            await app.state.manager.stop_places()
             await app.state.registry.aclose()
             await engine.dispose()
 

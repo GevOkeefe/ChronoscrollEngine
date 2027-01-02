@@ -16,6 +16,8 @@ from app.game.draft import Draft
 from app.game.engine import LOOTING, SHOPPING, TurnContext
 from app.game.journal import prompt_section
 from app.game.ledger import apply_story_changes
+from app.game.place import Place
+from app.game.place import prompt_section as place_line
 from app.game.prompt_state import state_json
 from app.game.reply_length import prompt_line, reply_cap
 from app.game.story import (  # noqa: F401 (some re-exported for callers)
@@ -30,6 +32,7 @@ from app.llm.base import (
 from app.rules.character import RuleError
 from app.rules.data import CONDITIONS, MONSTERS, SKILLS
 from app.rules.dice import Advantage
+from app.rules.habitats import residents
 from app.rules.monsters import examples, max_challenge
 
 MAX_ROUNDS = 6
@@ -48,6 +51,7 @@ SPAWN_PROMPT = (
     "Add nothing the narration does not mention. Write no story."
 )
 _SPAWN_CALLS = 3
+_MOST_RESIDENTS = 10  # creatures of the place that the DM is offered, the strongest ones
 KNOWN_FOR = 3  # turns of the story in which a creature counts as seen, so it cannot ambush
 
 SYSTEM_PROMPT = f"""You are the Dungeon Master of a fifth-edition style fantasy \
@@ -350,6 +354,7 @@ class DMContext:
     unestablished: tuple[str, ...] = ()  # things the player spoke of that are not there
     reply_length: str = "normal"  # the host's setting: short, normal or long
     journal: dict = field(default_factory=dict)  # what the story established earlier
+    place: Place = field(default_factory=Place)  # where the party is
     encounters: str = "off"  # how often creatures cross the party's path, see `wandering`
     met: str = ""  # who has just done so
     draft: Draft | None = None  # given, the reply is shown while it is being written
@@ -377,6 +382,8 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
     turn = context.turn
     results = "\n".join(f"- {fence(line)}" for line in turn.log) or "- none"
     sections = [f"Adventure: {fence(context.title)}"]
+    if line := place_line(context.place):
+        sections.append(line)
     if include_story:
         told = story(context.history, bool(context.scene))
         # Events are told without it: small models copy whatever they were shown.
@@ -392,9 +399,11 @@ def build_prompt(context: DMContext, action: str, include_story: bool = True) ->
                 f"enemies together at most {turn.encounter_budget()} XP."
             )
         else:
+            known = residents(context.place.kind, level, turn.lone_limit())
+            fitting = known[-_MOST_RESIDENTS:] or examples(level, turn.lone_limit())
             sections.append(
                 "Monsters for spawn_enemy: any fifth-edition SRD creature up to challenge "
-                f"rating {max_challenge(level)}, for example {', '.join(examples(level, turn.lone_limit()))}. "
+                f"rating {max_challenge(level)}, for example {', '.join(fitting)}. "
                 f"One creature alone: up to {turn.lone_limit()} XP; a group: up to "
                 f"{turn.encounter_budget()} XP "
                 "(goblin 50, orc 100, ogre 450), and a crowd counts double."
@@ -491,12 +500,12 @@ def _problem_with(narrative: str, context: DMContext) -> str | None:
         text = narrative.lower()
         names = {e.name.lower() for e in attackers}
         for enemy in attackers:
-            kind = MONSTERS[enemy.monster].name.lower()
-            # "Adult Red Dragon" may be told as just "the dragon".
-            for word in (kind, kind.split()[-1]):
-                names.add(word)
-                if word.endswith("f"):
-                    names.add(word[:-1] + "ves")  # wolf, wolves
+            for kind in MONSTERS[enemy.monster].called:
+                # "Adult Red Dragon" may be told as just "the dragon".
+                for word in (kind.lower(), kind.lower().split()[-1]):
+                    names.add(word)
+                    if word.endswith("f"):
+                        names.add(word[:-1] + "ves")  # wolf, wolves
         if not any(name in text for name in names):
             return "left out the attackers"
     return None
@@ -675,7 +684,8 @@ async def send_prompt_to_dm(context: DMContext, action: str) -> DMOutcome:
             context.turn.loot_only = True
         if context.provider.id != "mock":  # the scripted one brings its own goblins
             context.met = context.turn.chance_meeting(action, context.encounters, [
-                entry.narrative for entry in context.history[-KNOWN_FOR:]])
+                entry.narrative for entry in context.history[-KNOWN_FOR:]
+            ], context.place.kind)
     try:
         async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
             narrative = await _converse(context, action, notices, usage)

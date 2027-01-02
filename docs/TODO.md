@@ -211,8 +211,8 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [ ] *(watch)* From the simulation, lost fights before and after: a vampire spawn against three of level 4 (21%, now about 35%) and
       four of level 4 (0%, now 4%); a succubus against two of level 4 (1%, now 6%). The others changed little.
 - [ ] *(later)* A night hag's dreams, lycanthropes that become whole animals, heroes with lycanthropy changing shape.
-- [ ] *(later)* "A werewolf leaps at you" without a tool call is not noticed (`game/told.py`): the records are called
-      "Werewolf, Human Form".
+- [x] **"A werewolf leaps at you"** without a tool call is noticed (`Monster.called`, `game/told.py`): creatures are searched by
+      the names a story uses, also succubus, incubus, deep gnome and will-o'-wisp.
 
 ## Step 12: Wearing things, and magic items that work
 
@@ -275,8 +275,13 @@ with 600-character reply excerpts), the whole game state, and the monster-spawn 
 - [x] **Creatures described but forgotten** (`game/told.py`): added after any action if the reply has them threaten the party.
 - [ ] *(watch)* Meetings in the simulation (fights to the death, without potions): parties of two or four lose 0-4%, one character
       5-17%. Hardest for one of level 3: a giant toad (64%) and a brown bear (47%), which only come on a "hard" roll.
-- [ ] *(later)* The place is read from words, in English only. A place kept with the story (as the journal keeps people) would be surer.
+- [x] **Where the party is** (`game/place.py`, `game/place_keeper.py`, `components/PlaceLine.tsx`): the model is asked in the
+      background, the server checks the answer, and encounters, rests and the prompt use it. Nobody comes at night among people
+      (the user's choice).
+- [ ] *(watch)* Kinds of place right in 32 scenes: 30 with gemma-4-e4b. Reading words got 12.
+- [ ] *(later)* A list or map of visited places, with travel between them.
 - [ ] *(later)* Creatures that hide during a fight (goblin, shadow) or pass for an object (gargoyle, animated armor, gelatinous cube).
+      Decided by the user: a hidden creature is **out of reach until it is found**.
 - [ ] *(later)* A ghost's possession,
       throwing a caught missile back, cutting or burning a web.
 

@@ -134,6 +134,14 @@ class Monster:
             return "resistant"
         return "vulnerable" if damage_type in self.vulnerabilities else None
 
+    @property
+    def called(self) -> tuple[str, ...]:
+        """The names a story uses: "Werewolf" rather than "Werewolf, Hybrid Form"."""
+        name = re.sub(r" \(.*\)$|, [\w ]+ Form$", "", self.name)
+        if "'" in name:  # the one creature with more than one spelling
+            return name, "Will-o'-the-Wisp"
+        return tuple(name.split("/"))
+
 
 def _damage(action: dict) -> tuple[tuple[str, str], ...]:
     parts = []
@@ -399,14 +407,15 @@ _BY_SLUG = {_slug(m.name): m for m in MONSTERS.values()} | {
 
 
 def _short_names() -> dict[str, Monster]:
-    """"Werewolf" is one in human form, "succubus" half of a name."""
+    """What a story calls a creature, where its record has a longer name. "Werewolf" is one
+    in human form, "succubus" half of a name."""
     short = {}
     for key, monster in MONSTERS.items():
         kind, _, form = key.rpartition("-")
         if form in ("human", kind):
             short[kind] = monster
-        if "/" in monster.name:
-            short |= {_slug(part): monster for part in monster.name.split("/")}
+        for name in monster.called:
+            short.setdefault(_slug(name), monster)
     return short
 
 

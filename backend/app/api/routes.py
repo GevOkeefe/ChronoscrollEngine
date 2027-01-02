@@ -175,6 +175,14 @@ async def set_encounters(
     return await manager.set_encounters(player, body.encounters)
 
 
+@router.patch("/session/{session_id}/place")
+async def set_place(
+    session_id: UUID, body: schemas.PlaceSelection, player: Player, manager: Manager
+) -> dict:
+    _same_session(player, session_id)
+    return await manager.set_place(player, body.kind, body.name)
+
+
 @router.patch("/session/{session_id}/turn-timer")
 async def set_turn_timer(
     session_id: UUID, body: schemas.TurnTimerSelection, player: Player, manager: Manager

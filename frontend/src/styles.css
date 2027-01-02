@@ -148,6 +148,11 @@ aside h2 { margin-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 
 .view-switch { display: none; }
 
 /* --- story ------------------------------------------------------------- */
+.place { font-size: 0.9rem; padding-inline: 0.4rem; }
+.place > span { overflow-wrap: anywhere; margin-right: 0.5rem; }
+.place button { padding: 0.1rem 0.5rem; font-size: 0.8rem; }
+.place form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.place form > :is(input, select) { width: auto; flex: 1 1 10rem; min-width: 0; }
 .log { flex: 1; overflow-y: auto; padding-inline: clamp(0.9rem, 3vw, 2.4rem); }
 .log article { padding: 0.8rem 0; border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, var(--line), transparent) 1; }
 .action { color: var(--muted); font-style: italic; border-left: 3px solid var(--accent-deep); padding-left: 0.7rem; }

@@ -49,7 +49,8 @@ backend/app/
                         prompt, tools, model loop), told (creatures a reply describes but never adds), prompt_state (the state as the model is told it), combat, abilities, companions, encounter, rest,
                         loot, ledger, referee, prose, story (recent turns for the prompt),
                         draft (the reply while it is written), journal
-                        (what the DM remembers) and its background journal_keeper,
+                        (what the DM remembers) and its background journal_keeper, place (where the
+                        party is, as the model answers it) and its background place_keeper,
                         repository (rows <-> state), session_actor
                         (per-session ordering + event fan-out). Keep files under 800 lines.
   rules/                pure rules: dice, character, creation, data, origins, spells, spell_effects (what lasting spells do), equipment, items,

@@ -47,6 +47,14 @@ class EncountersSelection(_Body):
     encounters: Literal["off", "sometimes", "often"]
 
 
+class PlaceSelection(_Body):
+    kind: Literal[
+        "settlement", "road", "forest", "underground", "ruins", "mountains", "swamp", "water",
+        "desert", "snow",
+    ]
+    name: _text(40) | Literal[""] = ""  # from a human Dungeon Master only
+
+
 class TurnTimerSelection(_Body):
     seconds: Literal[0, 60, 120, 300]
 

@@ -1,0 +1,114 @@
+"""Keeps track of where the party is: asks after a turn, stores it, lets people correct it."""
+
+import asyncio
+import logging
+
+from sqlalchemy import func, select
+
+from app.game import place, repository
+from app.game.common import AuthPlayer, GameError
+from app.game.journal import Told, one_line
+from app.llm.base import LLMError
+from app.models import SessionRow, TurnRow
+
+logger = logging.getLogger("chronoscroll")
+
+MOST_TURNS = 3  # how many of the latest turns the model reads
+ASKED_AFTER = ("free", "check")  # the actions that can move a party
+
+
+class PlaceMixin:
+    """Methods of GameTurnManager. They rely on its helpers (_sessions, _require_host, ...)."""
+
+    def _keep_place(self, session: SessionRow) -> None:
+        """Ask in the background where the party is now: no player waits for it."""
+        if not place.asked_for(session):
+            return
+        # An answer still on its way would be out of date, and the next one reads its turns too.
+        if running := self._places.get(session.id):
+            running.cancel()
+        task = asyncio.create_task(self._place_job(session.id))
+        self._places[session.id] = task
+
+        def forget(done: asyncio.Task) -> None:
+            if self._places.get(session.id) is done:
+                del self._places[session.id]
+
+        task.add_done_callback(forget)
+
+    async def stop_places(self) -> None:
+        """At shutdown, before the database goes away."""
+        running = list(self._places.values())
+        for task in running:
+            task.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+
+    async def _place_job(self, session_id: str) -> None:
+        try:
+            await self._find_place(session_id)
+        except (LLMError, TimeoutError):
+            # The place stays as it was; these turns are read again after the next one.
+            logger.warning("The party's place could not be updated")
+        except Exception:
+            logger.exception("The place job failed")
+
+    async def _find_place(self, session_id: str) -> None:
+        async with self._sessions() as db:
+            session = await db.get(SessionRow, session_id)
+            if session is None or not place.asked_for(session):
+                return
+            before = place.Place.model_validate(session.place)
+            rows = list(await db.scalars(
+                select(TurnRow).where(
+                    TurnRow.session_id == session_id, TurnRow.sequence > before.through,
+                    TurnRow.narrative != "",
+                ).order_by(TurnRow.sequence.desc()).limit(MOST_TURNS)
+            ))[::-1]
+            names = await repository.character_names(db, session_id)
+        if not rows:
+            return
+        reply = await place.ask(
+            self._registry.get(session.provider_id), session.model_id, before,
+            [Told(names.get(r.character_id or "", "Dungeon Master"), r.action_text, r.narrative)
+             for r in rows],
+        )
+        now = place.settle(before, reply.data, rows[-1].sequence)
+        async with self._sessions.begin() as db:
+            fresh = await db.get_one(SessionRow, session_id, with_for_update=True)
+            turn = await db.get_one(TurnRow, rows[-1].id, with_for_update=True)
+            turn.input_tokens += reply.input_tokens  # spent, whatever comes of it
+            turn.output_tokens += reply.output_tokens
+            # Somebody may have corrected it meanwhile, switched it off or taken over as the
+            # Dungeon Master. `version` is left alone: a turn in progress goes on.
+            stored = place.Place.model_validate(fresh.place)
+            stale = stored.through > before.through or not place.asked_for(fresh)
+            if now and not stale:
+                fresh.place = now.model_dump()
+        if now is None:
+            raise LLMError("The answer about the place was unusable")
+        if not stale and now.view() != before.view():
+            await self._publish_snapshot(session_id)
+
+    async def set_place(self, player: AuthPlayer, kind: str, name: str) -> dict:
+        """A correction. The host picks the kind; only a human Dungeon Master gives names,
+        because nobody else decides what there is in the world."""
+        async with self._sessions.begin() as db:
+            session = await db.get_one(SessionRow, player.session_id, with_for_update=True)
+            if session.dm_player_id:
+                if session.dm_player_id != player.id:
+                    raise GameError("The Dungeon Master decides where the party is", 403)
+            else:
+                self._require_host(player)
+                if name:
+                    raise GameError("Only a human Dungeon Master can name the place", 403)
+                if not place.asked_for(session):
+                    raise GameError("This game does not keep track of the place", 409)
+                before = place.place_of(session)
+                name = before.name if before.kind == kind else ""
+            last = await db.scalar(
+                select(func.max(TurnRow.sequence)).where(TurnRow.session_id == session.id))
+            # Counts as the answer for every turn so far, so one on its way is not stored.
+            session.place = place.Place(
+                kind=kind, name=one_line(name, place.MAX_NAME), through=last or 0,
+            ).model_dump()
+        return await self._publish_snapshot(player.session_id)

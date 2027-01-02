@@ -13,6 +13,7 @@ from app.game.engine import (
     ActiveSpell, Companion, Encounter, GameState, Loot, LootItem, RestProposal,
 )
 from app.game.journal import Journal
+from app.game.place import place_of
 from app.game.ailments import weigh
 from app.game.loot import search_blocker
 from app.game.wearing import copy_price
@@ -437,6 +438,7 @@ async def build_snapshot(db: AsyncSession, session_id: str) -> dict:
         "chat": await recent_chat(db, session_id),
         "usage": await token_usage(db, session_id),
         "journal": Journal.model_validate(session.journal).view(),
+        "place": place_of(session).view(),
     }
 
 
